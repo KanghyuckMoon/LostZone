@@ -1,0 +1,232 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using LostZone.Core;
+using LostZone.Game;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+/// <summary>실제 버튼을 눌러 출전부터 결과 화면까지 진행한다. LOSTZONE_SHOTS가 있으면 화면을 PNG로 남긴다.</summary>
+public class SmokeTest
+{
+    GameRoot g;
+    string shots, dir;
+    int altars;
+    readonly System.Collections.Generic.HashSet<string> taken = new System.Collections.Generic.HashSet<string>();
+
+    [UnitySetUp] public IEnumerator Setup()
+    {
+        shots = Environment.GetEnvironmentVariable("LOSTZONE_SHOTS");
+        dir = Path.Combine(Application.temporaryCachePath, "LostZoneSmoke");
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        GameRoot.SaveDir = dir;
+        g = new GameObject("LostZone").AddComponent<GameRoot>();
+        yield return null;
+    }
+    [TearDown] public void Down() { GameRoot.SaveDir = null; GameRoot.ForcedSeed = null; Time.timeScale = 1; UnityEngine.Object.Destroy(g.gameObject); }
+
+    Button Find(string text) { return g.GetComponentsInChildren<Button>().FirstOrDefault(b => b.interactable && b.GetComponentsInChildren<Text>().Any(t => t.text.Contains(text))); }
+    void Press(string text) { var b = Find(text); Assert.IsNotNull(b, g.Screen + " 화면에 버튼이 없음: " + text); b.onClick.Invoke(); }
+
+    IEnumerator Shot(string name)
+    {
+        if (string.IsNullOrEmpty(shots) || !taken.Add(name)) yield break;
+        var cam = g.Canvas.worldCamera; var rt = cam.targetTexture; yield return null;
+        cam.Render();
+        RenderTexture.active = rt;
+        var t = new Texture2D(1920, 1080, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); t.Apply();
+        RenderTexture.active = null;
+        Directory.CreateDirectory(shots); File.WriteAllBytes(Path.Combine(shots, name + ".png"), t.EncodeToPNG());
+    }
+
+    [UnityTest, Timeout(600000)] public IEnumerator 여러_판을_버튼만으로_끝까지_진행한다()
+    {
+        Time.timeScale = 20;
+        if (!string.IsNullOrEmpty(shots)) { g.Canvas.worldCamera.targetTexture = new RenderTexture(1920, 1080, 24); yield return null; yield return null; g.ShowHub(); }
+        yield return Shot("hub");
+        Go("캐릭터"); Name("Portrait 0"); yield return Shot("char_info"); Name("View 2");
+        Name("Slot 1"); yield return Shot("gear_pick"); Name("Wear 0"); Name("Slot 3"); Name("Wear 0"); yield return Shot("char_gear");
+        Assert.AreEqual(2, g.Meta.characters[0].equipped.Count(e => e != ""));
+        Name("Home"); Name("Menu"); yield return Shot("menu"); Name("Rules"); yield return Shot("rules"); Press("닫기");
+        // 시작 크리스탈로 바로 10회 모집
+        Go("모집"); yield return Shot("gacha"); Name("Rates"); yield return Shot("gacha_rates"); Name("Close"); Name("Pool"); yield return Shot("gacha_pool"); Name("Close");
+        Name("Pull 10"); yield return null; yield return Shot("gacha_reveal"); Name("Reveal"); Name("Reveal"); Name("Skip reveal"); yield return Shot("gacha_result"); Name("Pulls ok"); Assert.Greater(g.Meta.characters.Count, 3); Assert.AreEqual(0, g.Meta.crystals);
+        Go("퀘스트"); yield return Shot("quest_locked"); Go("거점"); yield return Shot("base_locked"); Go("캐릭터"); yield return Shot("roster");
+        int escapes = 0, deaths = 0, healed = 0;
+        for (int run = 0; run < 12; run++)
+        {
+            GameRoot.ForcedSeed = run;
+            int ready = g.Meta.characters.FindIndex(c => g.Meta.orbs > 0 && g.Meta.orbs >= g.Meta.OrbsToNext(g.Data, c));
+            if (ready >= 0) { Go("캐릭터"); Name("Portrait " + ready); Name("View 1"); yield return Shot("char_level"); int lv = g.Meta.characters[ready].level; Name("Level up"); Assert.Greater(g.Meta.characters[ready].level, lv); }
+            Go("거점", "치료시설"); if (Find("치료 맡기기") != null) { yield return Shot("clinic"); Press("치료 맡기기"); yield return Shot("clinic_busy"); }
+            if (run % 4 == 2 && g.Meta.characters.Exists(c => c.InTreatment)) { Debugs(2); yield return Shot("debug_heal"); Press("모두 치료 끝내기"); Assert.IsFalse(g.Meta.characters.Exists(c => c.InTreatment || c.injuries.Count > 0)); healed++; }
+            Go("출전"); yield return Shot("stages"); Name("Stage 0");
+            while (Has("Wait")) Name("Wait");
+            for (int i = 0; i < g.Meta.characters.Count && Find("출전 개시") == null; i++) Name("Portrait " + i);
+            yield return Shot("squad"); Press("출전 개시");
+            // 3판 중 1판은 개구멍을 노리고, 1판은 덱을 키워 보스까지 가고, 나머지는 그대로 싸운다.
+            for (int step = 0; g.Screen != "Result"; step += g.Screen == "Battle" ? 0 : 1)
+            {
+                if (run % 3 == 1 && g.Screen == "Map") foreach (var c in g.Run.AllCards.Where(c => c.permPower < 30)) { c.permPower += 30; c.permDurability += 60; }
+                Assert.Less(step, 2000, "진행이 멈춤: " + g.Screen);
+                yield return Step(run, step);
+            }
+            yield return Shot(g.Run.Hp > 0 ? (run % 3 == 1 ? "result_boss" : "result_escape") : "result_death");
+            if (g.Run.Hp > 0) escapes++; else deaths++;
+            Press("거점으로");
+            yield return null;
+            
+            if (run == 6)
+            {
+                Go("거점", "제작"); yield return Shot("craft_early"); Go("거점", "연구소"); yield return Shot("lab_early");
+                Debugs(0); Press("모든 재료"); Press("연구 자료 +30"); Press("낮은 성급"); Debugs(1); if (g.Meta.Researching) Press("연구 바로");
+                var b = g.Meta.blueprints.OrderBy(x => g.Data.Equip(x).star).First(x => g.Meta.CanResearch(g.Data, x));
+                Go("거점", "연구소"); yield return Shot("lab"); Name("Research " + b); yield return Shot("lab_study"); Name("Study"); Assert.IsTrue(g.Meta.Researching); yield return Shot("lab_busy");
+                Debugs(1); yield return Shot("debug_time"); Press("연구 바로"); Assert.Contains(b, g.Meta.known);
+                Go("거점", "제작"); Name("Side " + (g.Data.Equip(b).star - 1)); Name("Recipe " + b); yield return Shot("craft");
+                int have = g.Meta.stash.Count; Name("Craft"); Assert.AreEqual(have + 1, g.Meta.stash.Count);
+                Go("거점", "창고"); yield return Shot("store"); Name("Mat 2"); yield return Shot("store_mat"); int low = g.Meta.mats[1]; Name("Recycle"); Assert.AreEqual(low + 3, g.Meta.mats[1]);
+                Go("거점", "연구소"); Name("Side 1"); yield return Shot("lab_facility"); Name("Facility 1"); Name("Study"); Debugs(1); Press("연구 바로"); Assert.AreEqual(1, g.Meta.Level(Facility.Reroll));
+                yield return Growth();
+            }
+        }
+        Debug.Log("스모크 결과: 탈출 " + escapes + ", 사망 " + deaths);
+        Assert.Greater(altars, 0); Assert.AreEqual(12, g.Meta.escapes + g.Meta.deaths); Assert.Greater(healed, 0);
+        Assert.Greater(escapes, 0); Assert.Greater(g.Meta.bossKills, 0); Assert.Greater(g.Meta.unlockedStage, 0);
+        Debug.Log("보스 처치 " + g.Meta.bossKills + ", 개구멍 " + (g.Meta.escapes - g.Meta.bossKills));
+        Assert.Greater(g.Meta.gold, 0); Assert.IsTrue(File.ReadAllText(Path.Combine(dir, "lostzone_hublog.csv")).Contains("test_payment"));
+        Assert.IsTrue(File.Exists(Path.Combine(dir, "lostzone_save.json")));
+        Assert.Greater(File.ReadAllLines(Path.Combine(dir, "lostzone_playlog.csv")).Length, 12);
+    }
+
+    /// <summary>상점, 충전, 모집, 승급, 시작 덱, 개조, 퀘스트를 버튼으로 한 번씩 쓴다.</summary>
+    IEnumerator Growth()
+    {
+        Debugs(0); yield return Shot("debug"); while (g.Meta.accountLevel < 6) Press("계정 레벨 +1"); Press("골드 +300"); Press("승급 인장 +5"); Press("모든 카드 수집");
+        Go("상점"); yield return Shot("shop_gold"); int total = Mats.Total(g.Meta.mats); Name("Goods 0"); Name("Buy"); Assert.AreEqual(total + 1, Mats.Total(g.Meta.mats)); Name("Goods 0"); Name("Max"); yield return Shot("shop_buy"); Name("Buy"); Assert.AreEqual(0, g.Meta.shop[0].left);
+        Name("Side 1"); Name("Pack grade 1"); yield return Shot("shop_pack"); Name("Pack grade 0");
+        int cr = g.Meta.crystals; Name("Side 2"); yield return Shot("shop_charge"); Name("Pay 2"); yield return Shot("pay"); Assert.AreEqual(cr, g.Meta.crystals); Name("Pay confirm"); Assert.AreEqual(cr + 5000, g.Meta.crystals);
+        Name("Side 1"); total = Mats.Total(g.Meta.mats); Name("Pack 0"); Name("Buy"); Assert.AreEqual(total + 10, Mats.Total(g.Meta.mats));
+        Go("모집"); for (int i = 0; i < 3; i++) { Name("Pull 10"); Name("Skip reveal"); Name("Pulls ok"); } Name("Pull 1"); Name("Reveal"); Name("Banner next"); yield return Shot("gacha_later");
+        // 아홉 명이 모두 있을 때의 화면
+        foreach (var w in g.Data.characters) if (!g.Meta.characters.Exists(c => c.id == w.id)) g.Meta.characters.Add(new CharacterState { id = w.id, name = w.name });
+        Go("캐릭터"); yield return Shot("roster_full"); Name("Portrait 1"); Name("View 4"); yield return Shot("char_cards"); Name("View 3"); Name("Rank"); yield return Shot("char_rank"); Name("Rank up"); Assert.AreEqual(1, g.Meta.characters[1].rank);
+        yield return Shot("char_deck"); Name("Deck 0"); yield return Shot("deck_pick"); Name("Pool C05"); Assert.AreEqual("C05", g.Meta.characters[1].startDeck[0]);
+        Debugs(0); Press("연구 자료 +30"); Go("거점", "연구소"); Name("Side 1"); if (g.Meta.Level(Facility.Lab) < 2) { Name("Facility 0"); Name("Study"); Name("Skip research"); } Assert.AreEqual(2, g.Meta.Level(Facility.Lab));
+        Name("Facility 4"); yield return Shot("lab_upgrade"); Name("Study"); Name("Skip research"); Assert.AreEqual(1, g.Meta.Level(Facility.Bench));
+        Go("거점"); yield return Shot("base"); Name("Base 개조"); yield return Shot("mod"); Name("Mod item 0"); Name("Mod H"); yield return Shot("mod_after"); Assert.IsTrue(g.Meta.stash.Concat(g.Meta.characters.SelectMany(c => c.equipped)).Any(k => k.EndsWith("+H"))); Name("Close");
+        g.Meta.characters[0].AddInjury(false, 0); g.Meta.characters[0].AddInjury(true, 2); Go("거점", "치료시설"); if (Has("Treat 0")) Name("Treat 0"); Name("Skip treat 0"); Assert.IsFalse(g.Meta.characters[0].InTreatment);
+        Go("퀘스트"); yield return Shot("quest"); Name("Side 1"); yield return Shot("quest_week"); Name("Side 2"); yield return Shot("quest_ach"); cr = g.Meta.crystals; Name("Achievement escape"); Assert.AreEqual(cr + 50, g.Meta.crystals);
+        Debugs(1); Press("일간 퀘스트 초기화"); Press("주간 퀘스트 초기화"); Press("상점 물건 바꾸기"); Go("상점"); Assert.Greater(g.Meta.shop[0].left, 0);
+        Name("Home"); yield return Shot("lobby_later"); Go("출전"); Name("Stage 0"); yield return Shot("squad_full"); Name("Back"); Name("Back"); Assert.AreEqual("로비", g.Tab);
+    }
+
+    static IEnumerator Wait(float gameSeconds) { for (float t = 0; t < gameSeconds; t += Time.deltaTime) yield return null; }
+
+    IEnumerator Step(int run, int step)
+    {
+        switch (g.Screen)
+        {
+            case "Map":
+                if (step > 12) yield return Shot("map");
+                if (step > 12 && Mats.Total(g.Run.mats) > 0) { Press("소지품"); yield return Shot("gear"); Press("닫기"); }
+                var m = g.Run.map;
+                if (m.Current.row >= 5 && !taken.Contains("map_back") && !string.IsNullOrEmpty(shots))
+                {
+                    // 휠로 지도를 뒤로 넘긴 뒤 "내 위치로" 돌아온다.
+                    Time.timeScale = 1; for (int i = 0; i < 40; i++) yield return null; Time.timeScale = 20; yield return Wait(1);
+                    var sr = g.GetComponentsInChildren<ScrollRect>().First(x => x.name == "Scroll map"); float at = sr.content.anchoredPosition.x; Assert.Less(at, -10);
+                    for (int i = 0; i < 30; i++) ExecuteEvents.Execute(sr.gameObject, new PointerEventData(EventSystem.current) { scrollDelta = new Vector2(0, 3) }, ExecuteEvents.scrollHandler);
+                    yield return null; Assert.Greater(sr.content.anchoredPosition.x, at + 5); yield return Shot("map_back"); Name("Find me"); yield return Wait(1); Assert.AreEqual(at, sr.content.anchoredPosition.x, 2);
+                }
+                if (m.Current.row == 3) { yield return Wait(1); yield return Shot("map_early"); }
+                if (m.Current.row >= 5) yield return Wait(1);
+                if (m.Current.row == 5) yield return Shot("map_mid");
+                if (m.Current.row == 7) yield return Shot("map_deep");
+                if (m.Current.type == NodeType.Burrow) { yield return Shot("burrow"); if (run % 3 == 0) { Press("개구멍으로 탈출"); yield break; } }
+                var fresh = m.nodes.Where(n => n.visited).SelectMany(n => n.next).Select(i => m.nodes[i]).Where(n => !n.visited)
+                    .OrderBy(n => n.type == NodeType.Burrow && run % 3 == 0 ? -1 : n.type == NodeType.Camp || n.type == NodeType.Altar ? 0 : n.type == NodeType.Event || n.type == NodeType.Shop ? 1 : n.type == NodeType.Battle ? 2 : n.type == NodeType.Burrow ? 3 : 4).ToList();
+                Assert.IsNotEmpty(fresh);
+                PressNode(fresh[0].id);
+                break;
+            case "Prep":
+                yield return Shot("prep");
+                if (g.Fight.mulliganAvailable) { g.ToggleMulligan(0); g.ToggleMulligan(1); yield return Shot("prep_mulligan"); Press("고른 카드 교체"); }
+                Press("전투 시작");
+                yield return null;
+                if (!string.IsNullOrEmpty(shots) && !taken.Contains("battle"))
+                {
+                    Time.timeScale = 1;
+                    for (float t = 0; t < 4.2f; t += Time.deltaTime) yield return null;
+                    yield return Shot("battle"); Time.timeScale = 20;
+                }
+                else if (step % 3 > 0) Press("결과 보기");
+                break;
+            case "Battle": if (!g.Replaying && Find("계속") != null) { yield return Shot("battle_end"); Press("계속"); } break;
+            case "Reward":
+                yield return Shot("reward");
+                int gold = g.Run.gold, orbs = g.Run.orbs;
+                if (Has("Loot gold")) { Name("Loot gold"); Assert.Greater(g.Run.gold, gold); Assert.IsFalse(Has("Loot gold")); }
+                if (Has("Loot orb")) { Name("Loot orb"); Assert.Greater(g.Run.orbs, orbs); }
+                if (Has("Loot mats")) { int had = Mats.Total(g.Run.mats); Name("Loot mats"); Assert.Greater(Mats.Total(g.Run.mats), had); Assert.IsFalse(Has("Loot mats")); }
+                if (Has("Loot blueprint")) yield return Shot("reward_blueprint");
+                if (Has("Take all")) { int n = g.Run.notes; bool notes = Has("Loot notes"); Name("Take all"); Assert.IsFalse(Has("Take all") || Has("Loot notes") || Has("Loot equip") || Has("Loot blueprint")); if (notes) Assert.Greater(g.Run.notes, n); }
+                if (Has("Loot card")) { int had = g.Run.AllCards.Count(), use = g.Run.Usable.Count() + g.Run.waiting.Count; Name("Loot card"); Assert.AreEqual("CardPick", g.Screen); yield return Shot("reward_card"); Press("선택"); Assert.AreEqual(had + 1, g.Run.AllCards.Count()); Assert.AreEqual(Math.Min(20, use + 1), g.Run.Usable.Count()); Assert.IsFalse(Has("Loot card")); }
+                Name("Proceed"); break;
+            case "Camp":
+                if (g.Run.Usable.Count() < g.Run.deck.Count) yield return Shot("camp");
+                Name("Camp rest"); Assert.IsFalse(g.Run.AllCards.Any(c => c.destroyed || c.missing > 0)); Assert.IsFalse(Has("Camp rest") && Find("휴식") != null); Assert.IsNull(Find("강화"));
+                yield return Shot("camp_done");
+                Press("떠난다"); break;
+            case "Altar":
+                yield return Shot("altar"); altars++;
+                int ups = g.Run.AllCards.Sum(c => c.upgrade); Press("<color"); Assert.AreEqual(ups + 1, g.Run.AllCards.Sum(c => c.upgrade)); Assert.AreEqual("Map", g.Screen); break;
+            case "Shop":
+                yield return Shot("shop");
+                if (Find("골드 ") != null && Find("완전 수리") == null) Press("골드 ");
+                Press("떠난다"); break;
+            case "Event": yield return Shot("event"); g.GetComponentsInChildren<Button>().First(b => b.interactable && b.transform.position.y < g.Canvas.transform.position.y + 1).onClick.Invoke(); break;
+            case "EventResult": Press("계속"); break;
+        }
+        yield return null;
+    }
+    [UnityTest] public IEnumerator 저장된_씬에서_마우스_이벤트로_카드를_끌어_바꾸고_고른다()
+    {
+        UnityEngine.Object.Destroy(g.gameObject); yield return null;
+        GameRoot.ForcedSeed = 3;
+        yield return SceneManager.LoadSceneAsync("LostZone");
+        yield return null;
+        g = UnityEngine.Object.FindAnyObjectByType<GameRoot>();
+        Assert.IsNotNull(g.config, "씬에 수치 에셋이 연결되어야 한다"); Assert.AreEqual(32, g.Data.cards.Count);
+        Go("출전"); Name("Stage 0"); Press("출전 개시"); yield return null;
+        PressNode(g.Run.map.Current.next[0]); yield return null;
+        Assert.AreEqual("Prep", g.Screen);
+        var first = g.Fight.Mine[0]; var third = g.Fight.Mine[2];
+        var es = EventSystem.current; var cam = g.Canvas.worldCamera;
+        var views = g.GetComponentsInChildren<SlotCard>().OrderBy(c => c.transform.position.x).ToArray();
+        Vector2 a = RectTransformUtility.WorldToScreenPoint(cam, views[0].transform.position), b = RectTransformUtility.WorldToScreenPoint(cam, views[2].transform.position);
+        var e = new PointerEventData(es) { position = a };
+        var hits = new System.Collections.Generic.List<RaycastResult>(); es.RaycastAll(e, hits);
+        Assert.IsNotEmpty(hits);
+        var target = ExecuteEvents.GetEventHandler<IDragHandler>(hits[0].gameObject);
+        Assert.AreEqual(views[0].gameObject, target);
+        e.pointerPressRaycast = hits[0]; e.dragging = true;
+        ExecuteEvents.Execute(target, e, ExecuteEvents.beginDragHandler);
+        e.position = b; e.delta = b - a;
+        ExecuteEvents.Execute(target, e, ExecuteEvents.dragHandler);
+        ExecuteEvents.Execute(target, e, ExecuteEvents.endDragHandler);
+        Assert.AreSame(first, g.Fight.Mine[2]); Assert.AreSame(third, g.Fight.Mine[0]);
+    }
+
+    /// <summary>홈으로 돌아간 뒤 로비의 버튼을, 이어서 거점의 시설을 누른다.</summary>
+    void Go(string dock, string room = null) { if (Has("Home")) Name("Home"); Name("Dock " + dock); if (room != null) Name("Base " + room); }
+    void Debugs(int side) { if (Has("Home")) Name("Home"); Name("Menu"); Name("Debug"); Name("Side " + side); }
+    void PressNode(int id) { Name("Node " + id); }
+    bool Has(string name) { return g.GetComponentsInChildren<Button>().Any(b => b.name == name); }
+    void Name(string name) { var b = g.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name == name && x.interactable); Assert.IsNotNull(b, g.Screen + " 화면에 버튼이 없음: " + name); b.onClick.Invoke(); }
+}

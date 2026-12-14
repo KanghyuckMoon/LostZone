@@ -1,0 +1,131 @@
+using System.Collections.Generic;
+using K = LostZone.Core.Keyword;
+using F = LostZone.Core.CardEffect;
+using S = LostZone.Core.EquipSlot;
+using Q = LostZone.Core.EquipEffect;
+
+namespace LostZone.Core
+{
+    /// <summary>『프로토타입 카드·장비 도감』 0.1의 기본값. 조정은 설정 에셋에서 한다.</summary>
+    public static class DefaultContent
+    {
+        public static GameData Create()
+        {
+            var d = new GameData { version = GameData.CurrentVersion };
+            Cards(d.cards); Equips(d.equips); Enemies(d); CharacterContent.Fill(d);
+            return d;
+        }
+
+        static CardDef C(string id, string name, int star, int p, int hp, K k = K.None, F f = F.None, int v = 0, string text = "", int q = 0)
+        {
+            return new CardDef { id = id, name = name, star = star, power = p, durability = hp, keywords = k, effect = f, value = v, text = text, questGoal = q, unique = id[0] == 'U' };
+        }
+
+        static void Cards(List<CardDef> l)
+        {
+            l.Add(C("C01", "규격형 전투원", 1, 3, 3));
+            l.Add(C("C02", "미끼 병사", 1, 2, 3, K.Taunt, text: "도발"));
+            l.Add(C("C03", "철제 견습병", 1, 2, 4));
+            l.Add(C("C04", "초병", 1, 3, 2, K.None, F.EmptySlotBonus, 1, "빈 슬롯을 공격하면 본체 피해 +{v}"));
+            l.Add(C("C05", "강철 수호병", 2, 2, 5, K.Tough, text: "튼튼함"));
+            l.Add(C("C06", "돌격대원", 2, 2, 3, K.Windfury, text: "질풍"));
+            l.Add(C("C07", "수색병", 2, 2, 4, K.Battlecry, F.BattlecryTauntRight, 0, "함성: 오른쪽 카드에 이번 전투 도발 부여"));
+            l.Add(C("C08", "정비병", 2, 1, 4, K.Battlecry, F.BattlecryHealLeft, 2, "함성: 왼쪽 카드 내구도 {v} 회복"));
+            l.Add(C("C09", "차폐 경비", 2, 2, 3, K.Shield, text: "천상의 보호막"));
+            l.Add(C("C10", "포위 타격병", 2, 3, 3, K.Rally, F.RallyVsTaunt, 1, "집결: 표적이 도발이면 피해 +{v}"));
+            l.Add(C("C11", "재기 수호병", 3, 2, 4, K.Reborn, text: "환생"));
+            l.Add(C("C12", "폭발 운반병", 3, 1, 3, K.Deathrattle, F.DeathDamage, 2, "메아리: 무작위 적 카드에 피해 {v}"));
+            l.Add(C("C13", "전선 지휘병", 3, 2, 4, K.Rally, F.RallyBuffRight, 1, "집결: 오른쪽 카드의 다음 공격 피해 +{v}"));
+            l.Add(C("C14", "야전 의무병", 3, 2, 3, K.Battlecry, F.BattlecryHealLowest, 2, "함성: 내구도가 가장 낮은 아군 {v} 회복"));
+            l.Add(C("C15", "전과 기록관", 3, 2, 4, K.Quest, F.QuestAllyAttacks, 1, "임무: 아군이 {q}회 공격하면 위력 +{v}", 3));
+            l.Add(C("C16", "연쇄 돌격병", 4, 2, 4, K.Windfury | K.Rally, F.RallyVsCard, 1, "질풍, 집결: 카드를 공격하면 피해 +{v}"));
+            l.Add(C("C17", "거울 방패병", 4, 2, 4, K.Taunt | K.Shield, text: "도발, 천상의 보호막"));
+            l.Add(C("C18", "사후 보급병", 4, 2, 4, K.Deathrattle, F.DeathHealAdjacent, 1, "메아리: 인접 아군 내구도 {v} 회복"));
+            l.Add(C("C19", "철벽 전술가", 5, 3, 5, K.Taunt | K.Tough, text: "도발, 튼튼함"));
+            l.Add(C("C20", "기동 지휘관", 5, 3, 5, K.Rally, F.RallyBuffLeft, 1, "집결: 왼쪽 카드의 다음 공격 피해 +{v}"));
+
+            l.Add(C("U01", "첫 울음", 1, 3, 3, K.None, F.FirstHand, 0, "매 전투 첫 손패에 반드시 포함"));
+            l.Add(C("U02", "수풀 파수", 1, 2, 4, K.Taunt, text: "도발"));
+            l.Add(C("U03", "발톱 추격자", 1, 2, 2, K.None, F.HowlOnKill, 1, "공격으로 적 카드를 파괴하면 야수 울음 {v}회"));
+            l.Add(C("U04", "산울림", 1, 1, 3, K.Deathrattle, F.HowlOnDeath, 1, "메아리: 야수 울음 {v}회"));
+            l.Add(C("U05", "질주하는 새끼", 1, 2, 2, K.Windfury, text: "질풍"));
+            l.Add(C("U06", "길잡이 야수", 1, 2, 4, K.Quest, F.QuestUniqueAttacks, 1, "임무: 고유 카드가 {q}회 공격하면 위력 +{v}", 3));
+            for (int i = l.Count - 6; i < l.Count; i++) l[i].starter = true;
+            l.Add(C("U07", "송곳니 전령", 2, 2, 4, K.Battlecry, F.BattlecryShieldLeft, 0, "함성: 왼쪽 카드에 이번 전투 보호막 부여"));
+            l.Add(C("U08", "피 냄새 추적자", 3, 3, 3, K.Rally, F.RallyHowlLeftUnique, 1, "집결: 왼쪽에 고유 카드가 있으면 야수 울음 {v}회"));
+            l.Add(C("U09", "반향 수호수", 3, 2, 5, K.Tough | K.Taunt, F.ShieldAtHowls, 0, "튼튼함, 도발. 누적 울음 {q}회 이상이면 보호막", 3));
+            l.Add(C("U10", "쌍울음 사냥개", 4, 2, 3, K.Windfury | K.Rally, F.RallyHowlRightUnique, 1, "질풍, 집결: 오른쪽에 고유 카드가 있으면 야수 울음 {v}회"));
+            l.Add(C("U11", "검은 갈기", 5, 3, 4, K.Reborn | K.Deathrattle, F.HowlOnDeath, 2, "환생, 메아리: 야수 울음 {v}회"));
+            l.Add(C("U12", "무리의 우두머리", 6, 3, 5, K.Rally, F.RallyHowl, 2, "집결: 야수 울음 {v}회"));
+        }
+
+        static EquipDef E(string id, string name, int star, S s, Q f = Q.None, string text = "", int hp = 0, int hpP = 0, int pow = 0, int powP = 0, int dur = 0, int durP = 0)
+        {
+            return new EquipDef { id = id, name = name, star = star, slot = s, unique = id[0] == 'X', effect = f, value = f == Q.None ? 0 : 1, text = text, hpFlat = hp, hpPct = hpP, powFlat = pow, powPct = powP, durFlat = dur, durPct = durP };
+        }
+
+        static void Equips(List<EquipDef> l)
+        {
+            l.Add(E("E01", "조준 고글", 1, S.Head, pow: 1));
+            l.Add(E("E02", "생존 헬멧", 2, S.Head, Q.VsTaunt, "도발 카드를 공격할 때 피해 +{v}", hp: 4));
+            l.Add(E("E03", "전술 바이저", 3, S.Head, Q.LeftmostDamage, "가장 왼쪽 아군 카드의 공격 피해 +{v}", powP: 5));
+            l.Add(E("E04", "폭풍 헤드셋", 4, S.Head, Q.WindfurySecond, "질풍의 두 번째 공격 피해 +{v}", hpP: 7));
+            l.Add(E("E05", "판금 조끼", 1, S.Body, hp: 5));
+            l.Add(E("E06", "압축 방탄복", 2, S.Body, dur: 1));
+            l.Add(E("E07", "고정형 흉갑", 3, S.Body, Q.TauntDurability, "도발 카드의 내구도 +{v}", hpP: 6));
+            l.Add(E("E08", "전장 응급복", 4, S.Body, Q.HealLowestAtStart, "전투 시작 시 내구도가 가장 낮은 카드 {v} 회복", hp: 5));
+            l.Add(E("E09", "작업 완갑", 1, S.LeftArm, pow: 1));
+            l.Add(E("E10", "보호 아대", 2, S.LeftArm, durP: 5));
+            l.Add(E("E11", "신호 완갑", 4, S.LeftArm, Q.BattlecryShieldDamage, "함성으로 보호막을 얻은 카드의 이번 전투 피해 +{v}", hp: 4));
+            l.Add(E("E12", "타격 장갑", 1, S.RightArm, pow: 1));
+            l.Add(E("E13", "연동 아대", 3, S.RightArm, Q.RallyDamage, "집결이 발동한 공격의 피해 +{v}", powP: 5));
+            l.Add(E("E14", "폭풍 완갑", 5, S.RightArm, Q.WindfurySecond, "질풍의 두 번째 공격 피해 +{v}", powP: 8));
+            l.Add(E("E15", "경량 부츠", 1, S.LeftLeg, hp: 3));
+            l.Add(E("E16", "방진 각반", 2, S.LeftLeg, Q.RightmostDurability, "가장 오른쪽 카드의 내구도 +{v}", dur: 1));
+            l.Add(E("E17", "충격 흡수 각반", 4, S.LeftLeg, Q.TauntReduce, "도발 카드가 받는 공격 피해 -{v} (최소 1)", durP: 8));
+            l.Add(E("E18", "이탈화", 2, S.RightLeg, Q.EmptySlotDamage, "빈 슬롯을 공격하면 본체 피해 +{v}", hp: 4));
+            l.Add(E("E19", "선봉 부츠", 4, S.RightLeg, Q.LeftmostShield, "전투 시작 시 가장 왼쪽 카드에 보호막", hpP: 5));
+            l.Add(E("E20", "경계 장화", 5, S.RightLeg, Q.ShieldBreakTough, "보호막이 깨진 도발 카드에 이번 전투 튼튼함", durP: 10));
+            l.Add(E("X01", "울음의 골편", 2, S.Head, Q.ShieldBlockNextDamage, "조련사: 보호막이 막으면 그 카드의 다음 공격 피해 +{v}", hp: 3));
+            l.Add(E("X02", "조련사의 외투", 3, S.Body, Q.UniqueTauntReduce, "조련사: 도발 고유 카드가 받는 공격 피해 -{v} (최소 1)", hp: 6));
+            l.Add(E("X03", "무리의 장갑", 4, S.RightArm, Q.UniqueRallyDamage, "조련사: 집결 고유 카드의 공격 피해 +{v}", powP: 5));
+            l.Add(E("X04", "무리의 발톱", 5, S.LeftArm, Q.UniqueKillHowl, "조련사: 고유 카드가 적 카드를 파괴하면 야수 울음 {v}회", powP: 5));
+            l.Add(E("X05", "추격 각반", 4, S.LeftLeg, Q.UniqueWindfurySecond, "조련사: 질풍 고유 카드의 두 번째 공격 피해 +{v}", durP: 5));
+            l.Add(E("X06", "야수 신발", 6, S.RightLeg, Q.AttackHowl, "조련사: 아군 카드가 공격할 때마다 야수 울음 {v}회", durP: 3));
+        }
+
+        static void Enemies(GameData d)
+        {
+            // 도감에 없는 임시 적. 효과는 기획서대로 단순하게 유지한다.
+            var l = d.enemyCards;
+            l.Add(C("N01", "쥐", 1, 1, 3));
+            l.Add(C("N02", "고철 더미", 1, 0, 3, text: "공격하지 않는다"));
+            l.Add(C("N03", "들개", 1, 2, 3));
+            l.Add(C("N04", "약탈자", 1, 3, 4));
+            l.Add(C("N05", "방패 약탈자", 2, 2, 5, K.Taunt, text: "도발"));
+            l.Add(C("N06", "미친 사냥개", 2, 2, 3, K.Windfury, text: "질풍"));
+            l.Add(C("N07", "저격수", 2, 4, 3));
+            l.Add(C("N08", "폭탄병", 2, 2, 3, K.Deathrattle, F.DeathDamage, 2, "메아리: 무작위 적 카드에 피해 {v}"));
+            l.Add(C("N09", "변이체", 3, 5, 10));
+            l.Add(C("N10", "강철 파수꾼", 3, 4, 12, K.Taunt | K.Tough, text: "도발, 튼튼함"));
+            l.Add(C("N11", "보호막 드론", 3, 3, 5, K.Shield, text: "천상의 보호막"));
+            l.Add(C("N12", "도살자", 4, 7, 14));
+            l.Add(C("N13", "되살아난 자", 3, 4, 8, K.Reborn, text: "환생"));
+            l.Add(C("N14", "폐허의 군주", 6, 12, 40, K.Tough, text: "튼튼함"));
+            l.Add(C("N15", "군주의 근위병", 4, 7, 22, K.Taunt | K.Shield, text: "도발, 천상의 보호막"));
+            l.Add(C("N16", "군주의 사냥개", 4, 6, 16, K.Windfury, text: "질풍"));
+
+            void En(string id, string name, EnemyTier t, int hp, string cards, FigureShape shape, params MatLine[] lines)
+            { d.enemies.Add(new EnemyDef { id = id, name = name, tier = t, hp = hp, cards = cards.Split(' '), shape = shape, lines = lines }); }
+            En("W1", "쥐 떼", EnemyTier.Weak, 12, "N01 N03 N01 N03 N02 N01", FigureShape.Beast, MatLine.Beast, MatLine.Electronic);
+            En("W2", "굶주린 들개", EnemyTier.Weak, 13, "N03 N01 N03 N03 N03 N01", FigureShape.Beast, MatLine.Beast);
+            En("W3", "외톨이 약탈자", EnemyTier.Weak, 14, "N03 N01 N04 N03 N05 N02", FigureShape.Human, MatLine.Fabric, MatLine.Metal);
+            En("D1", "약탈자 무리", EnemyTier.Danger, 18, "N04 N05 N03 N07 N04 N02", FigureShape.Human, MatLine.Metal, MatLine.Fabric);
+            En("D2", "사냥개 사육장", EnemyTier.Danger, 18, "N06 N03 N06 N05 N03 N06", FigureShape.Beast, MatLine.Beast);
+            En("D3", "폭발물 처리반", EnemyTier.Danger, 18, "N08 N04 N08 N11 N08 N03", FigureShape.Human, MatLine.Electronic);
+            En("S1", "강철 초소", EnemyTier.Despair, 35, "N10 N07 N09 N07 N10 N11", FigureShape.Machine, MatLine.Metal, MatLine.Electronic);
+            En("S2", "도살장", EnemyTier.Despair, 35, "N12 N13 N04 N12 N13 N05", FigureShape.Human, MatLine.Fabric, MatLine.Beast);
+            En("B1", "폐허의 군주", EnemyTier.Boss, 90, "N16 N15 N09 N14 N15 N13", FigureShape.Lord, MatLine.Metal, MatLine.Electronic, MatLine.Fabric, MatLine.Beast);
+        }
+    }
+}

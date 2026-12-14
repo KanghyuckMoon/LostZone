@@ -1,0 +1,1221 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f0862c0149068f44d8480ba1d0503f16, type: 3}
+  m_Name: LostZoneConfig
+  m_EditorClassIdentifier: LostZone.Game::LostZone.Game.LostZoneConfig
+  data:
+    version: 3
+    tuning:
+      baseHp: 30
+      hpPerLevel: 2
+      expPerLevel: 60
+      maxLevel: 30
+      orbExp: 20
+      handSize: 6
+      mulliganMax: 4
+      mulliganAvoidReturned: 1
+      maxTurns: 12
+      maxAttacksPerTurn: 400
+      howlAffectsWholeDeck: 1
+      deckMax: 20
+      rewardChoices: 3
+      uniqueCardChance: 55
+      campHealPct: 40
+      upgradePower: 1
+      upgradeDurability: 2
+      shopCards: 4
+      shopEquips: 2
+      cardPriceBase: 12
+      cardPricePerStar: 9
+      equipPriceBase: 20
+      equipPricePerStar: 14
+      repairPrice: 15
+      mapRows: 9
+      mapColumns: 5
+      mapPaths: 4
+      mapDeadEnds: 3
+      burrowRowMin: 5
+      burrowRowMax: 7
+      weightBattle: 46
+      weightElite: 12
+      weightEvent: 22
+      weightShop: 8
+      weightCamp: 12
+      eliteFromRow: 3
+      midRowFrom: 3
+      midRowTo: 6
+      midBranches: 3
+      campRow: 4
+      weakOnlyRows: 2
+      dangerChancePerRow: 18
+      enemyPowerPerRow: 0.25
+      enemyDurabilityPctPerRow: 10
+      weak:
+        goldMin: 10
+        goldMax: 16
+        exp: 8
+        orbMin: 1
+        orbMax: 1
+        equipChance: 10
+        equipCount: 1
+        cardStar: 460000001a00000004000000000000000000000000000000
+        equipStar: 3c0000001e0000000a000000000000000000000000000000
+      danger:
+        goldMin: 18
+        goldMax: 28
+        exp: 16
+        orbMin: 1
+        orbMax: 2
+        equipChance: 30
+        equipCount: 1
+        cardStar: 2d000000260000000e000000030000000000000000000000
+        equipStar: 1e0000002800000016000000080000000000000000000000
+      despair:
+        goldMin: 35
+        goldMax: 50
+        exp: 35
+        orbMin: 3
+        orbMax: 4
+        equipChance: 100
+        equipCount: 1
+        cardStar: 0f00000023000000210000000d0000000400000000000000
+        equipStar: 000000000f00000028000000200000000b00000002000000
+      boss:
+        goldMin: 0
+        goldMax: 0
+        exp: 100
+        orbMin: 10
+        orbMax: 10
+        equipChance: 100
+        equipCount: 3
+        cardStar: 00000000000000000a00000028000000230000000f000000
+        equipStar: 00000000000000001900000028000000190000000a000000
+      physicalInjuryChance: 50
+      physicalHpPenaltyPerExtraSeverity: 3
+      fearSkipPct: 12
+      hallucinationPct: 10
+      distrustPct: 25
+      apathyPower: 1
+      treatDaysPerSeverity: 1
+      startingEquips:
+      - E05
+      - E12
+      stages:
+      - name: "1. \uD3D0\uD5C8 \uC678\uACFD"
+        enemyPowerAdd: 0
+        enemyDurabilityPct: 100
+        enemyHpPct: 100
+        rewardStarBonus: 0
+      - name: "2. \uBB34\uB108\uC9C4 \uC2DC\uAC00\uC9C0"
+        enemyPowerAdd: 1
+        enemyDurabilityPct: 150
+        enemyHpPct: 140
+        rewardStarBonus: 10
+      - name: "3. \uC2EC\uCE35 \uACA9\uB9AC\uAD6C\uC5ED"
+        enemyPowerAdd: 2
+        enemyDurabilityPct: 220
+        enemyHpPct: 190
+        rewardStarBonus: 20
+    cards:
+    - id: C01
+      name: "\uADDC\uACA9\uD615 \uC804\uD22C\uC6D0"
+      star: 1
+      power: 3
+      durability: 3
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: 
+    - id: C02
+      name: "\uBBF8\uB07C \uBCD1\uC0AC"
+      star: 1
+      power: 2
+      durability: 3
+      keywords: 4
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uB3C4\uBC1C"
+    - id: C03
+      name: "\uCCA0\uC81C \uACAC\uC2B5\uBCD1"
+      star: 1
+      power: 2
+      durability: 4
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: 
+    - id: C04
+      name: "\uCD08\uBCD1"
+      star: 1
+      power: 3
+      durability: 2
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 1
+      value: 1
+      questGoal: 0
+      text: "\uBE48 \uC2AC\uB86F\uC744 \uACF5\uACA9\uD558\uBA74 \uBCF8\uCCB4 \uD53C\uD574
+        +{v}"
+    - id: C05
+      name: "\uAC15\uCCA0 \uC218\uD638\uBCD1"
+      star: 2
+      power: 2
+      durability: 5
+      keywords: 1
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uD2BC\uD2BC\uD568"
+    - id: C06
+      name: "\uB3CC\uACA9\uB300\uC6D0"
+      star: 2
+      power: 2
+      durability: 3
+      keywords: 256
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uC9C8\uD48D"
+    - id: C07
+      name: "\uC218\uC0C9\uBCD1"
+      star: 2
+      power: 2
+      durability: 4
+      keywords: 16
+      unique: 0
+      starter: 0
+      effect: 2
+      value: 0
+      questGoal: 0
+      text: "\uD568\uC131: \uC624\uB978\uCABD \uCE74\uB4DC\uC5D0 \uC774\uBC88 \uC804\uD22C
+        \uB3C4\uBC1C \uBD80\uC5EC"
+    - id: C08
+      name: "\uC815\uBE44\uBCD1"
+      star: 2
+      power: 1
+      durability: 4
+      keywords: 16
+      unique: 0
+      starter: 0
+      effect: 3
+      value: 2
+      questGoal: 0
+      text: "\uD568\uC131: \uC67C\uCABD \uCE74\uB4DC \uB0B4\uAD6C\uB3C4 {v} \uD68C\uBCF5"
+    - id: C09
+      name: "\uCC28\uD3D0 \uACBD\uBE44"
+      star: 2
+      power: 2
+      durability: 3
+      keywords: 2
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uCC9C\uC0C1\uC758 \uBCF4\uD638\uB9C9"
+    - id: C10
+      name: "\uD3EC\uC704 \uD0C0\uACA9\uBCD1"
+      star: 2
+      power: 3
+      durability: 3
+      keywords: 64
+      unique: 0
+      starter: 0
+      effect: 6
+      value: 1
+      questGoal: 0
+      text: "\uC9D1\uACB0: \uD45C\uC801\uC774 \uB3C4\uBC1C\uC774\uBA74 \uD53C\uD574
+        +{v}"
+    - id: C11
+      name: "\uC7AC\uAE30 \uC218\uD638\uBCD1"
+      star: 3
+      power: 2
+      durability: 4
+      keywords: 8
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uD658\uC0DD"
+    - id: C12
+      name: "\uD3ED\uBC1C \uC6B4\uBC18\uBCD1"
+      star: 3
+      power: 1
+      durability: 3
+      keywords: 32
+      unique: 0
+      starter: 0
+      effect: 10
+      value: 2
+      questGoal: 0
+      text: "\uBA54\uC544\uB9AC: \uBB34\uC791\uC704 \uC801 \uCE74\uB4DC\uC5D0 \uD53C\uD574
+        {v}"
+    - id: C13
+      name: "\uC804\uC120 \uC9C0\uD718\uBCD1"
+      star: 3
+      power: 2
+      durability: 4
+      keywords: 64
+      unique: 0
+      starter: 0
+      effect: 8
+      value: 1
+      questGoal: 0
+      text: "\uC9D1\uACB0: \uC624\uB978\uCABD \uCE74\uB4DC\uC758 \uB2E4\uC74C \uACF5\uACA9
+        \uD53C\uD574 +{v}"
+    - id: C14
+      name: "\uC57C\uC804 \uC758\uBB34\uBCD1"
+      star: 3
+      power: 2
+      durability: 3
+      keywords: 16
+      unique: 0
+      starter: 0
+      effect: 4
+      value: 2
+      questGoal: 0
+      text: "\uD568\uC131: \uB0B4\uAD6C\uB3C4\uAC00 \uAC00\uC7A5 \uB0AE\uC740 \uC544\uAD70
+        {v} \uD68C\uBCF5"
+    - id: C15
+      name: "\uC804\uACFC \uAE30\uB85D\uAD00"
+      star: 3
+      power: 2
+      durability: 4
+      keywords: 128
+      unique: 0
+      starter: 0
+      effect: 12
+      value: 1
+      questGoal: 3
+      text: "\uC784\uBB34: \uC544\uAD70\uC774 {q}\uD68C \uACF5\uACA9\uD558\uBA74
+        \uC704\uB825 +{v}"
+    - id: C16
+      name: "\uC5F0\uC1C4 \uB3CC\uACA9\uBCD1"
+      star: 4
+      power: 2
+      durability: 4
+      keywords: 320
+      unique: 0
+      starter: 0
+      effect: 7
+      value: 1
+      questGoal: 0
+      text: "\uC9C8\uD48D, \uC9D1\uACB0: \uCE74\uB4DC\uB97C \uACF5\uACA9\uD558\uBA74
+        \uD53C\uD574 +{v}"
+    - id: C17
+      name: "\uAC70\uC6B8 \uBC29\uD328\uBCD1"
+      star: 4
+      power: 2
+      durability: 4
+      keywords: 6
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uB3C4\uBC1C, \uCC9C\uC0C1\uC758 \uBCF4\uD638\uB9C9"
+    - id: C18
+      name: "\uC0AC\uD6C4 \uBCF4\uAE09\uBCD1"
+      star: 4
+      power: 2
+      durability: 4
+      keywords: 32
+      unique: 0
+      starter: 0
+      effect: 11
+      value: 1
+      questGoal: 0
+      text: "\uBA54\uC544\uB9AC: \uC778\uC811 \uC544\uAD70 \uB0B4\uAD6C\uB3C4 {v}
+        \uD68C\uBCF5"
+    - id: C19
+      name: "\uCCA0\uBCBD \uC804\uC220\uAC00"
+      star: 5
+      power: 3
+      durability: 5
+      keywords: 5
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uB3C4\uBC1C, \uD2BC\uD2BC\uD568"
+    - id: C20
+      name: "\uAE30\uB3D9 \uC9C0\uD718\uAD00"
+      star: 5
+      power: 3
+      durability: 5
+      keywords: 64
+      unique: 0
+      starter: 0
+      effect: 9
+      value: 1
+      questGoal: 0
+      text: "\uC9D1\uACB0: \uC67C\uCABD \uCE74\uB4DC\uC758 \uB2E4\uC74C \uACF5\uACA9
+        \uD53C\uD574 +{v}"
+    - id: U01
+      name: "\uCCAB \uC6B8\uC74C"
+      star: 1
+      power: 3
+      durability: 3
+      keywords: 0
+      unique: 1
+      starter: 1
+      effect: 14
+      value: 0
+      questGoal: 0
+      text: "\uB9E4 \uC804\uD22C \uCCAB \uC190\uD328\uC5D0 \uBC18\uB4DC\uC2DC \uD3EC\uD568"
+    - id: U02
+      name: "\uC218\uD480 \uD30C\uC218"
+      star: 1
+      power: 2
+      durability: 4
+      keywords: 4
+      unique: 1
+      starter: 1
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uB3C4\uBC1C"
+    - id: U03
+      name: "\uBC1C\uD1B1 \uCD94\uACA9\uC790"
+      star: 1
+      power: 2
+      durability: 2
+      keywords: 0
+      unique: 1
+      starter: 1
+      effect: 15
+      value: 1
+      questGoal: 0
+      text: "\uACF5\uACA9\uC73C\uB85C \uC801 \uCE74\uB4DC\uB97C \uD30C\uAD34\uD558\uBA74
+        \uC57C\uC218 \uC6B8\uC74C {v}\uD68C"
+    - id: U04
+      name: "\uC0B0\uC6B8\uB9BC"
+      star: 1
+      power: 1
+      durability: 3
+      keywords: 32
+      unique: 1
+      starter: 1
+      effect: 16
+      value: 1
+      questGoal: 0
+      text: "\uBA54\uC544\uB9AC: \uC57C\uC218 \uC6B8\uC74C {v}\uD68C"
+    - id: U05
+      name: "\uC9C8\uC8FC\uD558\uB294 \uC0C8\uB07C"
+      star: 1
+      power: 2
+      durability: 2
+      keywords: 256
+      unique: 1
+      starter: 1
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uC9C8\uD48D"
+    - id: U06
+      name: "\uAE38\uC7A1\uC774 \uC57C\uC218"
+      star: 1
+      power: 2
+      durability: 4
+      keywords: 128
+      unique: 1
+      starter: 1
+      effect: 13
+      value: 1
+      questGoal: 3
+      text: "\uC784\uBB34: \uACE0\uC720 \uCE74\uB4DC\uAC00 {q}\uD68C \uACF5\uACA9\uD558\uBA74
+        \uC704\uB825 +{v}"
+    - id: U07
+      name: "\uC1A1\uACF3\uB2C8 \uC804\uB839"
+      star: 2
+      power: 2
+      durability: 4
+      keywords: 16
+      unique: 1
+      starter: 0
+      effect: 5
+      value: 0
+      questGoal: 0
+      text: "\uD568\uC131: \uC67C\uCABD \uCE74\uB4DC\uC5D0 \uC774\uBC88 \uC804\uD22C
+        \uBCF4\uD638\uB9C9 \uBD80\uC5EC"
+    - id: U08
+      name: "\uD53C \uB0C4\uC0C8 \uCD94\uC801\uC790"
+      star: 3
+      power: 3
+      durability: 3
+      keywords: 64
+      unique: 1
+      starter: 0
+      effect: 17
+      value: 1
+      questGoal: 0
+      text: "\uC9D1\uACB0: \uC67C\uCABD\uC5D0 \uACE0\uC720 \uCE74\uB4DC\uAC00 \uC788\uC73C\uBA74
+        \uC57C\uC218 \uC6B8\uC74C {v}\uD68C"
+    - id: U09
+      name: "\uBC18\uD5A5 \uC218\uD638\uC218"
+      star: 3
+      power: 2
+      durability: 5
+      keywords: 5
+      unique: 1
+      starter: 0
+      effect: 20
+      value: 0
+      questGoal: 3
+      text: "\uD2BC\uD2BC\uD568, \uB3C4\uBC1C. \uB204\uC801 \uC6B8\uC74C {q}\uD68C
+        \uC774\uC0C1\uC774\uBA74 \uBCF4\uD638\uB9C9"
+    - id: U10
+      name: "\uC30D\uC6B8\uC74C \uC0AC\uB0E5\uAC1C"
+      star: 4
+      power: 2
+      durability: 3
+      keywords: 320
+      unique: 1
+      starter: 0
+      effect: 18
+      value: 1
+      questGoal: 0
+      text: "\uC9C8\uD48D, \uC9D1\uACB0: \uC624\uB978\uCABD\uC5D0 \uACE0\uC720 \uCE74\uB4DC\uAC00
+        \uC788\uC73C\uBA74 \uC57C\uC218 \uC6B8\uC74C {v}\uD68C"
+    - id: U11
+      name: "\uAC80\uC740 \uAC08\uAE30"
+      star: 5
+      power: 3
+      durability: 4
+      keywords: 40
+      unique: 1
+      starter: 0
+      effect: 16
+      value: 2
+      questGoal: 0
+      text: "\uD658\uC0DD, \uBA54\uC544\uB9AC: \uC57C\uC218 \uC6B8\uC74C {v}\uD68C"
+    - id: U12
+      name: "\uBB34\uB9AC\uC758 \uC6B0\uB450\uBA38\uB9AC"
+      star: 6
+      power: 3
+      durability: 5
+      keywords: 64
+      unique: 1
+      starter: 0
+      effect: 19
+      value: 2
+      questGoal: 0
+      text: "\uC9D1\uACB0: \uC57C\uC218 \uC6B8\uC74C {v}\uD68C"
+    equips:
+    - id: E01
+      name: "\uC870\uC900 \uACE0\uAE00"
+      star: 1
+      slot: 0
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 1
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 0
+      value: 0
+      text: 
+    - id: E02
+      name: "\uC0DD\uC874 \uD5EC\uBA67"
+      star: 2
+      slot: 0
+      unique: 0
+      hpFlat: 4
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 1
+      value: 1
+      text: "\uB3C4\uBC1C \uCE74\uB4DC\uB97C \uACF5\uACA9\uD560 \uB54C \uD53C\uD574
+        +{v}"
+    - id: E03
+      name: "\uC804\uC220 \uBC14\uC774\uC800"
+      star: 3
+      slot: 0
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 5
+      durFlat: 0
+      durPct: 0
+      effect: 2
+      value: 1
+      text: "\uAC00\uC7A5 \uC67C\uCABD \uC544\uAD70 \uCE74\uB4DC\uC758 \uACF5\uACA9
+        \uD53C\uD574 +{v}"
+    - id: E04
+      name: "\uD3ED\uD48D \uD5E4\uB4DC\uC14B"
+      star: 4
+      slot: 0
+      unique: 0
+      hpFlat: 0
+      hpPct: 7
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 3
+      value: 1
+      text: "\uC9C8\uD48D\uC758 \uB450 \uBC88\uC9F8 \uACF5\uACA9 \uD53C\uD574 +{v}"
+    - id: E05
+      name: "\uD310\uAE08 \uC870\uB07C"
+      star: 1
+      slot: 1
+      unique: 0
+      hpFlat: 5
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 0
+      value: 0
+      text: 
+    - id: E06
+      name: "\uC555\uCD95 \uBC29\uD0C4\uBCF5"
+      star: 2
+      slot: 1
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 1
+      durPct: 0
+      effect: 0
+      value: 0
+      text: 
+    - id: E07
+      name: "\uACE0\uC815\uD615 \uD749\uAC11"
+      star: 3
+      slot: 1
+      unique: 0
+      hpFlat: 0
+      hpPct: 6
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 4
+      value: 1
+      text: "\uB3C4\uBC1C \uCE74\uB4DC\uC758 \uB0B4\uAD6C\uB3C4 +{v}"
+    - id: E08
+      name: "\uC804\uC7A5 \uC751\uAE09\uBCF5"
+      star: 4
+      slot: 1
+      unique: 0
+      hpFlat: 5
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 5
+      value: 1
+      text: "\uC804\uD22C \uC2DC\uC791 \uC2DC \uB0B4\uAD6C\uB3C4\uAC00 \uAC00\uC7A5
+        \uB0AE\uC740 \uCE74\uB4DC {v} \uD68C\uBCF5"
+    - id: E09
+      name: "\uC791\uC5C5 \uC644\uAC11"
+      star: 1
+      slot: 2
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 1
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 0
+      value: 0
+      text: 
+    - id: E10
+      name: "\uBCF4\uD638 \uC544\uB300"
+      star: 2
+      slot: 2
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 5
+      effect: 0
+      value: 0
+      text: 
+    - id: E11
+      name: "\uC2E0\uD638 \uC644\uAC11"
+      star: 4
+      slot: 2
+      unique: 0
+      hpFlat: 4
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 6
+      value: 1
+      text: "\uD568\uC131\uC73C\uB85C \uBCF4\uD638\uB9C9\uC744 \uC5BB\uC740 \uCE74\uB4DC\uC758
+        \uC774\uBC88 \uC804\uD22C \uD53C\uD574 +{v}"
+    - id: E12
+      name: "\uD0C0\uACA9 \uC7A5\uAC11"
+      star: 1
+      slot: 3
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 1
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 0
+      value: 0
+      text: 
+    - id: E13
+      name: "\uC5F0\uB3D9 \uC544\uB300"
+      star: 3
+      slot: 3
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 5
+      durFlat: 0
+      durPct: 0
+      effect: 7
+      value: 1
+      text: "\uC9D1\uACB0\uC774 \uBC1C\uB3D9\uD55C \uACF5\uACA9\uC758 \uD53C\uD574
+        +{v}"
+    - id: E14
+      name: "\uD3ED\uD48D \uC644\uAC11"
+      star: 5
+      slot: 3
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 8
+      durFlat: 0
+      durPct: 0
+      effect: 3
+      value: 1
+      text: "\uC9C8\uD48D\uC758 \uB450 \uBC88\uC9F8 \uACF5\uACA9 \uD53C\uD574 +{v}"
+    - id: E15
+      name: "\uACBD\uB7C9 \uBD80\uCE20"
+      star: 1
+      slot: 4
+      unique: 0
+      hpFlat: 3
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 0
+      value: 0
+      text: 
+    - id: E16
+      name: "\uBC29\uC9C4 \uAC01\uBC18"
+      star: 2
+      slot: 4
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 1
+      durPct: 0
+      effect: 8
+      value: 1
+      text: "\uAC00\uC7A5 \uC624\uB978\uCABD \uCE74\uB4DC\uC758 \uB0B4\uAD6C\uB3C4
+        +{v}"
+    - id: E17
+      name: "\uCDA9\uACA9 \uD761\uC218 \uAC01\uBC18"
+      star: 4
+      slot: 4
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 8
+      effect: 9
+      value: 1
+      text: "\uB3C4\uBC1C \uCE74\uB4DC\uAC00 \uBC1B\uB294 \uACF5\uACA9 \uD53C\uD574
+        -{v} (\uCD5C\uC18C 1)"
+    - id: E18
+      name: "\uC774\uD0C8\uD654"
+      star: 2
+      slot: 5
+      unique: 0
+      hpFlat: 4
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 10
+      value: 1
+      text: "\uBE48 \uC2AC\uB86F\uC744 \uACF5\uACA9\uD558\uBA74 \uBCF8\uCCB4 \uD53C\uD574
+        +{v}"
+    - id: E19
+      name: "\uC120\uBD09 \uBD80\uCE20"
+      star: 4
+      slot: 5
+      unique: 0
+      hpFlat: 0
+      hpPct: 5
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 11
+      value: 1
+      text: "\uC804\uD22C \uC2DC\uC791 \uC2DC \uAC00\uC7A5 \uC67C\uCABD \uCE74\uB4DC\uC5D0
+        \uBCF4\uD638\uB9C9"
+    - id: E20
+      name: "\uACBD\uACC4 \uC7A5\uD654"
+      star: 5
+      slot: 5
+      unique: 0
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 10
+      effect: 12
+      value: 1
+      text: "\uBCF4\uD638\uB9C9\uC774 \uAE68\uC9C4 \uB3C4\uBC1C \uCE74\uB4DC\uC5D0
+        \uC774\uBC88 \uC804\uD22C \uD2BC\uD2BC\uD568"
+    - id: X01
+      name: "\uC6B8\uC74C\uC758 \uACE8\uD3B8"
+      star: 2
+      slot: 0
+      unique: 1
+      hpFlat: 3
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 13
+      value: 1
+      text: "\uC870\uB828\uC0AC: \uBCF4\uD638\uB9C9\uC774 \uB9C9\uC73C\uBA74 \uADF8
+        \uCE74\uB4DC\uC758 \uB2E4\uC74C \uACF5\uACA9 \uD53C\uD574 +{v}"
+    - id: X02
+      name: "\uC870\uB828\uC0AC\uC758 \uC678\uD22C"
+      star: 3
+      slot: 1
+      unique: 1
+      hpFlat: 6
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 0
+      effect: 14
+      value: 1
+      text: "\uC870\uB828\uC0AC: \uB3C4\uBC1C \uACE0\uC720 \uCE74\uB4DC\uAC00 \uBC1B\uB294
+        \uACF5\uACA9 \uD53C\uD574 -{v} (\uCD5C\uC18C 1)"
+    - id: X03
+      name: "\uBB34\uB9AC\uC758 \uC7A5\uAC11"
+      star: 4
+      slot: 3
+      unique: 1
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 5
+      durFlat: 0
+      durPct: 0
+      effect: 15
+      value: 1
+      text: "\uC870\uB828\uC0AC: \uC9D1\uACB0 \uACE0\uC720 \uCE74\uB4DC\uC758 \uACF5\uACA9
+        \uD53C\uD574 +{v}"
+    - id: X04
+      name: "\uBB34\uB9AC\uC758 \uBC1C\uD1B1"
+      star: 5
+      slot: 2
+      unique: 1
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 5
+      durFlat: 0
+      durPct: 0
+      effect: 16
+      value: 1
+      text: "\uC870\uB828\uC0AC: \uACE0\uC720 \uCE74\uB4DC\uAC00 \uC801 \uCE74\uB4DC\uB97C
+        \uD30C\uAD34\uD558\uBA74 \uC57C\uC218 \uC6B8\uC74C {v}\uD68C"
+    - id: X05
+      name: "\uCD94\uACA9 \uAC01\uBC18"
+      star: 4
+      slot: 4
+      unique: 1
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 5
+      effect: 17
+      value: 1
+      text: "\uC870\uB828\uC0AC: \uC9C8\uD48D \uACE0\uC720 \uCE74\uB4DC\uC758 \uB450
+        \uBC88\uC9F8 \uACF5\uACA9 \uD53C\uD574 +{v}"
+    - id: X06
+      name: "\uC57C\uC218 \uC2E0\uBC1C"
+      star: 6
+      slot: 5
+      unique: 1
+      hpFlat: 0
+      hpPct: 0
+      powFlat: 0
+      powPct: 0
+      durFlat: 0
+      durPct: 3
+      effect: 18
+      value: 1
+      text: "\uC870\uB828\uC0AC: \uC544\uAD70 \uCE74\uB4DC\uAC00 \uACF5\uACA9\uD560
+        \uB54C\uB9C8\uB2E4 \uC57C\uC218 \uC6B8\uC74C {v}\uD68C"
+    enemyCards:
+    - id: N01
+      name: "\uC950"
+      star: 1
+      power: 1
+      durability: 2
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: 
+    - id: N02
+      name: "\uACE0\uCCA0 \uB354\uBBF8"
+      star: 1
+      power: 0
+      durability: 3
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uACF5\uACA9\uD558\uC9C0 \uC54A\uB294\uB2E4"
+    - id: N03
+      name: "\uB4E4\uAC1C"
+      star: 1
+      power: 1
+      durability: 3
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: 
+    - id: N04
+      name: "\uC57D\uD0C8\uC790"
+      star: 1
+      power: 2
+      durability: 4
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: 
+    - id: N05
+      name: "\uBC29\uD328 \uC57D\uD0C8\uC790"
+      star: 2
+      power: 2
+      durability: 5
+      keywords: 4
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uB3C4\uBC1C"
+    - id: N06
+      name: "\uBBF8\uCE5C \uC0AC\uB0E5\uAC1C"
+      star: 2
+      power: 2
+      durability: 3
+      keywords: 256
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uC9C8\uD48D"
+    - id: N07
+      name: "\uC800\uACA9\uC218"
+      star: 2
+      power: 4
+      durability: 3
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: 
+    - id: N08
+      name: "\uD3ED\uD0C4\uBCD1"
+      star: 2
+      power: 2
+      durability: 3
+      keywords: 32
+      unique: 0
+      starter: 0
+      effect: 10
+      value: 2
+      questGoal: 0
+      text: "\uBA54\uC544\uB9AC: \uBB34\uC791\uC704 \uC801 \uCE74\uB4DC\uC5D0 \uD53C\uD574
+        {v}"
+    - id: N09
+      name: "\uBCC0\uC774\uCCB4"
+      star: 3
+      power: 5
+      durability: 10
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: 
+    - id: N10
+      name: "\uAC15\uCCA0 \uD30C\uC218\uAFBC"
+      star: 3
+      power: 4
+      durability: 12
+      keywords: 5
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uB3C4\uBC1C, \uD2BC\uD2BC\uD568"
+    - id: N11
+      name: "\uBCF4\uD638\uB9C9 \uB4DC\uB860"
+      star: 3
+      power: 3
+      durability: 5
+      keywords: 2
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uCC9C\uC0C1\uC758 \uBCF4\uD638\uB9C9"
+    - id: N12
+      name: "\uB3C4\uC0B4\uC790"
+      star: 4
+      power: 7
+      durability: 14
+      keywords: 0
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: 
+    - id: N13
+      name: "\uB418\uC0B4\uC544\uB09C \uC790"
+      star: 3
+      power: 4
+      durability: 8
+      keywords: 8
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uD658\uC0DD"
+    - id: N14
+      name: "\uD3D0\uD5C8\uC758 \uAD70\uC8FC"
+      star: 6
+      power: 12
+      durability: 40
+      keywords: 1
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uD2BC\uD2BC\uD568"
+    - id: N15
+      name: "\uAD70\uC8FC\uC758 \uADFC\uC704\uBCD1"
+      star: 4
+      power: 7
+      durability: 22
+      keywords: 6
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uB3C4\uBC1C, \uCC9C\uC0C1\uC758 \uBCF4\uD638\uB9C9"
+    - id: N16
+      name: "\uAD70\uC8FC\uC758 \uC0AC\uB0E5\uAC1C"
+      star: 4
+      power: 6
+      durability: 16
+      keywords: 256
+      unique: 0
+      starter: 0
+      effect: 0
+      value: 0
+      questGoal: 0
+      text: "\uC9C8\uD48D"
+    enemies:
+    - id: W1
+      name: "\uC950 \uB5BC"
+      tier: 0
+      hp: 8
+      cards:
+      - N01
+      - N01
+      - N02
+      - N01
+      - N02
+      - N01
+      hint: 
+      shape: 1
+    - id: W2
+      name: "\uAD76\uC8FC\uB9B0 \uB4E4\uAC1C"
+      tier: 0
+      hp: 9
+      cards:
+      - N03
+      - N02
+      - N03
+      - N02
+      - N03
+      - N01
+      hint: 
+      shape: 1
+    - id: W3
+      name: "\uC678\uD1A8\uC774 \uC57D\uD0C8\uC790"
+      tier: 0
+      hp: 10
+      cards:
+      - N02
+      - N01
+      - N04
+      - N02
+      - N05
+      - N02
+      hint: 
+      shape: 0
+    - id: D1
+      name: "\uC57D\uD0C8\uC790 \uBB34\uB9AC"
+      tier: 1
+      hp: 18
+      cards:
+      - N04
+      - N05
+      - N03
+      - N07
+      - N04
+      - N02
+      hint: 
+      shape: 0
+    - id: D2
+      name: "\uC0AC\uB0E5\uAC1C \uC0AC\uC721\uC7A5"
+      tier: 1
+      hp: 18
+      cards:
+      - N06
+      - N03
+      - N06
+      - N05
+      - N03
+      - N06
+      hint: 
+      shape: 1
+    - id: D3
+      name: "\uD3ED\uBC1C\uBB3C \uCC98\uB9AC\uBC18"
+      tier: 1
+      hp: 18
+      cards:
+      - N08
+      - N04
+      - N08
+      - N11
+      - N08
+      - N03
+      hint: 
+      shape: 0
+    - id: S1
+      name: "\uAC15\uCCA0 \uCD08\uC18C"
+      tier: 2
+      hp: 35
+      cards:
+      - N10
+      - N07
+      - N09
+      - N07
+      - N10
+      - N11
+      hint: 
+      shape: 2
+    - id: S2
+      name: "\uB3C4\uC0B4\uC7A5"
+      tier: 2
+      hp: 35
+      cards:
+      - N12
+      - N13
+      - N04
+      - N12
+      - N13
+      - N05
+      hint: 
+      shape: 0
+    - id: B1
+      name: "\uD3D0\uD5C8\uC758 \uAD70\uC8FC"
+      tier: 3
+      hp: 90
+      cards:
+      - N16
+      - N15
+      - N09
+      - N14
+      - N15
+      - N13
+      hint: 
+      shape: 3

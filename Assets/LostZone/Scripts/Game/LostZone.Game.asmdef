@@ -1,0 +1,1 @@
+{ "name": "LostZone.Game", "rootNamespace": "LostZone.Game", "references": ["LostZone.Core", "UnityEngine.UI", "Unity.InputSystem"], "autoReferenced": true }

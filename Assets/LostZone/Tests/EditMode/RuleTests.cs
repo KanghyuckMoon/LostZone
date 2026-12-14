@@ -1,0 +1,564 @@
+using System.Collections.Generic;
+using System.Linq;
+using LostZone.Core;
+using NUnit.Framework;
+
+/// <summary>기획서 4장과 도감 6장의 검증 항목.</summary>
+public class RuleTests
+{
+    GameData d;
+    CharacterState ch;
+
+    [SetUp] public void Setup() { d = DefaultContent.Create(); ch = new CharacterState(); }
+
+    RunState Run(int seed, params string[] deck)
+    {
+        var r = new RunState(d, ch, 0, seed);
+        if (deck.Length > 0) { r.deck.Clear(); foreach (var id in deck) r.deck.Add(new CardInstance(d.Card(id))); r.Recalc(); }
+        return r;
+    }
+    EnemyDef Enemy(int hp, params string[] cards)
+    {
+        var c = new string[6]; for (int i = 0; i < 6; i++) c[i] = i < cards.Length ? cards[i] : "";
+        return new EnemyDef { id = "T", name = "T", hp = hp, cards = c };
+    }
+    void EnemyCard(string id, int p, int hp, Keyword k = Keyword.None) { d.enemyCards.Add(new CardDef { id = id, name = id, power = p, durability = hp, keywords = k }); }
+    static void Arrange(Battle b, params string[] ids)
+    {
+        var all = b.Mine.Where(c => c != null).ToList();
+        for (int i = 0; i < 6; i++)
+        {
+            var c = i < ids.Length ? all.FirstOrDefault(x => x.def.id == ids[i]) : all.FirstOrDefault();
+            b.Mine[i] = c; all.Remove(c);
+        }
+    }
+
+    [Test] public void 콘텐츠_수량은_도감과_같다()
+    {
+        Assert.AreEqual(20, d.cards.Count(c => !c.unique)); Assert.AreEqual(12, d.cards.Count(c => c.unique));
+        Assert.AreEqual(6, d.cards.Count(c => c.starter));
+        Assert.AreEqual(20, d.equips.Count(e => !e.unique)); Assert.AreEqual(6, d.equips.Count(e => e.unique));
+    }
+
+    [Test] public void 퍼센트_보정은_고정값을_더한_뒤_올림한다()
+    {
+        Assert.AreEqual(3, CardInstance.Scale(2, 0, 5));
+        Assert.AreEqual(21, CardInstance.Scale(20, 0, 5));
+        Assert.AreEqual(5, CardInstance.Scale(3, 1, 8));
+    }
+
+    [Test] public void 장비를_벗어도_피해_기록은_남고_파괴되지_않는다()
+    {
+        ch.equipped[1] = "E06";
+        var r = Run(1, "C01"); var c = r.deck[0];
+        Assert.AreEqual(4, c.MaxDurability);
+        c.missing = 3; r.equipped[1] = null; r.Recalc();
+        Assert.AreEqual(3, c.MaxDurability); Assert.AreEqual(1, c.Durability); Assert.IsTrue(c.Alive);
+    }
+
+    [Test] public void 도발이_있으면_도발만_없으면_빈칸까지_6칸이_표적이다()
+    {
+        var r = Run(1, "C01", "C02", "C03");
+        var b = new Battle(r, Enemy(10, "N01"), 5);
+        Arrange(b, "C01", "C02", "C03");
+        for (int i = 0; i < 300; i++) Assert.AreEqual(1, b.PickTarget(0));
+        b.Mine[1] = null;
+        var hit = new int[6];
+        for (int i = 0; i < 6000; i++) hit[b.PickTarget(0)]++;
+        foreach (var n in hit) Assert.That(n, Is.InRange(850, 1150));
+    }
+
+    [Test] public void 빈칸_공격은_본체에_가고_초과_피해는_전달되지_않는다()
+    {
+        for (int s = 0; s < 30; s++)
+        {
+            var b = new Battle(Run(s, "C01"), Enemy(9, "N01"), s);
+            b.Fight();
+            foreach (var e in b.events.Where(x => x.type == EventType.Destroyed && x.targetSide == 1)) Assert.AreEqual(9 - 3 * b.events.TakeWhile(x => x != e).Count(x => x.type == EventType.BodyHit && x.targetSide == 1), e.enemyHp);
+            foreach (var e in b.events.Where(x => x.type == EventType.BodyHit && x.targetSide == 1)) Assert.AreEqual(3, e.amount);
+        }
+    }
+
+    [Test] public void 튼튼함은_공격_피해를_절반_올림한다()
+    {
+        EnemyCard("T5", 5, 99);
+        d.Card("C05").durability = 50; d.Card("C05").keywords |= Keyword.Taunt;
+        var b = new Battle(Run(1, "C05"), Enemy(4, "T5"), 1);
+        b.Fight();
+        foreach (var e in b.events.Where(x => x.type == EventType.CardHit && x.targetSide == 0)) Assert.AreEqual(3, e.amount);
+        Assert.IsTrue(b.events.Any(x => x.type == EventType.CardHit && x.targetSide == 0));
+    }
+
+    [Test] public void 보호막은_새_조우에서만_충전된다()
+    {
+        var r = Run(1, "C17"); var c = r.deck[0];
+        new Battle(r, Enemy(1, "N02"), 1); Assert.IsTrue(c.shield);
+        c.shield = false;
+        new Battle(r, Enemy(1, "N02"), 2); Assert.IsTrue(c.shield);
+    }
+
+    [Test] public void 교착에서는_보충하고_보호막과_함성이_다시_발동하지_않는다()
+    {
+        // 양쪽 모두 위력 0: 첫 턴이 곧바로 교착된다.
+        EnemyCard("Z", 0, 5);
+        d.Card("C17").power = 0; d.Card("U07").power = 0; d.Card("C01").power = 0;
+        var r = Run(1, "C17", "U07", "C01", "C01", "C01", "C01", "C01");
+        var b = new Battle(r, Enemy(5, "Z"), 1);
+        var rest = r.deck.Where(c => c.def.id == "C01").ToList();
+        b.Mine[0] = r.deck[0]; b.Mine[1] = r.deck[1];
+        for (int i = 2; i < 5; i++) b.Mine[i] = rest[i];
+        b.Mine[5] = null; // 한 칸이 비어 보충이 일어나게 한다
+        Assert.AreEqual(BattleResult.None, b.Fight());
+        Assert.AreEqual(2, b.turn);
+        Assert.AreEqual(1, b.events.Count(e => e.text.StartsWith("함성")));
+        b.Mine[0].shield = false; b.Swap(0, 1); b.Swap(0, 1);
+        b.Fight();
+        Assert.AreEqual(0, b.events.Count(e => e.text.StartsWith("함성")));
+    }
+
+    [Test] public void 완전_교착은_패배다()
+    {
+        EnemyCard("Z", 0, 5);
+        d.Card("C01").power = 0;
+        var b = new Battle(Run(1, "C01"), Enemy(5, "Z"), 1);
+        Assert.AreEqual(BattleResult.Lose, b.Fight());
+    }
+
+    [Test] public void 환생은_메아리_다음에_한_번만_일어나고_스테이지_동안_충전되지_않는다()
+    {
+        EnemyCard("K", 50, 999);
+        var r = Run(1, "U11", "U01");
+        r.missingHp = 0; d.tuning.baseHp = 100000; r.Recalc();
+        d.tuning.maxAttacksPerTurn = 300;
+        r.deck[0].def.keywords |= Keyword.Taunt;
+        var b = new Battle(r, Enemy(100000, "K"), 3);
+        b.Fight();
+        var types = b.events.Where(e => e.type == EventType.Destroyed && e.cards[e.targetSide * 6 + e.targetSlot].Value.def.id == "U11" || e.type == EventType.Howl || e.type == EventType.Reborn).Select(e => e.type).ToList();
+        CollectionAssert.AreEqual(new[] { EventType.Destroyed, EventType.Howl, EventType.Howl, EventType.Reborn, EventType.Destroyed, EventType.Howl, EventType.Howl }, types);
+        Assert.IsTrue(r.deck[0].destroyed);
+    }
+
+    [Test] public void 울음은_살아_있는_고유_카드만_강화한다()
+    {
+        var r = Run(1, "U01", "U02", "C01"); r.deck[1].destroyed = true;
+        r.Howl(null);
+        Assert.AreEqual(4, r.deck[0].Power); Assert.AreEqual(4, r.deck[0].Durability);
+        Assert.AreEqual(0, r.deck[1].permPower); Assert.AreEqual(3, r.deck[2].Power);
+    }
+
+    [Test] public void 질풍과_집결은_공격마다_발동한다()
+    {
+        EnemyCard("W", 0, 9999, Keyword.Taunt);
+        d.tuning.maxAttacksPerTurn = 1;
+        var b = new Battle(Run(1, "U10", "U01"), Enemy(10, "W"), 1);
+        Arrange(b, "U10", "U01"); b.Fight();
+        Assert.AreEqual(2, b.run.howls);
+        var alone = new Battle(Run(1, "U10"), Enemy(10, "W"), 1);
+        alone.Fight(); Assert.AreEqual(0, alone.run.howls);
+    }
+
+    [Test] public void 야수_신발은_공용_카드_공격에도_울음을_낸다()
+    {
+        EnemyCard("W", 0, 9999, Keyword.Taunt);
+        d.tuning.maxAttacksPerTurn = 1; ch.equipped[5] = "X06";
+        var b = new Battle(Run(1, "C06"), Enemy(10, "W"), 1);
+        b.Fight(); Assert.AreEqual(2, b.run.howls);
+    }
+
+    [Test] public void 임무는_한_번만_보상한다()
+    {
+        EnemyCard("W", 0, 9999, Keyword.Taunt);
+        d.tuning.maxAttacksPerTurn = 10;
+        var r = Run(1, "C15"); new Battle(r, Enemy(10, "W"), 1).Fight();
+        Assert.AreEqual(3, r.deck[0].Power); Assert.IsTrue(r.deck[0].questDone);
+    }
+
+    [Test] public void 첫_울음은_첫_손패에_있고_파괴되면_보장되지_않는다()
+    {
+        for (int s = 0; s < 100; s++)
+        {
+            var r = Run(s, "C01", "C01", "C01", "C01", "C01", "C01", "C01", "C01", "U01");
+            Assert.IsTrue(new Battle(r, Enemy(5, "N01")).Mine.Any(c => c.def.id == "U01"));
+            r.deck[8].destroyed = true;
+            Assert.IsFalse(new Battle(r, Enemy(5, "N01")).Mine.Any(c => c.def.id == "U01"));
+        }
+    }
+
+    [Test] public void 멀리건은_4장까지_한_번이고_카드_상태를_보존한다()
+    {
+        var r = Run(1, "C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08");
+        foreach (var c in r.deck) c.missing = 1;
+        var b = new Battle(r, Enemy(5, "N01"));
+        Assert.IsFalse(b.Mulligan(new List<int> { 0, 1, 2, 3, 4 }));
+        var old = new[] { b.Mine[0], b.Mine[1] };
+        Assert.IsTrue(b.Mulligan(new List<int> { 0, 1 }));
+        Assert.IsFalse(old.Contains(b.Mine[0]) || old.Contains(b.Mine[1]));
+        Assert.IsTrue(r.deck.All(c => c.missing == 1)); Assert.AreEqual(6, b.Mine.Distinct().Count());
+        Assert.IsFalse(b.Mulligan(new List<int> { 2 }));
+    }
+
+    [Test] public void 카드_손상과_파괴는_다음_전투로_이어진다()
+    {
+        var r = Run(1, "C01", "C02"); r.deck[0].missing = 2; r.deck[1].destroyed = true;
+        var b = new Battle(r, Enemy(5, "N01"));
+        Assert.AreEqual(1, b.Mine.Count(c => c != null)); Assert.AreEqual(1, b.Mine.First(c => c != null).Durability);
+    }
+
+    [Test] public void 사망하면_장비를_잃고_결손이_남으며_보관함은_안전하다()
+    {
+        var m = MetaState.New(d); ch = m.characters[0];
+        m.Equip(d, ch, "E05");
+        var r = Run(1); r.loot.Add(d.Equip("E20"));
+        r.Die(m);
+        Assert.IsTrue(ch.equipped.All(e => e == "")); Assert.AreEqual(1, ch.injuries.Count);
+        CollectionAssert.AreEqual(new[] { "E12" }, m.stash);
+    }
+
+    [Test] public void 탈출하면_장비와_경험치를_반출하고_다음_스테이지가_열린다()
+    {
+        var m = MetaState.New(d); ch = m.characters[0];
+        var r = Run(1); r.loot.Add(d.Equip("E20")); r.exp = 70;
+        Assert.AreEqual(1, r.Escape(m, false));
+        Assert.Contains("E20", m.stash); Assert.AreEqual(1, m.unlockedStage); Assert.AreEqual(2, ch.level); Assert.AreEqual(10, ch.exp);
+    }
+
+    [Test] public void 결손_부위_장비는_효과가_없고_치료하면_돌아온다()
+    {
+        var m = MetaState.New(d); ch = m.characters[0];
+        ch.AddInjury(true, 1); ch.equipped[1] = "E05";
+        Assert.AreEqual(30, Run(1).MaxHp); Assert.IsFalse(m.Equip(d, ch, "E05"));
+        m.StartTreatment(d, ch); Assert.IsTrue(ch.InTreatment);
+        m.PassDay(); Assert.IsFalse(ch.InTreatment); Assert.AreEqual(0, ch.injuries.Count);
+    }
+
+    [Test] public void 휴식하면_파괴된_카드가_모두_돌아오고_본체는_그대로다()
+    {
+        var r = Run(1); r.missingHp = 20; r.howls = 0;
+        r.deck[0].missing = 99; r.deck[0].destroyed = true; r.deck[1].destroyed = true; r.deck[2].missing = 1;
+        Assert.AreEqual(2, r.Rest());
+        Assert.AreEqual(6, r.Usable.Count()); Assert.AreEqual(r.deck[0].MaxDurability, r.deck[0].Durability);
+        Assert.AreEqual(0, r.deck[2].missing); Assert.AreEqual(20, r.missingHp);
+    }
+
+    [Test] public void 얻은_카드는_바로_덱에_들어가고_상한을_넘으면_자리가_날_때까지_기다린다()
+    {
+        d.tuning.deckMax = 7;
+        var r = Run(1); r.AddCard(d.Card("C01")); Assert.AreEqual(7, r.Usable.Count());
+        r.AddCard(d.Card("C02")); Assert.AreEqual(7, r.Usable.Count()); Assert.AreEqual(1, r.waiting.Count);
+        r.deck[0].destroyed = true;
+        new Battle(r, d.enemies[0]); Assert.AreEqual(7, r.Usable.Count()); Assert.AreEqual(0, r.waiting.Count);
+        r.Rest(); Assert.AreEqual(7, r.Usable.Count()); Assert.AreEqual(1, r.waiting.Count);
+        Assert.AreEqual(8, r.AllCards.Count(c => c.Alive));
+    }
+
+    [Test] public void 디버그_치료_완료는_결손과_남은_날을_없앤다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0]; c.AddInjury(true, 0); m.StartTreatment(d, c);
+        Assert.IsTrue(c.InTreatment); m.FinishTreatment(c); Assert.IsFalse(c.InTreatment); Assert.IsEmpty(c.injuries); Assert.AreEqual(1, m.day);
+    }
+
+    [Test] public void 구슬은_탈출해야_반출되고_레벨을_올린다()
+    {
+        var m = MetaState.New(d); ch = m.characters[0];
+        var dead = Run(1); dead.orbs = 5; dead.Die(m); Assert.AreEqual(0, m.orbs);
+        var r = Run(1); r.orbs = 5; r.Escape(m, false); Assert.AreEqual(5, m.orbs);
+        Assert.AreEqual(3, m.OrbsToNext(d, ch));
+        Assert.AreEqual(1, m.UseOrbs(d, ch, 3)); Assert.AreEqual(2, m.orbs); Assert.AreEqual(2, ch.level);
+        ch.level = d.tuning.maxLevel; Assert.AreEqual(0, m.UseOrbs(d, ch, 2)); Assert.AreEqual(2, m.orbs);
+    }
+
+    [Test] public void 예전_수치_에셋은_고친_값을_지키며_새_항목만_채운다()
+    {
+        var old = DefaultContent.Create(); old.version = 0; old.tuning.weak.goldMin = 77; old.tuning.weak.orbMin = old.tuning.weak.orbMax = 0;
+        Assert.IsTrue(old.Migrate()); Assert.AreEqual(77, old.tuning.weak.goldMin); Assert.AreEqual(1, old.tuning.weak.orbMax); Assert.IsFalse(old.Migrate());
+    }
+
+    [Test] public void 중반에는_항상_세_갈래_이상이고_전투와_비전투가_섞이며_화톳불을_고를_수_있다()
+    {
+        var t = d.tuning;
+        for (int s = 0; s < 500; s++)
+        {
+            var m = MapState.Generate(t, new Rng(s));
+            foreach (var n in m.nodes.Where(n => n.row >= t.midRowFrom && n.row <= t.midRowTo && n.next.Count > 0))
+            {
+                var ways = n.next.Select(i => m.nodes[i]).Where(x => x.next.Count > 0).ToList();
+                Assert.GreaterOrEqual(ways.Count, 3);
+                int fights = ways.Count(x => x.type == NodeType.Battle || x.type == NodeType.Elite);
+                Assert.Greater(fights, 0); Assert.Less(fights, ways.Count);
+                if (n.row == t.campRow - 1) Assert.IsTrue(ways.Any(x => x.type == NodeType.Camp));
+                if (n.row == t.altarRow - 1) Assert.IsTrue(ways.Any(x => x.type == NodeType.Altar));
+            }
+        }
+    }
+
+    [Test] public void 적은_깊이_들어갈수록_강해진다()
+    {
+        var r = Run(1); var e = d.enemies.Find(x => x.id == "D1");
+        r.map.current = r.map.nodes.Find(n => n.row == 1).id; var a = new Battle(r, e).Theirs[0];
+        r.map.current = r.map.nodes.Find(n => n.row == 9).id; var b = new Battle(r, e).Theirs[0];
+        Assert.AreEqual(a.Power + 4, b.Power); Assert.AreEqual((a.MaxDurability * 244 + 99) / 100, b.MaxDurability, 1);
+    }
+
+    [Test] public void 약한_적의_보상에는_4성_이상이_나오지_않는다()
+    {
+        var r = Run(5); var l = new List<CardDef>();
+        for (int i = 0; i < 300; i++) l.AddRange(r.RollReward(EnemyTier.Weak).cardChoices);
+        Assert.IsFalse(l.Any(c => c.star >= 4)); Assert.Greater(l.Count(c => c.star == 1), l.Count / 2);
+    }
+
+    [Test] public void 사망하면_재료와_설계도를_잃고_탈출하면_가져온다()
+    {
+        var m = MetaState.New(d); ch = m.characters[0];
+        RunState Loot() { var r = new RunState(d, ch, 0, 1, m); r.mats[5] = 3; r.notes = 4; r.blueprints.Add("E02"); return r; }
+        Loot().Die(m); Assert.AreEqual(0, Mats.Total(m.mats)); Assert.AreEqual(0, m.notes); Assert.IsEmpty(m.blueprints);
+        Loot().Escape(m, false); Assert.AreEqual(3, m.mats[5]); Assert.AreEqual(4, m.notes); CollectionAssert.AreEqual(new[] { "E02" }, m.blueprints);
+    }
+
+    [Test] public void 설계도는_연구를_마쳐야_제작할_수_있고_재료를_쓴다()
+    {
+        var m = MetaState.New(d); m.blueprints.Add("E06"); m.notes = 5;
+        m.mats[Mats.Id(MatLine.Metal, 0)] = 12; m.mats[Mats.Id(MatLine.Metal, 1)] = 4;
+        Assert.IsFalse(m.CraftEquip(d, "E06")); Assert.IsTrue(m.StartResearch(d, "E06")); Assert.AreEqual(1, m.notes);
+        Assert.IsFalse(m.CraftEquip(d, "E06")); Assert.IsFalse(m.CanUpgrade(d, Facility.Lab));
+        m.PassDay(); Assert.IsFalse(m.Researching); Assert.IsTrue(m.CraftEquip(d, "E06"));
+        Assert.Contains("E06", m.stash); Assert.AreEqual(1, Mats.Total(m.mats)); Assert.IsFalse(m.CraftEquip(d, "E06"));
+    }
+
+    [Test] public void 높은_성급은_연구소_단계가_올라야_연구하고_제작한다()
+    {
+        var m = MetaState.New(d); m.blueprints.Add("E07"); m.notes = 100;
+        Assert.IsFalse(m.StartResearch(d, "E07")); Assert.IsTrue(m.StartUpgrade(d, Facility.Lab)); Assert.AreEqual(94, m.notes);
+        m.PassDay(); Assert.IsTrue(m.Researching); m.PassDay(); Assert.AreEqual(2, m.Level(Facility.Lab));
+        Assert.IsTrue(m.StartResearch(d, "E07"));
+    }
+
+    [Test] public void 시설은_치료와_카드_정비와_다시_뽑기에_적용된다()
+    {
+        var m = MetaState.New(d); ch = m.characters[0]; m.facilities = new[] { 1, 2, 1, 1 };
+        ch.AddInjury(false, 0); Assert.AreEqual(1, m.TreatDays(d, ch)); ch.AddInjury(false, 0); ch.AddInjury(false, 0); Assert.AreEqual(2, m.TreatDays(d, ch));
+        var r = new RunState(d, ch, 0, 1, m); Assert.AreEqual(1, r.mend);
+        var w = r.RollReward(EnemyTier.Weak); Assert.IsTrue(r.Reroll(w, EnemyTier.Weak)); Assert.IsTrue(r.Reroll(w, EnemyTier.Weak)); Assert.IsFalse(r.Reroll(w, EnemyTier.Weak));
+    }
+
+    [Test] public void 분해는_한_단계_낮은_재료_셋을_주고_일반과_전설은_안_된다()
+    {
+        var m = MetaState.New(d); m.mats[2] = 1; m.mats[0] = 1; m.mats[Mats.Core] = 1;
+        Assert.IsTrue(m.Recycle(d, 2)); Assert.AreEqual(3, m.mats[1]); Assert.AreEqual(0, m.mats[2]);
+        Assert.IsFalse(m.Recycle(d, 2)); Assert.IsFalse(m.Recycle(d, 0)); Assert.IsFalse(m.Recycle(d, Mats.Core));
+    }
+
+    [Test] public void 약한_적은_표시한_계열의_일반_재료만_주고_장비는_희소하다()
+    {
+        var r = Run(3); var dog = d.enemies.Find(e => e.id == "W2"); int gear = 0;
+        for (int i = 0; i < 300; i++)
+        {
+            var w = r.RollReward(dog);
+            Assert.AreEqual(Mats.Total(w.mats), w.mats[Mats.Id(MatLine.Beast, 0)]); Assert.AreEqual(0, w.notes + w.equips.Count); Assert.IsNull(w.blueprint);
+            gear += r.RollReward(EnemyTier.Danger).equips.Count;
+        }
+        Assert.Less(gear, 15);
+        foreach (var n in r.map.nodes.Where(n => MapState.Fights(n))) { Assert.AreEqual(n.tier, n.enemy.tier); Assert.IsNotEmpty(n.enemy.lines); }
+    }
+
+    [Test] public void 가진_설계도는_다시_나오지_않고_모두_모으면_연구_자료를_준다()
+    {
+        var m = MetaState.New(d); var r = new RunState(d, m.characters[0], 0, 1, m);
+        for (int i = 0; i < 24; i++) { var w = r.RollReward(EnemyTier.Boss); Assert.IsFalse(m.known.Contains(w.blueprint) || r.blueprints.Contains(w.blueprint)); r.Grant(w); }
+        Assert.AreEqual(24, r.blueprints.Distinct().Count());
+        var last = r.RollReward(EnemyTier.Boss); Assert.IsNull(last.blueprint); Assert.AreEqual(d.tuning.boss.notes + d.tuning.duplicateNotes, last.notes);
+    }
+
+    [Test] public void 예전_세이브는_가진_것을_지키며_새_항목을_채운다()
+    {
+        var m = new MetaState { mats = null, facilities = null, blueprints = null, known = null, research = null, orbs = 7 }; m.stash.Add("E20"); m.characters.Add(new CharacterState());
+        m.Normalize(d); m.Normalize(d);
+        Assert.AreEqual(7, m.orbs); Assert.Contains("E20", m.stash); Assert.AreEqual(Mats.Count, m.mats.Length); Assert.AreEqual(1, m.Level(Facility.Lab)); CollectionAssert.AreEquivalent(d.tuning.startingEquips, m.known);
+    }
+
+    [Test] public void 맵에는_항상_도달_가능한_개구멍과_보스가_있다()
+    {
+        for (int s = 0; s < 500; s++)
+        {
+            var m = MapState.Generate(d.tuning, new Rng(s));
+            Assert.IsTrue(m.Valid());
+            Assert.AreEqual(0, m.nodes.Find(n => n.type == NodeType.Burrow).next.Count);
+            Assert.IsFalse(m.nodes.Find(n => n.type == NodeType.Boss).seen);
+        }
+    }
+
+    [Test] public void 봇이_세_스테이지를_예외_없이_끝까지_진행한다()
+    {
+        for (int s = 0; s < 150; s++)
+        {
+            var c = new CharacterState(); c.AddInjury(false, s % 4);
+            Assert.That(Autoplayer.PlayRun(d, c, s % 3, s, s % 2 == 0).outcome, Is.Not.EqualTo("막힘"));
+        }
+    }
+
+    // ---------- 거점 성장 2차, 3차 ----------
+    static readonly System.DateTime Noon = new System.DateTime(2026, 12, 16, 12, 0, 0); // 수요일
+
+    [Test] public void 거점_상점은_새벽_5시에_바뀌고_수량과_골드만큼만_판다()
+    {
+        var m = MetaState.New(d); Assert.IsTrue(m.Refresh(d, Noon, new Rng(1)));
+        Assert.AreEqual(d.tuning.growth.shopSlots, m.shop.Count); Assert.AreEqual(m.shop.Count, m.shop.Select(x => x.mat).Distinct().Count());
+        Assert.IsTrue(m.shop.All(x => x.price == d.tuning.growth.matPrice[x.mat] && x.left > 0 && !Mats.Legend(x.mat)));
+        var s = m.shop[0]; int stock = s.left;
+        Assert.AreEqual(0, m.BuyGold(s, 1)); m.gold = s.price * 3 + 1;
+        Assert.AreEqual(3, m.BuyGold(s, 99)); Assert.AreEqual(1, m.gold); Assert.AreEqual(3, m.mats[s.mat]); Assert.AreEqual(stock - 3, s.left);
+        m.gold = 100000; Assert.AreEqual(stock - 3, m.BuyGold(s, 99)); Assert.AreEqual(0, m.BuyGold(s, 1));
+        Assert.IsFalse(m.Refresh(d, Noon.AddHours(16), new Rng(2))); Assert.AreEqual(0, m.shop[0].left); // 다음 날 04:00
+        Assert.IsTrue(m.Refresh(d, Noon.AddHours(17), new Rng(2))); Assert.IsTrue(m.shop.All(x => x.left > 0));
+    }
+
+    [Test] public void 골드는_탈출하면_거점으로_오고_사망하면_잃는다()
+    {
+        var m = MetaState.New(d); var r = new RunState(d, m.characters[0], 0, 1, m) { gold = 70 }; r.Escape(m, false); Assert.AreEqual(70, m.gold);
+        r = new RunState(d, m.characters[0], 0, 2, m) { gold = 70 }; r.Die(m); Assert.AreEqual(70, m.gold);
+    }
+
+    [Test] public void 가챠는_10회마다_SR을_보장하고_천장에서_SSR이_나온다()
+    {
+        int sr = 0, ssr = 0, n = 0;
+        for (int s = 0; s < 400; s++)
+        {
+            var m = MetaState.New(d); var l = m.Pull(d, 10, new Rng(s)); Assert.AreEqual(0, m.crystals); Assert.IsNull(m.Pull(d, 1, new Rng(1)));
+            Assert.IsTrue(l.Any(x => x.who.grade >= Grade.SR)); Assert.AreEqual(3 + l.Count(x => x.isNew), m.characters.Count);
+            Assert.AreEqual(l.Where(x => !x.isNew).Sum(x => d.tuning.growth.duplicateSeals[(int)x.who.grade - 1]), m.seals);
+            Assert.AreEqual(m.characters.Count, m.characters.Select(c => c.id).Distinct().Count());
+            foreach (var x in l.Take(9)) { n++; if (x.who.grade == Grade.SR) sr++; if (x.who.grade == Grade.SSR) ssr++; }
+        }
+        Assert.That(100f * sr / n, Is.InRange(14f, 20f)); Assert.That(100f * ssr / n, Is.InRange(2f, 4.2f));
+        d.tuning.growth.gachaRate = new[] { 100, 0, 0 }; var p = MetaState.New(d); p.crystals = 150 * 61; var rng = new Rng(1);
+        for (int i = 0; i < 60; i++) Assert.AreEqual(Grade.R, p.Pull(d, 1, rng)[0].who.grade);
+        Assert.AreEqual(Grade.SSR, p.Pull(d, 1, rng)[0].who.grade); Assert.AreEqual(0, p.sinceSSR);
+    }
+
+    [Test] public void 캐릭터마다_고유_카드만_다르고_이름과_성급은_같다()
+    {
+        Assert.AreEqual(9, d.characters.Count); Assert.AreEqual(3, d.characters.Count(c => c.grade == Grade.Base));
+        foreach (var w in d.characters)
+        {
+            var l = d.CardsFor(w.id); Assert.AreEqual(32, l.Count); Assert.AreEqual(w.id == "H1" ? 0 : 1, System.Math.Sign(w.cards.Count));
+            for (int i = 0; i < 32; i++)
+            {
+                var b = d.cards[i]; Assert.AreEqual(b.id, l[i].id); Assert.AreEqual(b.name, l[i].name); Assert.AreEqual(b.star, l[i].star); Assert.AreEqual(b.starter, l[i].starter);
+                if (!b.unique) Assert.AreSame(b, l[i]); Assert.IsFalse(l[i].Describe(0).Contains("{"));
+            }
+            var r = new RunState(d, new CharacterState { id = w.id }, 0, 5); Assert.IsTrue(r.deck.All(c => l.Contains(c.def)));
+            for (int i = 0; i < 50; i++) Assert.Contains(r.RollCard(new[] { 1, 1, 1, 1, 1, 1 }), l);
+        }
+    }
+
+    [Test] public void 시작_덱은_모은_카드와_별_예산_안에서만_바꾼다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0]; m.accountLevel = 4;
+        Assert.IsFalse(m.SwapDeck(d, c, 0, "C01")); // 아직 모으지 않았다
+        var r = new RunState(d, c, 0, 1, m); r.AddCard(r.cards.Find(x => x.id == "C01")); r.AddCard(r.cards.Find(x => x.id == "C05")); r.deck.Find(x => x.def.id == "C05").destroyed = true;
+        r.Escape(m, false); Assert.AreEqual(new[] { "C01" }, m.collected.ToArray()); Assert.AreEqual(new[] { "C01" }, r.newCards.ToArray());
+        Assert.IsTrue(m.SwapDeck(d, c, 0, "C01")); Assert.IsTrue(m.SwapDeck(d, c, 1, "C01")); Assert.IsFalse(m.SwapDeck(d, c, 2, "C01")); // 같은 카드는 2장
+        m.collected.Add("C05"); Assert.IsFalse(m.SwapDeck(d, c, 2, "C05")); // 별 예산 6
+        m.seals = 1; Assert.IsTrue(m.RankUp(d, c)); Assert.AreEqual(0, m.seals); Assert.AreEqual(8, MetaState.Budget(d, c)); Assert.IsTrue(m.SwapDeck(d, c, 2, "C05"));
+        Assert.AreEqual(1, new RunState(d, c, 0, 1, m).deck.Count(x => x.def.id == "C05")); Assert.IsFalse(m.RankUp(d, c));
+        m.accountLevel = 3; Assert.IsFalse(m.SwapDeck(d, c, 2, "U01"));
+    }
+
+    [Test] public void 레벨_보너스는_5레벨마다_내구도_10레벨마다_위력이다()
+    {
+        ch.level = 4; var c = Run(1, "C01").deck[0]; Assert.AreEqual(3, c.Power); Assert.AreEqual(3, c.MaxDurability);
+        ch.level = 10; c = Run(1, "C01").deck[0]; Assert.AreEqual(4, c.Power); Assert.AreEqual(5, c.MaxDurability);
+    }
+
+    [Test] public void 크리스탈로_치료와_연구를_바로_끝내고_재료를_산다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0]; c.AddInjury(true, 0); c.AddInjury(true, 0); m.StartTreatment(d, c); m.crystals = 59;
+        Assert.AreEqual(60, m.TreatSkipCost(d, c)); Assert.IsFalse(m.SkipTreatment(d, c)); m.crystals = 100; Assert.IsTrue(m.SkipTreatment(d, c)); Assert.AreEqual(40, m.crystals); Assert.IsEmpty(c.injuries);
+        Assert.IsFalse(m.SkipResearch(d)); m.blueprints.Add("E01"); m.notes = 2; m.StartResearch(d, "E01"); Assert.IsTrue(m.SkipResearch(d)); Assert.AreEqual(0, m.crystals); Assert.Contains("E01", m.known);
+        Assert.IsFalse(m.BuyCrystalMats(d, MatLine.Beast, 2)); m.crystals = 120; Assert.IsTrue(m.BuyCrystalMats(d, MatLine.Beast, 2)); Assert.AreEqual(2, m.mats[Mats.Id(MatLine.Beast, 2)]); m.crystals = 9999; Assert.IsFalse(m.BuyCrystalMats(d, MatLine.Beast, 3));
+    }
+
+    [Test] public void 퀘스트는_판이_끝나면_오르고_날과_주가_바뀌면_새로_채운다()
+    {
+        var m = MetaState.New(d); m.Refresh(d, Noon, new Rng(1)); Assert.IsEmpty(m.daily); Assert.IsEmpty(m.weekly);
+        m.accountLevel = 5; m.Refresh(d, Noon, new Rng(1)); Assert.AreEqual(3, m.daily.Count); Assert.AreEqual(3, m.weekly.Count);
+        m.daily = new List<Quest> { new Quest { kind = QuestKind.Win, goal = 5 }, new Quest { kind = QuestKind.Altar } };
+        var r = new RunState(d, m.characters[0], 0, 1, m) { battlesWon = 7 }; r.UseAltar(r.deck[0]); Assert.IsFalse(m.daily[1].Done); r.Die(m);
+        Assert.AreEqual(5, m.daily[0].progress); Assert.IsTrue(m.daily[1].Done);
+        int cr = m.crystals; Assert.IsTrue(m.Claim(d, m.daily[0], new Rng(1))); Assert.IsFalse(m.Claim(d, m.daily[0], new Rng(1))); Assert.GreaterOrEqual(m.crystals, cr + 20); Assert.AreEqual(1, m.weekly.Find(q => q.kind == QuestKind.Daily).progress);
+        string week = m.weeklyKey; Assert.AreEqual("20261214", week);
+        m.Refresh(d, Noon.AddDays(1), new Rng(2)); Assert.IsTrue(m.daily.All(q => q.progress == 0)); Assert.AreEqual(1, m.weekly.Find(q => q.kind == QuestKind.Daily).progress);
+        m.Refresh(d, new System.DateTime(2026, 12, 21, 4, 59, 0), new Rng(2)); Assert.AreEqual(week, m.weeklyKey); m.Refresh(d, new System.DateTime(2026, 12, 21, 5, 0, 0), new Rng(2)); Assert.AreEqual("20261221", m.weeklyKey); Assert.IsTrue(m.weekly.All(q => q.progress == 0));
+    }
+
+    [Test] public void 업적은_한_번만_받고_장비_없이_탈출을_구분한다()
+    {
+        var m = MetaState.New(d); var naked = Achievement.All.Find(a => a.id == "naked"); var boss = Achievement.All.Find(a => a.id == "stage1");
+        Assert.IsTrue(m.Equip(d, m.characters[0], "E05")); new RunState(d, m.characters[0], 0, 1, m).Escape(m, true);
+        Assert.IsFalse(m.CanClaim(naked)); Assert.AreEqual(1, m.seals); int c = m.crystals; Assert.IsTrue(m.Claim(boss)); Assert.IsFalse(m.Claim(boss)); Assert.AreEqual(c + 100, m.crystals);
+        new RunState(d, m.characters[1], 0, 1, m).Escape(m, false); Assert.IsTrue(m.CanClaim(naked));
+    }
+
+    [Test] public void 개조는_조건을_지키고_저장된_id로_수치를_더한다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0]; m.mats[Mats.Id(MatLine.Metal, 1)] = 5; m.mats[Mats.Id(MatLine.Metal, 2)] = 3;
+        Assert.IsFalse(m.Mod(d, null, "E05", 'H')); m.accountLevel = 6; Assert.IsFalse(m.Mod(d, null, "E05", 'H')); m.facilities[(int)Facility.Bench] = 2;
+        Assert.IsFalse(m.Mod(d, null, "E05", 'P')); Assert.IsTrue(m.Mod(d, null, "E05", 'H')); Assert.IsFalse(m.CanMod(d, "E05+H", 'H'));
+        Assert.IsTrue(m.Equip(d, c, "E05+H")); Assert.IsTrue(m.Mod(d, c, "E05+H", 'D')); Assert.AreEqual("E05+HD", c.equipped[1]);
+        var e = d.Equip("E05+HD"); Assert.AreEqual(8, e.hpFlat); Assert.AreEqual(1, e.durFlat); Assert.AreEqual(5, d.Equip("E05").hpFlat);
+        m.Normalize(d); Assert.AreEqual("E05+HD", c.equipped[1]);
+        var r = new RunState(d, c, 0, 1, m); Assert.AreEqual(38, r.MaxHp); r.Escape(m, false); Assert.AreEqual("E05+HD", c.equipped[1]);
+        new RunState(d, c, 0, 1, m).Die(m); Assert.AreEqual("", c.equipped[1]);
+    }
+
+    [Test] public void 개조_작업대는_연구소_2단계가_필요하다()
+    {
+        var m = MetaState.New(d); m.notes = 100; Assert.IsFalse(m.CanUpgrade(d, Facility.Bench)); m.facilities[0] = 2; Assert.IsTrue(m.StartUpgrade(d, Facility.Bench));
+    }
+
+    [Test] public void 첫_성장_이전_세이브와_설정은_캐릭터와_크리스탈을_받는다()
+    {
+        var m = new MetaState { escapes = 3, deaths = 2, bossKills = 1, facilities = new[] { 2, 1, 0, 0 } };
+        foreach (var n in new[] { "조련사 아린", "조련사 도윤", "조련사 세라" }) m.characters.Add(new CharacterState { name = n, level = 3 });
+        m.Normalize(d); Assert.AreEqual(new[] { "H1", "H2", "H3" }, m.characters.Select(c => c.id).ToArray());
+        Assert.Greater(m.accountLevel, 2); Assert.AreEqual(1500 + 100 * (m.accountLevel - 1), m.crystals); Assert.AreEqual(2, m.Level(Facility.Lab)); Assert.AreEqual(0, m.Level(Facility.Bench));
+        int cr = m.crystals; m.Normalize(d); Assert.AreEqual(cr, m.crystals);
+        d.version = 4; d.characters.Clear(); d.tuning.weak.goldMin = 99; System.Array.Resize(ref d.tuning.facilities, 4);
+        Assert.IsTrue(d.Migrate()); Assert.AreEqual(9, d.characters.Count); Assert.AreEqual(5, d.tuning.facilities.Length); Assert.AreEqual(99, d.tuning.weak.goldMin);
+    }
+
+    // ---------- 본체 회복 제거와 깊이 ----------
+    [Test] public void 스테이지에서는_어떤_방법으로도_본체가_회복되지_않는다()
+    {
+        foreach (var e in GameEvents.All()) foreach (var c in e.choices)
+            for (int s = 0; s < 30; s++)
+            {
+                var r = new RunState(d, new CharacterState { id = "H1" }, 0, s) { missingHp = 15 }; r.deck[0].missing = 1;
+                if (!c.available(r)) continue;
+                c.apply(r); Assert.GreaterOrEqual(r.missingHp, 15, e.title);
+            }
+        var q = Run(1); q.missingHp = 20; int hp = q.Hp; q.loot.Add(d.Equip("E05")); Assert.IsTrue(q.EquipFromLoot(q.loot[0]));
+        Assert.AreEqual(35, q.MaxHp); Assert.AreEqual(hp, q.Hp); q.Rest(); Assert.AreEqual(hp, q.Hp);
+        for (int s = 0; s < 40; s++)
+        {
+            var r = Run(s); r.mend = 2; r.missingHp = 5; r.deck[0].missing = 1; int before = r.Hp; var b = new Battle(r, Enemy(1, "N02")); while (b.result == BattleResult.None) b.Fight();
+            Assert.LessOrEqual(r.Hp, before); if (b.result == BattleResult.Win) Assert.AreEqual(0, r.deck[0].missing);
+        }
+    }
+
+    [Test] public void 깊이_들어갈수록_적의_위력과_내구도와_체력이_오른다()
+    {
+        var r = Run(1); var e = Enemy(10, "N04"); int row = 0;
+        Battle At(int to) { r.map.Current.row = to; row = to; return new Battle(r, e); }
+        var a = At(1); var b = At(5); Assert.AreEqual(5, row);
+        Assert.AreEqual(d.EnemyCard("N04").power, a.Theirs[0].Power); Assert.AreEqual(a.Theirs[0].Power + 2, b.Theirs[0].Power);
+        Assert.Greater(b.Theirs[0].MaxDurability, a.Theirs[0].MaxDurability); Assert.AreEqual(10, a.enemyMaxHp); Assert.AreEqual(15, b.enemyMaxHp);
+        e.tier = EnemyTier.Boss; Assert.Less(At(5).enemyMaxHp, 15);
+    }
+
+    [Test] public void 예전_수치_에셋은_새_난이도로_바뀌고_다른_값은_지킨다()
+    {
+        d.version = 5; d.tuning.enemyPowerPerRow = 0.25f; d.tuning.enemyHpPctPerRow = 0; d.enemies.Find(e => e.id == "W1").hp = 8; d.enemies.Find(e => e.id == "D1").hp = 77; d.EnemyCard("N03").power = 1; d.tuning.facilities[3].name = "화톳불 정비"; d.tuning.weak.goldMin = 99;
+        Assert.IsTrue(d.Migrate()); Assert.AreEqual(0.5f, d.tuning.enemyPowerPerRow); Assert.AreEqual(12, d.tuning.enemyHpPctPerRow); Assert.AreEqual(12, d.enemies.Find(e => e.id == "W1").hp);
+        Assert.AreEqual(77, d.enemies.Find(e => e.id == "D1").hp); Assert.AreEqual(2, d.EnemyCard("N03").power); Assert.AreEqual("야전 정비", d.tuning.facilities[3].name); Assert.AreEqual(99, d.tuning.weak.goldMin); Assert.IsFalse(d.Migrate());
+    }
+}

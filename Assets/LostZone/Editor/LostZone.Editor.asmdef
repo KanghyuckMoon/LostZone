@@ -1,0 +1,1 @@
+{ "name": "LostZone.Editor", "rootNamespace": "LostZone.EditorTools", "references": ["LostZone.Core", "LostZone.Game"], "includePlatforms": ["Editor"], "autoReferenced": true }

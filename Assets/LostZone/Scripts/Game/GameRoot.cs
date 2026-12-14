@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using LostZone.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace LostZone.Game
+{
+    /// <summary>씬에 하나만 두는 진입점. 화면은 partial 파일별로 나뉜다.</summary>
+    public partial class GameRoot : MonoBehaviour
+    {
+        public LostZoneConfig config;
+        /// <summary>테스트가 실제 세이브를 건드리지 않도록 바꿀 수 있다.</summary>
+        public static string SaveDir;
+        public static int? ForcedSeed;
+
+        public GameData Data { get; private set; }
+        public MetaState Meta { get; private set; }
+        public RunState Run { get; private set; }
+        public Battle Fight { get; private set; }
+        public string Screen { get; private set; } = "";
+        public Canvas Canvas { get; private set; }
+
+        Transform root, overlay;
+        float runStart;
+
+        static string Dir { get { return SaveDir ?? Application.persistentDataPath; } }
+        static string SavePath { get { return Path.Combine(Dir, "lostzone_save.json"); } }
+        static string LogPath { get { return Path.Combine(Dir, "lostzone_playlog.csv"); } }
+
+        void Awake()
+        {
+            if (config == null) config = Resources.Load<LostZoneConfig>("LostZoneConfig");
+            Data = config != null ? config.data : DefaultContent.Create();
+            Data.Migrate();
+            BuildCanvas();
+            Load();
+            ShowHub();
+        }
+
+        void BuildCanvas()
+        {
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" }.GetComponent<Camera>();
+                cam.transform.SetParent(transform);
+            }
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Ui.Bg; cam.orthographic = true;
+            var go = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            go.transform.SetParent(transform);
+            Canvas = go.GetComponent<Canvas>();
+            Canvas.renderMode = RenderMode.ScreenSpaceCamera; Canvas.worldCamera = cam; Canvas.planeDistance = 10;
+            var sc = go.GetComponent<CanvasScaler>();
+            sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080);
+            sc.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            if (FindAnyObjectByType<EventSystem>() == null)
+            {
+                var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+                es.transform.SetParent(transform);
+                es.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            }
+            root = Layer("Screen"); overlay = Layer("Overlay");
+        }
+
+        // 화면비가 16:9가 아니어도 1920x1080 영역을 가운데에 둔다.
+        Transform Layer(string n)
+        {
+            var rt = Ui.Rect(Canvas.transform, n, 0, 0, 1920, 1080);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.anchoredPosition = Vector2.zero;
+            return rt;
+        }
+
+        static void Wipe(Transform t)
+        {
+            for (int i = t.childCount - 1; i >= 0; i--) { var c = t.GetChild(i).gameObject; c.SetActive(false); c.transform.SetParent(null); Destroy(c); }
+        }
+
+        Transform NewScreen(string n)
+        {
+            StopAllCoroutines();
+            Wipe(root); Wipe(overlay);
+            Screen = n;
+            return root;
+        }
+
+        // ---------- 저장 ----------
+        void Load()
+        {
+            try { if (File.Exists(SavePath)) Meta = JsonUtility.FromJson<MetaState>(File.ReadAllText(SavePath)); }
+            catch (Exception e) { Debug.LogWarning("세이브를 읽지 못해 새로 시작합니다: " + e.Message); }
+            if (Meta == null || Meta.characters.Count == 0) Meta = MetaState.New(Data);
+            Meta.Normalize(Data); Meta.Refresh(Data, DateTime.Now, hubRng);
+        }
+        void Save() { Directory.CreateDirectory(Dir); File.WriteAllText(SavePath, JsonUtility.ToJson(Meta, true)); }
+
+        /// <summary>재미 테스트 분석용 기록. 전투와 출전이 끝날 때마다 한 줄.</summary>
+        void PlayLog(string kind, string detail, string result)
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                if (!File.Exists(LogPath)) File.WriteAllText(LogPath, "time,kind,stage,row,detail,result,hp,max_hp,cards_alive,howls,gold,run_seconds\n", new System.Text.UTF8Encoding(true));
+                File.AppendAllText(LogPath, string.Join(",", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), kind, Run.stage + 1, Run.map.Current.row, detail, result,
+                    Mathf.Max(0, Run.Hp), Run.MaxHp, Run.Usable.Count(), Run.howls, Run.gold, (int)(Time.realtimeSinceStartup - runStart)) + "\n");
+            }
+            catch (IOException e) { Debug.LogWarning("플레이 로그를 쓰지 못했습니다: " + e.Message); }
+        }
+
+        // ---------- 공통 ----------
+        void TopBar(Transform p, string title)
+        {
+            Ui.Box(p, 0, 0, 1920, 76, Ui.Panel);
+            Ui.Label(p, 30, 0, 330, 76, title, 28, null, TextAnchor.MiddleLeft, true);
+            Ui.Bar(p, 370, 18, 300, 40, Run.Hp, Run.MaxHp, Ui.Hex(0xa83c3c), "본체");
+            Ui.Label(p, 690, 0, 620, 76, Ui.Tag(Ui.Gold, "골드 " + Run.gold) + "   " + Ui.Tag(Ui.Orb, "구슬 " + Run.orbs) + "    덱 " + Run.Usable.Count() + "/" + Run.T.deckMax
+                + (Run.waiting.Count > 0 ? "    대기 " + Run.waiting.Count : "") + "    " + Ui.Tag(Ui.Good, "울음 " + Run.howls), 24);
+            Ui.Button(p, 1330, 14, 170, 48, "덱 보기", () => ShowDeckOverlay());
+            Ui.Button(p, 1515, 14, 170, 48, "소지품", () => ShowGearOverlay());
+            Ui.Button(p, 1700, 14, 190, 48, "규칙", ShowRules);
+        }
+
+        Transform OpenOverlay(string title)
+        {
+            Wipe(overlay);
+            Ui.Box(overlay, -400, -400, 2720, 1880, new Color(0, 0, 0, 0.75f), "Shade", true);
+            Ui.Box(overlay, 60, 60, 1800, 960, Ui.Bg);
+            Ui.Label(overlay, 100, 80, 1300, 60, title, 34, null, TextAnchor.MiddleLeft, true);
+            return overlay;
+        }
+        void CloseOverlay() { Wipe(overlay); }
+
+        static string CardLine(CardInstance c)
+        {
+            var s = Battle.Snap(c);
+            string d = s.durability < s.maxDurability ? Ui.Tag(Ui.Bad, s.durability.ToString()) : s.durability.ToString();
+            return Ui.Stars(c.def.star) + " " + c.def.name + (c.upgrade > 0 ? "+" + c.upgrade : "") + "   " + Ui.Tag(Ui.Accent, s.power + "/" + d + "(" + s.maxDurability + ")")
+                + "\n<size=16>" + Ui.Tag(Ui.Dim, (c.def.unique ? "고유  " : "공용  ") + c.def.Describe(c.upgrade)) + "</size>";
+        }
+
+        /// <summary>카드 목록(2열). 누르면 onPick. h를 넘으면 스크롤한다.</summary>
+        void CardList(Transform p, float x, float y, IEnumerable<CardInstance> cards, Action<CardInstance> onPick, float w = 420, float h = 700, string key = "cardlist")
+        {
+            var l = cards.ToList(); int i = 0; var t = Scroll(p, key, x, y, w * 2 + 10, h, (l.Count + 1) / 2 * 68);
+            foreach (var c in l)
+            {
+                var card = c;
+                Ui.Button(t, i % 2 * (w + 10), i / 2 * 68, w, 62, CardLine(c), onPick == null ? (Action)null : () => onPick(card),
+                    c.def.unique ? Ui.Unique : Ui.Common, true, 20, TextAnchor.MiddleLeft);
+                i++;
+            }
+            if (i == 0) Ui.Label(p, x, y, w, 60, "없음", 22, Ui.Dim);
+        }
+
+        void ShowDeckOverlay()
+        {
+            var p = OpenOverlay("덱");
+            int dead = Run.deck.Count(c => c.destroyed);
+            Ui.Label(p, 100, 145, 860, 40, "덱 " + Run.Usable.Count() + "장" + (dead > 0 ? Ui.Tag(Ui.Bad, "   파괴됨 " + dead + "장: " + string.Join(", ", Run.deck.Where(c => c.destroyed).Select(c => c.def.name).Take(8))) : ""), 20);
+            CardList(p, 100, 195, Run.Usable.OrderByDescending(c => c.def.star), null, 420, 800, "deck");
+            if (Run.waiting.Count > 0)
+            {
+                Ui.Label(p, 980, 145, 860, 40, "대기 " + Run.waiting.Count + "장" + Ui.Tag(Ui.Dim, "   (덱이 가득 찼다. 자리가 나면 자동으로 들어간다)"), 20);
+                CardList(p, 980, 195, Run.waiting, null, 405, 800, "waiting");
+            }
+            Ui.Button(p, 1600, 85, 220, 50, "닫기", CloseOverlay, Ui.Primary);
+        }
+
+        void ShowGearOverlay()
+        {
+            var p = OpenOverlay("소지품 (사망하면 모두 잃는다)");
+            for (int i = 0; i < 6; i++)
+            {
+                var e = Run.equipped[i];
+                bool blocked = Run.character.SlotBlocked(i);
+                Ui.Box(p, 100, 170 + i * 130, 820, 118, blocked ? Ui.Enemy : Ui.Panel);
+                Ui.Label(p, 120, 170 + i * 130, 780, 118, Ui.Tag(Ui.Dim, Names.Slots[i]) + "   " + (blocked ? Ui.Tag(Ui.Bad, "결손: 사용 불가") : e == null ? "비어 있음" : EquipText(e)), 21);
+            }
+            Ui.Label(p, 980, 130, 800, 40, "이번 스테이지에서 얻은 장비 (누르면 장착)", 20, Ui.Dim);
+            int n = 0; var t = Scroll(p, "loot gear", 975, 168, 850, 455, Run.loot.Count * 112);
+            foreach (var e in Run.loot.OrderByDescending(q => q.star))
+            {
+                var eq = e;
+                Ui.Button(t, 5, 2 + n * 112, 840, 104, Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "   " + EquipText(e), () => { Run.EquipFromLoot(eq); RefreshScreen(); ShowGearOverlay(); },
+                    Ui.PanelHi, !Run.character.SlotBlocked((int)e.slot), 20, TextAnchor.MiddleLeft);
+                n++;
+            }
+            if (n == 0) Ui.Label(p, 980, 170, 800, 60, "없음", 22, Ui.Dim);
+            Ui.Round(p, 980, 640, 840, 350, Ui.Panel);
+            Ui.Label(p, 1005, 650, 790, 330, "<b>재료</b>\n" + (Mats.Total(Run.mats) > 0 ? MatText(Run.mats) : Ui.Tag(Ui.Dim, "없음")) + "\n\n<b>연구 자료</b>   " + Run.notes
+                + "\n\n<b>설계도</b>   " + (Run.blueprints.Count > 0 ? string.Join(", ", Run.blueprints.Select(b => Data.Equip(b).name)) : Ui.Tag(Ui.Dim, "없음")), 21, null, TextAnchor.UpperLeft);
+            Ui.Button(p, 1600, 75, 220, 50, "닫기", CloseOverlay, Ui.Primary);
+        }
+
+        static string EquipText(EquipDef e) { return Ui.Stars(e.star) + " <b>" + e.name + "</b>" + (e.unique ? Ui.Tag(Ui.Good, " 조련사 고유") : "") + "\n" + e.Describe(); }
+
+        // 장비를 바꾸면 뒤 화면의 수치도 갱신한다. 맵 외 화면은 상단 바만 낡으므로 다시 그릴 필요가 없다.
+        void RefreshScreen() { if (Screen == "Map") ShowMap(""); }
+
+        void ShowRules()
+        {
+            var p = OpenOverlay("규칙");
+            Ui.Button(p, 1600, 85, 220, 50, "닫기", CloseOverlay, Ui.Primary);
+            Ui.Label(p, 100, 160, 1700, 840,
+                "<b>목표</b>  개구멍을 찾아 탈출하거나 보스를 처치한다. 탈출하면 얻은 것을 모두 가지고 나가고, 사망하면 얻은 것과 장착한 장비를 모두 잃고 결손이 남는다.\n\n" +
+                "<b>화톳불과 강화제단</b>  화톳불에서 쉬면 모든 카드가 최대 내구도로 돌아온다. <b>본체는 스테이지 안에서 회복할 수 없다.</b> 강화제단에서는 카드 한 장을 무료로 강화한다.\n\n" +
+                "<b>제작</b>  장비는 거의 나오지 않는다. 설계도를 찾아 거점으로 가져와 연구하고, 재료를 모아 만든다. 전투 노드 아래의 글자가 나올 재료 계열이다.\n머리는 전자, 몸은 금속, 팔은 섬유, 다리는 야수 재료로 만든다. 탈출하면 남은 골드로 거점 상점에서 재료를 살 수 있다.\n\n" +
+                "<b>맵</b>  현재 위치와 연결된 노드의 종류만 보인다. 중반에는 길이 세 갈래 이상이고 전투가 아닌 길이 섞여 있다. 깊이 들어갈수록 적이 빠르게 강해진다. 지도는 끌거나 휠을 굴려 넘겨 본다. 되돌아가는 것은 공짜지만 같은 일이 다시 일어나지는 않는다.\n\n" +
+                "<b>전투 준비</b>  6장을 뽑는다. 카드를 눌러 최대 4장까지 고른 뒤 한 번 교체할 수 있고, 카드를 끌어서 자리를 바꾼다. 시작하면 도주도 개입도 없다.\n\n" +
+                "<b>자동 전투</b>  양쪽이 번갈아 왼쪽 카드부터 공격한다. 대상은 상대의 6칸 중 무작위이고, 빈칸을 맞히면 본체가 피해를 입는다. 반격 피해는 없다.\n\n" +
+                "<b>손상은 남는다</b>  카드의 내구도, 위력, 파괴 여부는 스테이지가 끝날 때까지 유지된다. 파괴된 카드는 화톳불에서 휴식해야 돌아온다.\n\n" +
+                Ui.Tag(Ui.Gold, "도발") + " 적의 공격을 자신에게 끈다     " + Ui.Tag(Ui.Gold, "보호막") + " 피해를 한 번 막는다. 전투마다 충전     " + Ui.Tag(Ui.Gold, "튼튼함") + " 공격 피해 절반(올림)\n" +
+                Ui.Tag(Ui.Gold, "질풍") + " 한 차례에 두 번 공격     " + Ui.Tag(Ui.Gold, "환생") + " 파괴되면 내구도 1로 한 번 부활(스테이지당 1회)     " + Ui.Tag(Ui.Gold, "집결") + " 공격할 때 발동\n" +
+                Ui.Tag(Ui.Gold, "함성") + " 전투에 처음 투입될 때     " + Ui.Tag(Ui.Gold, "메아리") + " 파괴될 때     " + Ui.Tag(Ui.Gold, "임무") + " 조건을 채우면 한 번 보상\n\n" +
+                Ui.Tag(Ui.Good, "야수 울음") + "  살아 있는 모든 고유 카드가 위력 +1, 내구도 +1. 스테이지 동안 누적된다.", 24, null, TextAnchor.UpperLeft);
+        }
+    }
+}

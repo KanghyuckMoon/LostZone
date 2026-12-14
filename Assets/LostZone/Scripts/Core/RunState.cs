@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LostZone.Core
+{
+    public class Reward
+    {
+        public int gold, exp, orbs;
+        public List<EquipDef> equips = new List<EquipDef>();
+        public List<CardDef> cardChoices = new List<CardDef>();
+        public int[] mats = new int[Mats.Count];
+        public int notes;
+        /// <summary>설계도의 장비 id. 없으면 null.</summary>
+        public string blueprint;
+    }
+
+    public class ShopItem
+    {
+        public CardDef card;
+        /// <summary>card가 없으면 재료 번호와 개수</summary>
+        public int mat, count;
+        public int price;
+        public bool sold;
+    }
+
+    /// <summary>스테이지 한 판의 상태. 사망하면 전부 사라진다.</summary>
+    public class RunState
+    {
+        public readonly GameData data;
+        public readonly CharacterState character;
+        public readonly int stage;
+        public readonly Rng rng;
+        public MapState map;
+
+        /// <summary>전투에 쓰는 덱(파괴된 카드 포함)과, 덱 상한을 넘어 자리가 나기를 기다리는 카드.</summary>
+        public readonly List<CardInstance> deck = new List<CardInstance>(), waiting = new List<CardInstance>();
+        public readonly List<EquipDef> loot = new List<EquipDef>();
+        public readonly EquipDef[] equipped = new EquipDef[6];
+        public int gold, exp, orbs, howls, missingHp, battlesWon;
+        /// <summary>탈출해야 거점으로 가져가는 재료, 연구 자료, 설계도</summary>
+        public readonly int[] mats = new int[Mats.Count];
+        public int notes;
+        public readonly List<string> blueprints = new List<string>();
+        /// <summary>거점 시설 효과: 남은 보상 다시 뽑기, 전투 승리 후 카드 내구도 회복</summary>
+        public int rerolls, mend;
+        readonly HashSet<string> owned = new HashSet<string>();
+        public bool finished;
+        /// <summary>이 캐릭터가 쓰는 카드 전체</summary>
+        public readonly List<CardDef> cards;
+        /// <summary>퀘스트와 업적에 쓰는 기록. 판이 끝나야 반영된다.</summary>
+        public int dangerKills, altarsUsed;
+        readonly bool naked;
+        /// <summary>이번 판의 끝에 얻은 것: 계정 레벨, 새로 모은 카드</summary>
+        public int accountUp;
+        public readonly List<string> newCards = new List<string>();
+
+        public GameTuning T { get { return data.tuning; } }
+        public StageTuning Stage { get { return T.stages[stage]; } }
+
+        public RunState(GameData d, CharacterState c, int stageIndex, int seed, MetaState meta = null)
+        {
+            data = d; character = c; stage = stageIndex; rng = new Rng(seed);
+            for (int i = 0; i < 6; i++) if (!string.IsNullOrEmpty(c.equipped[i])) equipped[i] = d.Equip(c.equipped[i]);
+            naked = equipped.All(e => e == null);
+            cards = d.CardsFor(c.id);
+            foreach (var id in MetaState.DeckOf(d, c)) deck.Add(new CardInstance(cards.Find(x => x.id == id)));
+            map = MapState.Generate(T, rng);
+            foreach (var n in map.nodes) if (MapState.Fights(n) || n.type == NodeType.Boss) n.enemy = PickEnemy(n.tier);
+            owned.UnionWith(meta != null ? meta.OwnedBlueprints : d.tuning.startingEquips);
+            if (meta != null) { rerolls = meta.Effect(d, Facility.Reroll); mend = meta.Effect(d, Facility.Camp); }
+            Recalc();
+        }
+
+        public EquipDef Active(int slot) { return character.SlotBlocked(slot) ? null : equipped[slot]; }
+        public int EquipValue(EquipEffect e)
+        {
+            int v = 0;
+            for (int i = 0; i < 6; i++) { var q = Active(i); if (q != null && q.effect == e) v += Math.Max(1, q.value); }
+            return v;
+        }
+
+        public int MaxHp
+        {
+            get
+            {
+                int flat = T.hpPerLevel * (character.level - 1), pct = 0;
+                for (int i = 0; i < 6; i++) { var q = Active(i); if (q != null) { flat += q.hpFlat; pct += q.hpPct; } }
+                int pen = 0;
+                foreach (var j in character.injuries) if (j.physical) pen += (j.severity - 1) * T.physicalHpPenaltyPerExtraSeverity;
+                return Math.Max(5, CardInstance.Scale(T.baseHp, flat, pct) - pen);
+            }
+        }
+        public int Hp { get { return MaxHp - missingHp; } }
+        /// <summary>스테이지 안에서 본체는 회복되지 않는다. 이벤트 피해로는 죽지 않는다.</summary>
+        public void HurtBodyNonLethal(int n) { missingHp = Math.Min(MaxHp - 1, missingHp + n); }
+
+        public IEnumerable<CardInstance> Usable { get { return deck.Where(c => c.Alive); } }
+        public IEnumerable<CardInstance> AllCards { get { return deck.Concat(waiting); } }
+
+        public void Recalc()
+        {
+            int pf = 0, pp = 0, df = 0, dp = 0;
+            for (int i = 0; i < 6; i++)
+            {
+                var q = Active(i); if (q == null) continue;
+                pf += q.powFlat; pp += q.powPct; df += q.durFlat; dp += q.durPct;
+            }
+            int taunt = EquipValue(EquipEffect.TauntDurability);
+            int apathy = character.Mental(MentalInjury.Apathy) * T.apathyPower;
+            df += character.level / T.growth.levelsPerDurability; pf += character.level / T.growth.levelsPerPower;
+            foreach (var c in AllCards)
+            {
+                c.eqPowFlat = pf; c.eqPowPct = pp; c.eqDurPct = dp;
+                c.eqDurFlat = df + (c.Has(Keyword.Taunt) ? taunt : 0);
+                c.powerPenalty = apathy;
+                c.ClampAlive();
+            }
+            missingHp = Math.Min(missingHp, MaxHp - 1);
+        }
+
+        /// <summary>손상된 카드의 내구도를 n씩 되돌린다. 파괴된 카드는 그대로다.</summary>
+        public void MendCards(int n) { foreach (var c in AllCards) if (c.Alive) c.Heal(n); }
+        /// <summary>화톳불 휴식. 본체는 그대로 두고, 파괴되거나 손상된 카드를 모두 최대 내구도로 되돌린다. 되살린 장수를 돌려준다.</summary>
+        public int Rest()
+        {
+            var dead = deck.Where(c => c.destroyed).ToList();
+            foreach (var c in AllCards) { c.destroyed = false; c.missing = 0; }
+            // 파괴된 동안 다른 카드가 자리를 채웠으면 되살아난 카드는 대기한다.
+            foreach (var c in dead) if (Usable.Count() > T.deckMax) { deck.Remove(c); waiting.Add(c); }
+            Recalc();
+            return dead.Count;
+        }
+
+        /// <summary>얻은 카드는 바로 덱에 들어가 다음 전투부터 쓴다.</summary>
+        public void AddCard(CardDef def)
+        {
+            waiting.Add(new CardInstance(def));
+            FillDeck();
+            Recalc();
+        }
+        /// <summary>덱에 자리가 있으면 대기 중인 카드를 먼저 온 순서로 넣는다.</summary>
+        public void FillDeck()
+        {
+            while (waiting.Count > 0 && Usable.Count() < T.deckMax) { deck.Add(waiting[0]); waiting.RemoveAt(0); }
+        }
+
+        public bool EquipFromLoot(EquipDef e)
+        {
+            int s = (int)e.slot;
+            if (character.SlotBlocked(s) || !loot.Remove(e)) return false;
+            int hp = Hp;
+            if (equipped[s] != null) loot.Add(equipped[s]);
+            equipped[s] = e;
+            Recalc();
+            missingHp = MaxHp - Math.Min(hp, MaxHp); // 장비를 갈아 끼워도 현재 체력은 늘지 않는다
+            return true;
+        }
+
+        /// <summary>살아 있는 모든 고유 카드를 영구 강화한다. 다른 울음을 다시 부르지 않는다.</summary>
+        public void Howl(IEnumerable<CardInstance> field)
+        {
+            howls++;
+            var targets = T.howlAffectsWholeDeck || field == null ? AllCards : field;
+            foreach (var c in targets)
+                if (c != null && c.Alive && c.def.unique) { c.permPower++; c.permDurability++; }
+        }
+
+        // ---------- 보상 ----------
+        public int RollStar(int[] weights)
+        {
+            int s = rng.Weighted(weights);
+            if (s < 5 && rng.Chance(Stage.rewardStarBonus)) s++;
+            return s + 1;
+        }
+        public CardDef RollCard(int[] weights, ICollection<CardDef> exclude = null)
+        {
+            int star = RollStar(weights);
+            bool unique = rng.Chance(T.uniqueCardChance);
+            // 해당 성급이 없으면(공용 6성 등) 소속, 성급 순으로 조건을 푼다.
+            var pool = cards.Where(c => !c.starter && (exclude == null || !exclude.Contains(c))).ToList();
+            var p = pool.Where(c => c.star == star && c.unique == unique).ToList();
+            if (p.Count == 0) p = pool.Where(c => c.star == star).ToList();
+            if (p.Count == 0) p = pool;
+            return rng.Pick(p);
+        }
+        public List<CardDef> RollCards(int[] weights, int n)
+        {
+            var l = new List<CardDef>();
+            for (int i = 0; i < n; i++) l.Add(RollCard(weights, l));
+            return l;
+        }
+        public EquipDef RollEquip(int[] weights)
+        {
+            int star = RollStar(weights);
+            var p = data.equips.Where(e => e.star == star).ToList();
+            return rng.Pick(p.Count > 0 ? p : data.equips);
+        }
+        MatLine PickLine(EnemyDef e) { return e == null || e.lines.Length == 0 ? (MatLine)rng.Next(4) : rng.Pick(e.lines); }
+        /// <summary>아직 없는 설계도 중 하나. 굴린 성급에 없으면 가까운 성급에서 고르고, 모두 있으면 null.</summary>
+        public string RollBlueprint(int[] weights)
+        {
+            int star = RollStar(weights);
+            var p = data.equips.Where(e => !owned.Contains(e.id) && !blueprints.Contains(e.id)).ToList();
+            if (p.Count == 0) return null;
+            int near = p.Min(e => Math.Abs(e.star - star));
+            return rng.Pick(p.Where(e => Math.Abs(e.star - star) == near).ToList()).id;
+        }
+        public Reward RollReward(EnemyDef enemy) { return RollReward(enemy.tier, enemy); }
+        public Reward RollReward(EnemyTier tier, EnemyDef enemy = null)
+        {
+            var r = T.Reward(tier);
+            var o = new Reward { gold = rng.Range(r.goldMin, r.goldMax), exp = r.exp, orbs = rng.Range(r.orbMin, r.orbMax), cardChoices = tier == EnemyTier.Boss ? new List<CardDef>() : RollCards(r.cardStar, T.rewardChoices) };
+            for (int i = 0; i < r.equipCount; i++) if (rng.Chance(r.equipChance)) o.equips.Add(RollEquip(r.equipStar));
+            for (int g = 0; g < Mats.Grades; g++)
+                for (int n = rng.Range(r.matMin[g], r.matMax[g]) + (rng.Chance(r.matExtra[g]) ? 1 : 0); n > 0; n--) o.mats[Mats.Id(PickLine(enemy), g)]++;
+            if (rng.Chance(r.matExtra[4])) o.mats[Mats.Core]++;
+            if (rng.Chance(r.matExtra[5])) o.mats[Mats.Lord]++;
+            o.notes = r.notes;
+            if (rng.Chance(r.blueprintChance)) { o.blueprint = RollBlueprint(r.equipStar); if (o.blueprint == null) o.notes += T.duplicateNotes; }
+            return o;
+        }
+        public void Grant(Reward r) { gold += r.gold; exp += r.exp; orbs += r.orbs; loot.AddRange(r.equips); Mats.Add(mats, r.mats); notes += r.notes; if (r.blueprint != null) blueprints.Add(r.blueprint); }
+        /// <summary>보상 카드를 다시 뽑는다. 횟수는 거점 연구로 늘린다.</summary>
+        public bool Reroll(Reward r, EnemyTier tier)
+        {
+            if (rerolls <= 0 || r.cardChoices.Count == 0) return false;
+            rerolls--; r.cardChoices = RollCards(T.Reward(tier).cardStar, T.rewardChoices);
+            return true;
+        }
+
+        public List<ShopItem> RollShop()
+        {
+            var l = new List<ShopItem>();
+            foreach (var c in RollCards(T.danger.cardStar, T.shopCards)) l.Add(new ShopItem { card = c, price = T.cardPriceBase + T.cardPricePerStar * c.star });
+            for (int i = 0; i < T.shopMats; i++)
+            {
+                int g = rng.Weighted(T.shopMatWeight);
+                l.Add(new ShopItem { mat = Mats.Id((MatLine)rng.Next(4), g), count = T.shopMatCount[g], price = T.shopMatPrice[g] });
+            }
+            return l;
+        }
+        public bool Buy(ShopItem i)
+        {
+            if (i.sold || gold < i.price) return false;
+            gold -= i.price; i.sold = true;
+            if (i.card != null) AddCard(i.card); else mats[i.mat] += i.count;
+            return true;
+        }
+
+        /// <summary>강화제단에서 카드 한 장을 강화한다.</summary>
+        public void UseAltar(CardInstance c) { c.ApplyUpgrade(T); altarsUsed++; }
+
+        public EnemyDef PickEnemy(EnemyTier t) { return rng.Pick(data.enemies.Where(e => e.tier == t).ToList()); }
+
+        // ---------- 종료 ----------
+        public int Escape(MetaState m, bool boss)
+        {
+            finished = true;
+            for (int i = 0; i < 6; i++) character.equipped[i] = equipped[i] == null ? "" : equipped[i].id;
+            foreach (var e in loot) m.stash.Add(e.id);
+            int up = character.AddExp(T, exp);
+            m.orbs += orbs; m.notes += notes; m.gold += gold; Mats.Add(m.mats, mats);
+            foreach (var b in blueprints) if (!m.OwnedBlueprints.Contains(b)) m.blueprints.Add(b);
+            m.unlockedStage = Math.Max(m.unlockedStage, Math.Min(T.stages.Count - 1, stage + 1));
+            m.escapes++; if (boss) { m.bossKills++; m.seals += T.growth.bossSeals; m.stageBoss[Math.Min(stage, 2)]++; }
+            if (naked) m.nakedEscapes++;
+            foreach (var id in Usable.Select(c => c.def.id).Distinct()) if (!m.Collected(data, id)) { m.collected.Add(id); newCards.Add(id); }
+            m.Count(QuestKind.Escape); if (boss) m.Count(QuestKind.Boss);
+            Tally(m, T.growth.expEscape + (boss ? T.growth.expBoss : 0));
+            m.PassDay();
+            return up;
+        }
+
+        void Tally(MetaState m, int accountExp)
+        {
+            m.Count(QuestKind.Deploy); m.Count(QuestKind.Win, battlesWon); m.Count(QuestKind.Danger, dangerKills); m.Count(QuestKind.Altar, altarsUsed);
+            accountUp = m.AddAccountExp(data, accountExp);
+        }
+
+        public Injury Die(MetaState m)
+        {
+            finished = true;
+            for (int i = 0; i < 6; i++) character.equipped[i] = "";
+            bool phys = rng.Chance(T.physicalInjuryChance);
+            int kind = rng.Next(phys ? 6 : 4);
+            character.AddInjury(phys, kind);
+            m.deaths++;
+            Tally(m, T.growth.expDeath);
+            m.PassDay();
+            return character.injuries.Find(i => i.physical == phys && i.kind == kind);
+        }
+    }
+}

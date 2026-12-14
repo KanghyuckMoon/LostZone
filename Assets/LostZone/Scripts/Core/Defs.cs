@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+
+namespace LostZone.Core
+{
+    [Flags]
+    public enum Keyword
+    {
+        None = 0, Tough = 1, Shield = 2, Taunt = 4, Reborn = 8, Battlecry = 16,
+        Deathrattle = 32, Rally = 64, Quest = 128, Windfury = 256
+    }
+
+    /// <summary>카드 효과의 종류. 수치는 CardDef.value로 조정한다.</summary>
+    public enum CardEffect
+    {
+        None,
+        EmptySlotBonus,         // 빈 슬롯 공격 시 본체 피해 +v
+        BattlecryTauntRight,    // 오른쪽 카드에 이번 전투 도발
+        BattlecryHealLeft,      // 왼쪽 카드 내구도 v 회복
+        BattlecryHealLowest,    // 가장 낮은 아군 내구도 v 회복
+        BattlecryShieldLeft,    // 왼쪽 카드에 이번 전투 보호막
+        RallyVsTaunt,           // 표적이 도발이면 피해 +v
+        RallyVsCard,            // 표적이 카드면 피해 +v
+        RallyBuffRight,         // 오른쪽 카드 다음 공격 +v
+        RallyBuffLeft,          // 왼쪽 카드 다음 공격 +v
+        DeathDamage,            // 무작위 적 카드에 피해 v
+        DeathHealAdjacent,      // 인접 아군 내구도 v 회복
+        QuestAllyAttacks,       // 아군 공격 questGoal회 -> 위력 +v
+        QuestUniqueAttacks,     // 고유 카드 공격 questGoal회 -> 위력 +v
+        FirstHand,              // 첫 손패 보장
+        HowlOnKill,             // 적 카드 파괴 시 울음 v회
+        HowlOnDeath,            // 파괴 시 울음 v회
+        RallyHowlLeftUnique,    // 왼쪽에 고유 카드가 있으면 울음 v회
+        RallyHowlRightUnique,   // 오른쪽에 고유 카드가 있으면 울음 v회
+        RallyHowl,              // 공격마다 울음 v회
+        ShieldAtHowls           // 누적 울음 questGoal회 이상이면 보호막
+    }
+
+    [Serializable]
+    public class CardDef
+    {
+        public string id, name;
+        public int star = 1, power, durability;
+        public Keyword keywords;
+        public bool unique, starter;
+        public CardEffect effect;
+        public int value, questGoal;
+        /// <summary>{v}는 효과 수치, {q}는 목표 횟수로 바뀐다.</summary>
+        public string text = "";
+
+        public string Describe(int upgrade)
+        {
+            return string.IsNullOrEmpty(text) ? "효과 없음"
+                : text.Replace("{v}", (value + upgrade).ToString()).Replace("{q}", questGoal.ToString());
+        }
+    }
+
+    public enum EquipSlot { Head, Body, LeftArm, RightArm, LeftLeg, RightLeg }
+
+    public enum EquipEffect
+    {
+        None,
+        VsTaunt, LeftmostDamage, WindfurySecond, TauntDurability, HealLowestAtStart,
+        BattlecryShieldDamage, RallyDamage, RightmostDurability, TauntReduce, EmptySlotDamage,
+        LeftmostShield, ShieldBreakTough,
+        // 야수 조련사 전용
+        ShieldBlockNextDamage, UniqueTauntReduce, UniqueRallyDamage, UniqueKillHowl,
+        UniqueWindfurySecond, AttackHowl
+    }
+
+    [Serializable]
+    public class EquipDef
+    {
+        public string id, name;
+        public int star = 1;
+        public EquipSlot slot;
+        public bool unique;
+        public int hpFlat, hpPct, powFlat, powPct, durFlat, durPct;
+        public EquipEffect effect;
+        public int value;
+        public string text = "";
+        public EquipDef Clone() { return (EquipDef)MemberwiseClone(); }
+
+        public string Describe()
+        {
+            var p = new List<string>();
+            if (hpFlat != 0) p.Add("본체 체력 +" + hpFlat);
+            if (hpPct != 0) p.Add("본체 체력 +" + hpPct + "%");
+            if (powFlat != 0) p.Add("카드 위력 +" + powFlat);
+            if (powPct != 0) p.Add("카드 위력 +" + powPct + "%");
+            if (durFlat != 0) p.Add("카드 내구도 +" + durFlat);
+            if (durPct != 0) p.Add("카드 내구도 +" + durPct + "%");
+            var s = string.Join(", ", p);
+            return string.IsNullOrEmpty(text) ? s : s + "\n" + text.Replace("{v}", value.ToString());
+        }
+    }
+
+    /// <summary>전투 화면에 세울 플레이스홀더 캐릭터의 모양.</summary>
+    public enum FigureShape { Human, Beast, Machine, Lord }
+
+    public enum EnemyTier { Weak, Danger, Despair, Boss }
+
+    [Serializable]
+    public class EnemyDef
+    {
+        public string id, name;
+        public EnemyTier tier;
+        public int hp;
+        /// <summary>왼쪽부터 6칸. enemyCards의 id.</summary>
+        public string[] cards = new string[6];
+        public string hint = "";
+        public FigureShape shape;
+        /// <summary>떨어뜨리는 재료의 계열</summary>
+        public MatLine[] lines = new MatLine[0];
+    }
+
+    [Serializable]
+    public class RewardTuning
+    {
+        public int goldMin, goldMax, exp;
+        /// <summary>경험치 구슬 개수</summary>
+        public int orbMin, orbMax;
+        /// <summary>장비 획득 확률(%)</summary>
+        public int equipChance;
+        public int equipCount = 1;
+        /// <summary>1~6성 카드 가중치</summary>
+        public int[] cardStar = new int[6];
+        public int[] equipStar = new int[6];
+        /// <summary>일반, 고급, 희귀, 영웅 재료 개수</summary>
+        public int[] matMin = new int[4], matMax = new int[4];
+        /// <summary>일반, 고급, 희귀, 영웅, 심층 핵, 군주의 파편을 하나 더 얻을 확률(%)</summary>
+        public int[] matExtra = new int[6];
+        /// <summary>연구 자료 개수, 설계도 확률(%)</summary>
+        public int notes, blueprintChance;
+    }
+
+    [Serializable]
+    public class StageTuning
+    {
+        public string name = "";
+        /// <summary>적 위력/내구도/체력에 더하는 값과 배율(%). 플레이어 성장과 무관하게 스테이지로만 정해진다.</summary>
+        public int enemyPowerAdd;
+        public int enemyDurabilityPct = 100, enemyHpPct = 100;
+        public int rewardStarBonus;
+    }
+
+    [Serializable]
+    public class GameTuning
+    {
+        public GrowthTuning growth = new GrowthTuning();
+
+        // 전투
+        public int baseHp = 30;
+        public int hpPerLevel = 2;
+        public int expPerLevel = 60;
+        public int maxLevel = 30;
+        /// <summary>경험치 구슬 하나가 주는 경험치</summary>
+        public int orbExp = 20;
+        public int handSize = 6;
+        public int mulliganMax = 4;
+        /// <summary>멀리건한 카드는 다른 카드가 모자랄 때만 다시 뽑힌다.</summary>
+        public bool mulliganAvoidReturned = true;
+        public int maxTurns = 12;
+        public int maxAttacksPerTurn = 400;
+        /// <summary>true면 뽑히지 않은 덱의 고유 카드까지 울음 강화를 받는다.</summary>
+        public bool howlAffectsWholeDeck = true;
+
+        // 덱
+        public int deckMax = 20;
+        public int rewardChoices = 3;
+        /// <summary>보상 카드가 고유 카드일 확률(%)</summary>
+        public int uniqueCardChance = 55;
+
+        // 화톳불, 강화제단, 상점
+        public int upgradePower = 1, upgradeDurability = 2;
+        public int shopCards = 4, shopMats = 3;
+        public int cardPriceBase = 12, cardPricePerStar = 9;
+        /// <summary>상점에서 한 번에 파는 재료 개수와 가격: 일반, 고급, 희귀</summary>
+        public int[] shopMatCount = { 5, 3, 1 }, shopMatPrice = { 14, 28, 34 };
+        public int[] shopMatWeight = { 30, 45, 25 };
+        /// <summary>새 설계도가 더 없을 때 대신 주는 연구 자료</summary>
+        public int duplicateNotes = 3;
+        public int repairPrice = 15;
+
+        // 맵
+        public int mapRows = 9, mapColumns = 5, mapPaths = 4, mapDeadEnds = 3;
+        public int burrowRowMin = 5, burrowRowMax = 7;
+        public int weightBattle = 46, weightElite = 12, weightEvent = 22, weightShop = 8, weightCamp = 8, weightAltar = 8;
+        public int eliteFromRow = 3;
+        /// <summary>중반 구간(이 줄에서 출발하는 길). 어느 노드에서든 앞으로 midBranches갈래 이상이고, 전투와 비전투가 섞인다.</summary>
+        public int midRowFrom = 3, midRowTo = 6, midBranches = 3;
+        /// <summary>이 줄의 갈래 중 하나는 반드시 화톳불이다. 중반 구간 안이어야 한다.</summary>
+        public int campRow = 4;
+        /// <summary>이 줄의 갈래 중 하나는 반드시 강화제단이다. 중반 구간 안이어야 한다.</summary>
+        public int altarRow = 6;
+        /// <summary>이 줄까지는 약한 적만, 이후 줄마다 위험한 적 확률이 늘어난다.</summary>
+        public int weakOnlyRows = 2;
+        public int dangerChancePerRow = 18;
+        /// <summary>깊이 들어갈수록 적이 강해진다. 첫 줄은 0이고 줄마다 더한다. 플레이어의 성장과는 무관하다.</summary>
+        public float enemyPowerPerRow = 0.5f;
+        public int enemyDurabilityPctPerRow = 18, enemyHpPctPerRow = 12;
+        /// <summary>보스에게는 깊이 보정을 이 비율(%)만 준다.</summary>
+        public int bossDepthPct = 30;
+        public int DepthPower(int depth) { return (int)(depth * enemyPowerPerRow); }
+        public int DepthDurabilityPct(int depth) { return depth * enemyDurabilityPctPerRow; }
+
+        public RewardTuning weak = new RewardTuning { goldMin = 10, goldMax = 16, exp = 8, orbMin = 1, orbMax = 1, equipChance = 0, cardStar = new[] { 70, 26, 4, 0, 0, 0 }, equipStar = new[] { 60, 30, 10, 0, 0, 0 }, matMin = new[] { 2, 0, 0, 0 }, matMax = new[] { 3, 0, 0, 0 } };
+        public RewardTuning danger = new RewardTuning { goldMin = 18, goldMax = 28, exp = 16, orbMin = 1, orbMax = 2, equipChance = 1, cardStar = new[] { 45, 38, 14, 3, 0, 0 }, equipStar = new[] { 30, 40, 22, 8, 0, 0 }, matMin = new[] { 2, 1, 0, 0 }, matMax = new[] { 3, 2, 0, 0 }, matExtra = new[] { 0, 0, 15, 0, 0, 0 }, notes = 2, blueprintChance = 12 };
+        public RewardTuning despair = new RewardTuning { goldMin = 35, goldMax = 50, exp = 35, orbMin = 3, orbMax = 4, equipChance = 5, cardStar = new[] { 15, 35, 33, 13, 4, 0 }, equipStar = new[] { 0, 15, 40, 32, 11, 2 }, matMin = new[] { 0, 3, 1, 0 }, matMax = new[] { 0, 4, 2, 0 }, matExtra = new[] { 0, 0, 0, 20, 10, 0 }, notes = 4, blueprintChance = 30 };
+        public RewardTuning boss = new RewardTuning { goldMin = 0, goldMax = 0, exp = 100, orbMin = 10, orbMax = 10, equipChance = 25, cardStar = new[] { 0, 0, 10, 40, 35, 15 }, equipStar = new[] { 0, 0, 25, 40, 25, 10 }, matMin = new[] { 0, 0, 3, 1 }, matMax = new[] { 0, 0, 3, 2 }, matExtra = new[] { 0, 0, 0, 0, 100, 100 }, notes = 8, blueprintChance = 100 };
+
+        // 결손
+        public int physicalInjuryChance = 50;
+        public int physicalHpPenaltyPerExtraSeverity = 3;
+        public int fearSkipPct = 12, hallucinationPct = 10, distrustPct = 25, apathyPower = 1;
+        public int treatDaysPerSeverity = 1;
+
+        public string[] startingEquips = { "E05", "E12" };
+
+        // 거점: 설계도 연구, 제작, 시설
+        /// <summary>1~6성 장비</summary>
+        public CraftTuning[] craft =
+        {
+            new CraftTuning { mats = new[] { 8, 0, 0, 0 }, notes = 2, days = 1, lab = 1 },
+            new CraftTuning { mats = new[] { 12, 3, 0, 0 }, notes = 4, days = 1, lab = 1 },
+            new CraftTuning { mats = new[] { 0, 8, 2, 0 }, notes = 8, days = 2, lab = 2 },
+            new CraftTuning { mats = new[] { 0, 12, 5, 0 }, core = 1, notes = 14, days = 3, lab = 3 },
+            new CraftTuning { mats = new[] { 0, 0, 10, 3 }, core = 2, notes = 22, days = 4, lab = 4 },
+            new CraftTuning { mats = new[] { 0, 0, 15, 6 }, core = 3, lord = 2, notes = 35, days = 5, lab = 5 },
+        };
+        /// <summary>순서는 Facility와 같다.</summary>
+        public FacilityTuning[] facilities =
+        {
+            new FacilityTuning { name = "연구소", text = "연구하고 제작할 수 있는 장비 등급이 오른다", cost = new[] { 0, 6, 12, 20, 30 } },
+            new FacilityTuning { name = "보상 다시 뽑기", text = "출전마다 보상 카드를 {v}번 다시 뽑는다", cost = new[] { 5, 10, 18 } },
+            new FacilityTuning { name = "치료 기술", text = "치료 기간이 {v}일 줄어든다 (최소 1일)", cost = new[] { 6, 14 } },
+            new FacilityTuning { name = "야전 정비", text = "전투에서 이길 때마다 살아 있는 카드의 내구도를 {v} 회복한다", cost = new[] { 6, 12 } },
+            new FacilityTuning { name = "개조 작업대", text = "장비마다 개조를 {v}번까지 할 수 있다", cost = new[] { 8, 14, 22 }, lab = 2 },
+        };
+        /// <summary>재료 하나를 분해해 얻는 한 단계 낮은 재료 개수</summary>
+        public int recycleCount = 3;
+
+        public List<StageTuning> stages = new List<StageTuning>
+        {
+            new StageTuning { name = "1. 폐허 외곽" },
+            new StageTuning { name = "2. 무너진 시가지", enemyPowerAdd = 1, enemyDurabilityPct = 150, enemyHpPct = 140, rewardStarBonus = 10 },
+            new StageTuning { name = "3. 심층 격리구역", enemyPowerAdd = 2, enemyDurabilityPct = 220, enemyHpPct = 190, rewardStarBonus = 20 },
+        };
+
+        public RewardTuning Reward(EnemyTier t)
+        {
+            switch (t) { case EnemyTier.Weak: return weak; case EnemyTier.Danger: return danger; case EnemyTier.Despair: return despair; default: return boss; }
+        }
+    }
+
+    /// <summary>모든 콘텐츠와 수치. Unity에서는 LostZoneConfig 에셋이 이 데이터를 담는다.</summary>
+    [Serializable]
+    public class GameData
+    {
+        /// <summary>데이터 형식 버전. 값이 없던 예전 에셋은 0으로 읽힌다.</summary>
+        public int version;
+        public const int CurrentVersion = 6;
+        public GameTuning tuning = new GameTuning();
+        public List<CardDef> cards = new List<CardDef>();
+        public List<EquipDef> equips = new List<EquipDef>();
+        public List<CardDef> enemyCards = new List<CardDef>();
+        public List<EnemyDef> enemies = new List<EnemyDef>();
+        public List<CharacterDef> characters = new List<CharacterDef>();
+
+        /// <summary>예전 에셋에 없던 항목과, 버전이 오르며 밸런스를 바꾼 항목만 기본값으로 채운다. 나머지 수치는 그대로 둔다.</summary>
+        public bool Migrate()
+        {
+            if (version >= CurrentVersion) return false;
+            var d = DefaultContent.Create();
+            // 5: 캐릭터와 개조 작업대
+            if (characters == null || characters.Count == 0) characters = d.characters;
+            // 6: 깊이에 따른 강화, 약한 적, 본체 회복 대신 카드 회복
+            tuning.enemyPowerPerRow = d.tuning.enemyPowerPerRow; tuning.enemyDurabilityPctPerRow = d.tuning.enemyDurabilityPctPerRow;
+            tuning.enemyHpPctPerRow = d.tuning.enemyHpPctPerRow; tuning.bossDepthPct = d.tuning.bossDepthPct;
+            foreach (var e in enemies) { var b = d.enemies.Find(x => x.id == e.id); if (b != null && b.tier == EnemyTier.Weak) { e.hp = b.hp; e.cards = b.cards; } }
+            foreach (var id in new[] { "N01", "N03", "N04" }) { var c = enemyCards.Find(x => x.id == id); var b = d.EnemyCard(id); if (c != null) { c.power = b.power; c.durability = b.durability; } }
+            if (tuning.facilities.Length > (int)Facility.Camp) tuning.facilities[(int)Facility.Camp] = d.tuning.facilities[(int)Facility.Camp];
+            if (version >= 4)
+            {
+                int had = tuning.facilities.Length;
+                if (had < d.tuning.facilities.Length) Array.Resize(ref tuning.facilities, d.tuning.facilities.Length);
+                for (int i = had; i < tuning.facilities.Length; i++) tuning.facilities[i] = d.tuning.facilities[i];
+                version = CurrentVersion;
+                return true;
+            }
+            foreach (EnemyTier t in Enum.GetValues(typeof(EnemyTier)))
+            {
+                var a = tuning.Reward(t); var b = d.tuning.Reward(t);
+                if (version < 2) { a.orbMin = b.orbMin; a.orbMax = b.orbMax; }
+                if (version < 3) a.cardStar = b.cardStar; // 고티어 카드가 덜 나오게
+                // 4: 장비 대신 재료와 설계도
+                a.equipChance = b.equipChance; a.equipCount = b.equipCount;
+                a.matMin = b.matMin; a.matMax = b.matMax; a.matExtra = b.matExtra; a.notes = b.notes; a.blueprintChance = b.blueprintChance;
+            }
+            if (version < 2) foreach (var e in enemies) { var b = d.enemies.Find(x => x.id == e.id); if (b != null) e.shape = b.shape; }
+            foreach (var e in enemies) { var b = d.enemies.Find(x => x.id == e.id); if (b != null) e.lines = b.lines; }
+            tuning.weightCamp = d.tuning.weightCamp; tuning.weightAltar = d.tuning.weightAltar; tuning.altarRow = d.tuning.altarRow;
+            tuning.craft = d.tuning.craft; tuning.facilities = d.tuning.facilities;
+            version = CurrentVersion;
+            return true;
+        }
+
+        public CardDef Card(string id) { return cards.Find(c => c.id == id) ?? throw new Exception("카드 없음: " + id); }
+        public CardDef EnemyCard(string id) { return enemyCards.Find(c => c.id == id) ?? throw new Exception("적 카드 없음: " + id); }
+        /// <summary>개조한 장비는 "E05+HD"처럼 id 뒤에 붙는다. 그때는 수치를 더한 복사본을 준다.</summary>
+        public EquipDef Equip(string id)
+        {
+            string mods = Mods.Of(id), key = Mods.Base(id);
+            var e = equips.Find(x => x.id == key) ?? throw new Exception("장비 없음: " + id);
+            if (mods == "") return e;
+            e = e.Clone(); e.id = id; e.name += " +" + mods.Length;
+            foreach (char m in mods) { if (m == 'H') e.hpFlat += tuning.growth.modHp; else if (m == 'D') e.durFlat++; else e.powFlat++; }
+            return e;
+        }
+        public CharacterDef Character(string id) { return characters.Find(c => c.id == id); }
+        /// <summary>이 캐릭터가 쓰는 카드 전체. 공용 카드는 같고 고유 카드만 다르다.</summary>
+        public List<CardDef> CardsFor(string character)
+        {
+            var who = Character(character);
+            return who == null || who.cards.Count == 0 ? cards : cards.ConvertAll(c => who.cards.Find(v => v.id == c.id) ?? c);
+        }
+    }
+
+    public static class Names
+    {
+        public static readonly string[] Slots = { "머리", "몸", "왼팔", "오른팔", "왼다리", "오른다리" };
+        static readonly (Keyword k, string n)[] Kw =
+        {
+            (Keyword.Taunt, "도발"), (Keyword.Shield, "보호막"), (Keyword.Tough, "튼튼함"), (Keyword.Windfury, "질풍"),
+            (Keyword.Reborn, "환생"), (Keyword.Rally, "집결"), (Keyword.Battlecry, "함성"), (Keyword.Deathrattle, "메아리"), (Keyword.Quest, "임무")
+        };
+        public static string Keywords(Keyword k)
+        {
+            var l = new List<string>();
+            foreach (var e in Kw) if ((k & e.k) != 0) l.Add(e.n);
+            return string.Join(" · ", l);
+        }
+        public static string Tier(EnemyTier t)
+        {
+            switch (t) { case EnemyTier.Weak: return "약한 적"; case EnemyTier.Danger: return "위험한 적"; case EnemyTier.Despair: return "절망적인 적"; default: return "보스"; }
+        }
+    }
+
+    public class Rng
+    {
+        readonly Random r;
+        public Rng(int seed) { r = new Random(seed); }
+        public int Next(int n) { return r.Next(n); }
+        public int Range(int a, int bInclusive) { return bInclusive <= a ? a : r.Next(a, bInclusive + 1); }
+        public bool Chance(int pct) { return r.Next(100) < pct; }
+        public T Pick<T>(IList<T> l) { return l[r.Next(l.Count)]; }
+        public void Shuffle<T>(IList<T> l)
+        {
+            for (int i = l.Count - 1; i > 0; i--) { int j = r.Next(i + 1); var t = l[i]; l[i] = l[j]; l[j] = t; }
+        }
+        public int Weighted(int[] w)
+        {
+            int sum = 0; foreach (var x in w) sum += Math.Max(0, x);
+            if (sum <= 0) return 0;
+            int v = r.Next(sum);
+            for (int i = 0; i < w.Length; i++) { v -= Math.Max(0, w[i]); if (v < 0) return i; }
+            return w.Length - 1;
+        }
+    }
+}
