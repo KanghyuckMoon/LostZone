@@ -22,7 +22,7 @@ namespace LostZone.Game
             for (int i = 0; i < Meta.characters.Count; i++)
             {
                 int k = i; var c = Meta.characters[i]; float x = 20 + i % 6 * 304, y = 12 + i / 6 * 460;
-                string state = c.InTreatment ? Ui.Tag(Ui.Accent, "치료 중") : c.injuries.Count > 0 ? Ui.Tag(Ui.Bad, "결손") : "Lv." + c.level;
+                string state = "Lv." + c.level + "  " + Ui.Tag(Ui.Gold, "전투력 " + CpOf(c));
                 Bust(t, x, y, 284, 430, Look(c), GradeOf(c), ShortName(c), state, () => { selChar = k; views["char"] = 0; ShowHub("상세"); }).name = "Portrait " + i;
             }
         }
@@ -57,14 +57,12 @@ namespace LostZone.Game
         void InfoView(Transform p, CharacterState c, CharacterDef who)
         {
             void Stat(float y, string name, string value) { Ui.Label(p, 1170, y, 300, 64, name, 27, Ui.Dim); Ui.Label(p, 1430, y, 400, 64, value, 34, null, TextAnchor.MiddleRight, true); Ui.Box(p, 1170, y + 68, 660, 2, new Color(1, 1, 1, 0.1f)); }
-            Stat(240, "본체 체력", HpOf(c).ToString());
-            Stat(325, "카드 내구도", "+" + c.level / G.levelsPerDurability);
-            Stat(410, "카드 위력", "+" + c.level / G.levelsPerPower);
+            Ui.Label(p, 1170, 235, 300, 110, "전투력", 30, Ui.Dim);
+            Ui.Label(p, 1430, 235, 400, 110, Ui.Tag(Ui.Gold, CpOf(c).ToString("N0")), 64, null, TextAnchor.MiddleRight, true);
+            Ui.Label(p, 1170, 345, 660, 60, "레벨, 장비, 시작 덱을 모두 합친 값", 22, Ui.Dim);
+            Ui.Box(p, 1170, 410, 660, 2, new Color(1, 1, 1, 0.1f));
             Stat(495, "승급", c.rank + "단계");
             Ui.Label(p, 1170, 590, 660, 90, who == null ? "" : who.text, 26, null, TextAnchor.MiddleLeft);
-            if (c.injuries.Count == 0) { Ui.Label(p, 1170, 720, 660, 60, "결손 없음", 27, Ui.Good); return; }
-            Ui.Label(p, 1170, 700, 660, 180, string.Join("\n", c.injuries.Take(3).Select(j => Ui.Tag(Ui.Bad, j.Name) + (c.injuries.Count > 3 && j == c.injuries[2] ? "  외 " + (c.injuries.Count - 3) + "개" : ""))), 26, null, TextAnchor.UpperLeft);
-            Ui.Button(p, 1170, 910, 660, 100, c.InTreatment ? "치료 중, " + Names.Time(MetaState.Left(c.treatEnd)) + " 남음" : "치료시설로", () => ShowHub("치료시설"), Ui.Primary, true, 29).name = "To clinic";
         }
 
         void LevelView(Transform p, CharacterState c)
@@ -86,18 +84,18 @@ namespace LostZone.Game
         {
             for (int i = 0; i < 6; i++)
             {
-                int k = i; float x = 1165 + i % 2 * 345, y = 250 + i / 2 * 235; bool blocked = c.SlotBlocked(i); string id = c.equipped[i];
-                Ui.Button(p, x, y, 325, 215, "", () => ShowGearPick(c, k), blocked ? Ui.Enemy : Ui.Panel, !blocked && !c.InTreatment).name = "Slot " + i;
+                int k = i; float x = 1165 + i % 2 * 345, y = 250 + i / 2 * 235; bool blocked = false; string id = c.equipped[i];
+                Ui.Button(p, x, y, 325, 215, "", () => ShowGearPick(c, k), Ui.Panel, true).name = "Slot " + i;
                 if (id != "") Item(p, x + 18, y + 22, 100, "e" + id); else Ui.Label(p, x + 18, y + 22, 100, 100, "+", 60, Ui.Dim, TextAnchor.MiddleCenter);
                 Ui.Label(p, x + 135, y + 22, 180, 100, Ui.Tag(Ui.Dim, Names.Slots[i]), 25);
                 Ui.Label(p, x + 18, y + 135, 290, 60, blocked ? Ui.Tag(Ui.Bad, "결손, 쓸 수 없음") : id == "" ? Ui.Tag(Ui.Dim, "비어 있음") : "<b>" + Data.Equip(id).name + "</b>", 24);
                 if (Data.tuning.equipLock && !blocked && id != "")
                 {
                     bool on = c.Locked(i);
-                    Ui.Button(p, x + 215, y + 14, 96, 56, on ? "잠김" : "잠금", () => { Meta.ToggleLock(c, k); Save(); ShowHub("상세", c.Locked(k) ? "사망해도 이 장비는 남는다" : "잠금을 풀었다"); }, on ? Ui.Hex(0x9a7a2a) : Glass, !c.InTreatment, 22).name = "Lock " + i;
+                    Ui.Button(p, x + 215, y + 14, 96, 56, on ? "잠김" : "잠금", () => { Meta.ToggleLock(c, k); Save(); ShowHub("상세", c.Locked(k) ? "사망해도 이 장비는 남는다" : "잠금을 풀었다"); }, on ? Ui.Hex(0x9a7a2a) : Glass, true, 22).name = "Lock " + i;
                 }
             }
-            Ui.Label(p, 1165, 965, 670, 50, c.InTreatment ? "치료 중에는 바꿀 수 없다" : Data.tuning.equipLock ? "사망하면 잠근 장비 1개 말고 모두 잃는다" : "사망하면 장착한 장비를 모두 잃는다", 22, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Label(p, 1165, 965, 670, 50, Data.tuning.equipLock ? "사망하면 잠근 장비 1개 말고 모두 잃는다" : "사망하면 장착한 장비를 모두 잃는다", 22, Ui.Dim, TextAnchor.MiddleCenter);
         }
 
         void ShowGearPick(CharacterState c, int slot)

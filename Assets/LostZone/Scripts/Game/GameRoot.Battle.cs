@@ -29,9 +29,12 @@ namespace LostZone.Game
 
         static Vector2 SlotPos(int side, int slot) { return new Vector2(RowX + slot * StepX, side == 0 ? MyY : EnemyY); }
 
+        /// <summary>전투 시작 때의 전투력. 나는 덱 전체와 본체, 적은 내놓은 카드와 본체.</summary>
+        readonly int[] cp = new int[2];
         void StartBattle(EnemyDef e)
         {
             Fight = new Battle(Run, e);
+            cp[0] = Run.Power; cp[1] = RunState.CombatPower(Fight.Theirs, Fight.enemyHp);
             battleLog.Clear(); mulligan.Clear();
             battleLog.Add(Ui.Tag(Ui.Bad, "<b>" + e.name + "</b> 조우"));
             ShowPrep();
@@ -68,8 +71,8 @@ namespace LostZone.Game
         void DrawHp(int mine, int enemy)
         {
             Wipe(hpLayer);
-            HpOver(0, Run.character.name, Ui.Hex(0x2f9a60), Mathf.Max(0, mine), Run.MaxHp);
-            HpOver(1, Fight.enemy.name + "  <size=17>" + Ui.Tag(Ui.Bad, Names.Tier(Fight.enemy.tier)) + "</size>", Ui.Hex(0xb83a3a), enemy, Fight.enemyMaxHp);
+            HpOver(0, Run.character.name + "  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[0]) + "</size>", Ui.Hex(0x2f9a60), Mathf.Max(0, mine), Run.MaxHp);
+            HpOver(1, Fight.enemy.name + "  <size=17>" + Ui.Tag(Ui.Bad, Names.Tier(Fight.enemy.tier)) + "</size>  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[1]) + "</size>", Ui.Hex(0xb83a3a), enemy, Fight.enemyMaxHp);
             Ui.Label(hpLayer, 40, 320, 400, 290, Fight.turn + "번째 턴\n" + Ui.Tag(Ui.Good, "누적 울음 " + Run.howls) + "\n뽑기 더미 " + Fight.PileCount + "장", 24);
         }
 
@@ -112,6 +115,7 @@ namespace LostZone.Game
             Ui.Button(p, 250, 958, 430, 70, Fight.mulliganAvailable ? "고른 카드 교체 (" + mulligan.Count + "/" + max + ")" : "교체할 수 없음", DoMulligan, null, Fight.mulliganAvailable && mulligan.Count > 0, 26);
             Ui.Label(p, 250, 1032, 900, 36, Fight.mulliganAvailable ? "카드를 누르면 교체 대상으로 고른다. 교체는 한 번뿐이다." : Fight.PileCount == 0 ? "뽑기 더미가 비어 있어 배치만 바꿀 수 있다." : "교체를 이미 사용했다.", 19, Ui.Dim);
             Ui.Button(p, 700, 958, 200, 70, "규칙", ShowRules);
+            Ui.Button(p, 920, 958, 250, 70, "긴급 탈출", ShowEmergency, Ui.Enemy, true, 26).name = "Emergency";
             Ui.Button(p, 1210, 958, 460, 100, "전투 시작", BeginFight, Ui.Hex(0x9a4a32), true, 34);
         }
 
@@ -201,6 +205,7 @@ namespace LostZone.Game
                     Act(e.side, Pose.Attack);
                     if (atk.HasValue) FloatAt(FigureX[e.side] + dir * 70, FloorY - figureH[e.side] * 0.62f, atk.Value.def.name, Ui.Gold, 34);
                     var v = cardViews[e.side * 6 + e.slot]; if (v != null) StartCoroutine(Pulse(v));
+                    if (e.targetSlot >= 0) { if (aim != null) Destroy(aim.gameObject); aim = Aim(e.side, e.slot, e.targetSide, e.targetSlot, e.cards[e.targetSide * 6 + e.targetSlot].HasValue); }
                     yield return Wait(0.3f);
                     if (e.targetSlot >= 0)
                     {
@@ -224,6 +229,7 @@ namespace LostZone.Game
                 if (e.type == EventType.Howl) Float(0, e.slot, "울음!", Ui.Good);
                 yield return Wait(e.type == EventType.TurnStart || e.type == EventType.Skip ? 0.6f : e.type == EventType.BodyHit || e.type == EventType.Destroyed ? 0.55f : e.type == EventType.CardHit || e.type == EventType.Blocked ? 0.4f : 0.4f);
             }
+            if (aim != null) { Destroy(aim.gameObject); aim = null; }
             if (events.Count > 0) DrawState(events[events.Count - 1]);
             DrawLog();
             Replaying = false;
@@ -272,6 +278,29 @@ namespace LostZone.Game
         IEnumerator Wait(float t)
         {
             for (float s = 0; s < t; s += Time.deltaTime * speed) yield return null;
+        }
+
+        RectTransform aim;
+        /// <summary>누가 누구를 치는지: 공격 카드는 금색 테두리, 맞는 자리는 붉은 테두리, 둘 사이에 화살표. 다음 공격 때까지 남는다.</summary>
+        RectTransform Aim(int side, int slot, int tSide, int tSlot, bool card)
+        {
+            var g = Ui.Rect(root, "Aim", 0, 0, 1920, 1080);
+            void Frame(Vector2 s, Color c, float w)
+            {
+                Ui.Box(g, s.x - w, s.y - w, Ui.CardW + w * 2, w, c); Ui.Box(g, s.x - w, s.y + Ui.CardH, Ui.CardW + w * 2, w, c);
+                Ui.Box(g, s.x - w, s.y, w, Ui.CardH, c); Ui.Box(g, s.x + Ui.CardW, s.y, w, Ui.CardH, c);
+            }
+            Vector2 a = SlotPos(side, slot), b = SlotPos(tSide, tSlot);
+            Frame(a, Ui.Gold, 8); Frame(b, Ui.Bad, 10);
+            if (!card) Ui.Label(g, b.x, b.y + Ui.CardH / 2 - 40, Ui.CardW, 80, "본체로!", 34, Ui.Bad, TextAnchor.MiddleCenter, true).gameObject.AddComponent<Outline>().effectDistance = new Vector2(2, -2);
+            // 공격 카드의 안쪽 가장자리에서 맞는 카드의 안쪽 가장자리까지
+            var from = new Vector2(a.x + Ui.CardW / 2, side == 0 ? a.y - 12 : a.y + Ui.CardH + 12);
+            var to = new Vector2(b.x + Ui.CardW / 2, tSide == 0 ? b.y - 22 : b.y + Ui.CardH + 22);
+            var col = new Color(1f, 0.36f, 0.3f, 0.95f);
+            Ui.Line(g, from, to, 12, col);
+            var dir = (to - from).normalized; var n = new Vector2(-dir.y, dir.x);
+            Ui.Line(g, to, to - dir * 46 + n * 30, 12, col); Ui.Line(g, to, to - dir * 46 - n * 30, 12, col);
+            return g;
         }
 
         IEnumerator Pulse(RectTransform v)

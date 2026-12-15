@@ -16,7 +16,7 @@ namespace LostZone.Core
         public int[] shopWeight = { 42, 35, 18, 5 }, shopStock = { 10, 5, 2, 1 };
 
         // 크리스탈
-        public int startCrystals = 1500, pullCost = 150, treatSkip = 30, researchSkip = 20; // 즉시 완료는 남은 30분마다
+        public int startCrystals = 1500, pullCost = 150, researchSkip = 20; // 즉시 완료는 남은 30분마다
         /// <summary>일반, 고급, 희귀 재료 묶음의 개수와 가격</summary>
         public int[] crystalMatCount = { 10, 5, 2 }, crystalMatPrice = { 30, 60, 120 };
         /// <summary>시험용 결제 묶음. 실제 결제는 없다.</summary>
@@ -188,8 +188,6 @@ namespace LostZone.Core
 
         // ---------- 크리스탈 ----------
         public bool Spend(int n) { if (n <= 0 || crystals < n) return false; crystals -= n; return true; }
-        public int TreatSkipCost(GameData d, CharacterState c) { return Halves(c.treatEnd) * d.tuning.growth.treatSkip; }
-        public bool SkipTreatment(GameData d, CharacterState c) { if (!c.InTreatment || !Spend(TreatSkipCost(d, c))) return false; FinishTreatment(c); return true; }
         public int ResearchSkipCost(GameData d) { return Researching ? Halves(researchEnd) * d.tuning.growth.researchSkip : 0; }
         public bool SkipResearch(GameData d) { if (!Spend(ResearchSkipCost(d))) return false; FinishResearch(); return true; }
         public bool BuyCrystalMats(GameData d, MatLine line, int grade)

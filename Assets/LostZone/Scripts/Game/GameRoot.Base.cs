@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace LostZone.Game
 {
-    /// <summary>거점 시설: 제작, 개조, 창고, 연구소, 치료시설. 목록을 보여 주고 자세한 내용은 팝업에 둔다.</summary>
+    /// <summary>거점 시설: 제작, 개조, 창고, 연구소. 목록을 보여 주고 자세한 내용은 팝업에 둔다.</summary>
     public partial class GameRoot
     {
         /// <summary>장비 카드를 놓는 스크롤 영역.</summary>
@@ -133,10 +133,11 @@ namespace LostZone.Game
                 if (i == 0) Ui.Label(p, 340, 300, 1500, 300, "가져온 설계도가 없다", 34, Ui.Dim, TextAnchor.MiddleCenter);
             }
             else
-                for (int f = 0; f < Data.tuning.facilities.Length; f++)
+                for (int f = 0, col = 0; f < Data.tuning.facilities.Length; f++)
                 {
-                    var fac = (Facility)f; var t = Data.tuning.facilities[f]; float x = 340 + f * 308; int lv = Meta.Level(fac);
-                    Ui.Button(p, x, 200, 292, 600, "", () => ShowFacility(fac), Glass).name = "Facility " + f;
+                    if (f == (int)Facility.Clinic) continue; // 결손이 없어 치료 기술은 쓰지 않는다
+                    var fac = (Facility)f; var t = Data.tuning.facilities[f]; float x = 340 + col++ * 385; int lv = Meta.Level(fac);
+                    Ui.Button(p, x, 200, 365, 600, "", () => ShowFacility(fac), Glass).name = "Facility " + f;
                     Ui.Disc(p, x + 146, 400, 180, new Color(1, 1, 1, 0.02f)); Ui.Label(p, x, 310, 292, 180, lv.ToString(), 90, lv > 0 ? Ui.Gold : Ui.Dim, TextAnchor.MiddleCenter, true);
                     Ui.Label(p, x + 8, 540, 276, 70, t.name, 29, null, TextAnchor.MiddleCenter, true);
                     Ui.Label(p, x, 620, 292, 60, lv >= t.cost.Length ? "최고 단계" : string.Concat(Enumerable.Range(0, t.cost.Length).Select(i => i < lv ? "●" : "○")), 25, Ui.Dim, TextAnchor.MiddleCenter);
@@ -171,30 +172,5 @@ namespace LostZone.Game
             if (cost > 0) StudyFooter(r, cost, Meta.UpgradeSeconds(Data, f), Meta.CanUpgrade(Data, f), () => { if (Meta.StartUpgrade(Data, f)) { Save(); ShowHub("연구소", t.name + " 연구 시작"); } });
         }
 
-        // ---------- 치료시설 ----------
-        void ClinicPage(Transform p)
-        {
-            var l = Meta.characters.Where(c => c.injuries.Count > 0).ToList(); int n = 0;
-            if (l.Count == 0) { Ui.Label(p, 360, 350, 1200, 200, "모두 건강하다", 40, Ui.Good, TextAnchor.MiddleCenter, true); return; }
-            var t = Scroll(p, "clinic", 40, 130, 1840, 825, l.Count * 455 + 20, true);
-            foreach (var c0 in l)
-            {
-                var c = c0; int i = Meta.characters.IndexOf(c), cost = Meta.TreatSkipCost(Data, c); float x = 20 + n++ * 455;
-                Ui.Round(t, x, 10, 435, 800, Glass);
-                Bust(t, x + 30, 35, 375, 400, Look(c), GradeOf(c), ShortName(c), "", null);
-                Ui.Label(t, x + 30, 455, 375, 170, string.Join("\n", c.injuries.Take(3).Select(j => Ui.Tag(Ui.Bad, j.Name))) + (c.injuries.Count > 3 ? "  외 " + (c.injuries.Count - 3) : ""), 27, null, TextAnchor.MiddleCenter);
-                if (c.InTreatment)
-                {
-                    Clock(t, x + 30, 630, 375, 50, () => Names.Time(MetaState.Left(c.treatEnd)) + " 남음", 26, Ui.Accent, TextAnchor.MiddleCenter, true);
-                    Ui.Button(t, x + 30, 690, 375, 92, "즉시 완료  " + Ui.Tag(Crystal, cost.ToString()), () => { if (Meta.SkipTreatment(Data, c)) { Save(); HubLog("skip_treatment", c.id, cost); ShowHub("치료시설", ShortName(c) + " 치료 완료"); } }, Ui.Hex(0x2f7f8a), Meta.crystals >= cost, 27).name = "Skip treat " + i;
-                }
-                else
-                {
-                    int gold = Meta.TreatCost(Data, c);
-                    Ui.Label(t, x + 30, 630, 375, 50, "결손 " + c.Severity + "단계, " + Names.Time(Meta.TreatSeconds(Data, c)), 23, Ui.Dim, TextAnchor.MiddleCenter);
-                    Ui.Button(t, x + 30, 690, 375, 92, "치료 맡기기  " + (gold == 0 ? Ui.Tag(Ui.Good, "무료") : Ui.Tag(Meta.gold >= gold ? Ui.Gold : Ui.Bad, "골드 " + gold)), () => { if (Meta.StartTreatment(Data, c)) { Save(); HubLog("treat", c.id, gold); ShowHub("치료시설", "장비는 보관함으로 돌아갔다"); } }, Ui.Primary, Meta.CanTreat(Data, c), 27).name = "Treat " + i;
-                }
-            }
-        }
     }
 }

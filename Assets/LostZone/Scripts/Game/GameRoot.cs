@@ -117,11 +117,12 @@ namespace LostZone.Game
             Ui.Box(p, 0, 0, 1920, 76, Ui.Panel);
             Ui.Label(p, 30, 0, 330, 76, title, 28, null, TextAnchor.MiddleLeft, true);
             Ui.Bar(p, 370, 18, 300, 40, Run.Hp, Run.MaxHp, Ui.Hex(0xa83c3c), "본체");
-            Ui.Label(p, 690, 0, 620, 76, Ui.Tag(Ui.Gold, "골드 " + Run.gold) + "   " + Ui.Tag(Ui.Orb, "구슬 " + Run.orbs) + "    덱 " + Run.Usable.Count() + "/" + Run.T.deckMax
-                + (Run.waiting.Count > 0 ? "    대기 " + Run.waiting.Count : "") + "    " + Ui.Tag(Ui.Good, "울음 " + Run.howls), 24);
-            Ui.Button(p, 1330, 14, 170, 48, "덱 보기", () => ShowDeckOverlay());
-            Ui.Button(p, 1515, 14, 170, 48, "소지품", () => ShowGearOverlay());
-            Ui.Button(p, 1700, 14, 190, 48, "규칙", ShowRules);
+            Ui.Label(p, 685, 0, 500, 76, Ui.Tag(Ui.Gold, "골드 " + Run.gold) + "  " + Ui.Tag(Ui.Orb, "구슬 " + Run.orbs) + "  덱 " + Run.Usable.Count() + "/" + Run.T.deckMax
+                + (Run.waiting.Count > 0 ? "  대기 " + Run.waiting.Count : "") + "  " + Ui.Tag(Ui.Good, "울음 " + Run.howls), 22);
+            Ui.Button(p, 1190, 14, 150, 48, "덱 보기", () => ShowDeckOverlay());
+            Ui.Button(p, 1350, 14, 150, 48, "소지품", () => ShowGearOverlay());
+            Ui.Button(p, 1510, 14, 140, 48, "규칙", ShowRules);
+            Ui.Button(p, 1660, 14, 230, 48, "긴급 탈출", ShowEmergency, Ui.Enemy).name = "Emergency";
         }
 
         Transform OpenOverlay(string title)
@@ -176,7 +177,7 @@ namespace LostZone.Game
             for (int i = 0; i < 6; i++)
             {
                 var e = Run.equipped[i];
-                bool blocked = Run.character.SlotBlocked(i);
+                bool blocked = false;
                 Ui.Box(p, 100, 170 + i * 130, 820, 118, blocked ? Ui.Enemy : Ui.Panel);
                 Ui.Label(p, 120, 170 + i * 130, 780, 118, Ui.Tag(Ui.Dim, Names.Slots[i]) + "   " + (blocked ? Ui.Tag(Ui.Bad, "결손: 사용 불가") : e == null ? "비어 있음" : EquipText(e)), 21);
             }
@@ -186,7 +187,7 @@ namespace LostZone.Game
             {
                 var eq = e;
                 Ui.Button(t, 5, 2 + n * 112, 840, 104, Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "   " + EquipText(e), () => { Run.EquipFromLoot(eq); RefreshScreen(); ShowGearOverlay(); },
-                    Ui.PanelHi, !Run.character.SlotBlocked((int)e.slot), 20, TextAnchor.MiddleLeft);
+                    Ui.PanelHi, true, 20, TextAnchor.MiddleLeft);
                 n++;
             }
             if (n == 0) Ui.Label(p, 980, 170, 800, 60, "없음", 22, Ui.Dim);
@@ -206,10 +207,10 @@ namespace LostZone.Game
             var p = OpenOverlay("규칙");
             Ui.Button(p, 1600, 85, 220, 50, "닫기", CloseOverlay, Ui.Primary);
             Ui.Label(p, 100, 160, 1700, 840,
-                "<b>목표</b>  개구멍을 찾아 탈출하거나 보스를 처치한다. 탈출하면 얻은 것을 모두 가지고 나가고, 사망하면 얻은 것과 장착한 장비를 잃고(캐릭터마다 잠근 장비 1개는 남는다) 결손이 남는다. 결손은 치료시설에서 현실 시간으로 치료하고, 결손이 쌓일수록 치료비가 가파르게 오른다.\n\n" +
+                "<b>목표</b>  개구멍을 찾아 탈출하거나 보스를 처치한다. 탈출하면 얻은 것을 모두 가지고 나가고, 사망하면 얻은 것과 장착한 장비를 잃는다(캐릭터마다 잠근 장비 1개는 남는다). 위쪽의 긴급 탈출로 언제든 나갈 수 있지만 골드와 재료는 절반만, 장비와 설계도는 하나씩 50% 확률로만 챙긴다.\n\n" +
                 "<b>화톳불과 강화제단</b>  화톳불에서 쉬면 모든 카드가 최대 내구도로 돌아온다. <b>본체는 스테이지 안에서 회복할 수 없다.</b> 강화제단에서는 카드 한 장을 무료로 강화한다.\n\n" +
                 "<b>제작</b>  장비는 거의 나오지 않는다. 설계도를 찾아 거점으로 가져와 연구하고, 재료를 모아 만든다. 전투 노드 아래의 글자가 나올 재료 계열이다.\n머리는 전자, 몸은 금속, 팔은 섬유, 다리는 야수 재료로 만든다. 탈출하면 남은 골드로 거점 상점에서 재료를 살 수 있다.\n\n" +
-                "<b>맵</b>  현재 위치와 연결된 노드의 종류만 보인다. 중반에는 길이 세 갈래 이상이고 전투가 아닌 길이 섞여 있다. 전투를 치를수록 다음 적이 강해진다. 첫 스테이지는 완만하다. 지도는 끌거나 휠을 굴려 넘겨 본다. 되돌아가는 것은 공짜지만 같은 일이 다시 일어나지는 않는다.\n\n" +
+                "<b>맵</b>  현재 위치와 연결된 노드의 종류만 보인다. 중반에는 길이 세 갈래 이상이고 전투가 아닌 길이 섞여 있다. 깊이 들어갈수록 적이 강해진다. 첫 스테이지는 완만하다. 지도는 끌거나 휠을 굴려 넘겨 본다. 되돌아가는 것은 공짜지만 같은 일이 다시 일어나지는 않는다.\n\n" +
                 "<b>전투 준비</b>  6장을 뽑는다. 카드를 눌러 최대 4장까지 고른 뒤 한 번 교체할 수 있고, 카드를 끌어서 자리를 바꾼다. 시작하면 도주도 개입도 없다.\n\n" +
                 "<b>자동 전투</b>  카드는 캐릭터가 쓰는 기술이다. 양쪽이 번갈아 왼쪽 카드부터 기술을 쓴다. 대상은 상대의 6칸 중 무작위이고, 빈칸을 맞히면 본체가 피해를 입는다. 반격 피해는 없다.\n\n" +
                 "<b>손상은 남는다</b>  카드의 내구도, 위력, 파괴 여부는 스테이지가 끝날 때까지 유지된다. 파괴된 카드는 화톳불에서 휴식해야 돌아온다.\n\n" +

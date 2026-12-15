@@ -58,16 +58,13 @@ public class SmokeTest
         Go("모집"); yield return Shot("gacha"); Name("Rates"); yield return Shot("gacha_rates"); Name("Close"); Name("Pool"); yield return Shot("gacha_pool"); Name("Close");
         Name("Pull 10"); yield return null; yield return Shot("gacha_reveal"); Name("Reveal"); Name("Reveal"); Name("Skip reveal"); yield return Shot("gacha_result"); Name("Pulls ok"); Assert.Greater(g.Meta.characters.Count, 3); Assert.AreEqual(0, g.Meta.crystals);
         Go("퀘스트"); yield return Shot("quest_locked"); Go("거점"); yield return Shot("base_locked"); Go("캐릭터"); yield return Shot("roster");
-        int escapes = 0, deaths = 0, healed = 0;
+        int escapes = 0, deaths = 0, emergency = 0;
         for (int run = 0; run < 12; run++)
         {
             GameRoot.ForcedSeed = run; fake += 2 * 3600; // 출전 사이에 현실 시간 두 시간
             int ready = g.Meta.characters.FindIndex(c => g.Meta.orbs > 0 && g.Meta.orbs >= g.Meta.OrbsToNext(g.Data, c));
             if (ready >= 0) { Go("캐릭터"); Name("Portrait " + ready); Name("View 1"); yield return Shot("char_level"); int lv = g.Meta.characters[ready].level; Name("Level up"); Assert.Greater(g.Meta.characters[ready].level, lv); }
-            Go("거점", "치료시설"); if (Find("치료 맡기기") != null) { yield return Shot("clinic"); Press("치료 맡기기"); yield return Shot("clinic_busy"); }
-            if (run % 4 == 2 && g.Meta.characters.Exists(c => c.InTreatment)) { Debugs(2); yield return Shot("debug_heal"); Press("모두 치료 끝내기"); Assert.IsFalse(g.Meta.characters.Exists(c => c.InTreatment || c.injuries.Count > 0)); healed++; }
             Go("출전"); yield return Shot("stages"); Name("Stage 0");
-            if (Has("Wait")) { yield return Shot("squad_wait"); fake += 24 * 3600; Go("출전"); Name("Stage 0"); }
             for (int i = 0; i < g.Meta.characters.Count && Find("출전 개시") == null; i++) Name("Portrait " + i);
             yield return Shot("squad"); Press("출전 개시");
             // 3판 중 1판은 개구멍을 노리고, 1판은 덱을 키워 보스까지 가고, 나머지는 그대로 싸운다.
@@ -77,8 +74,9 @@ public class SmokeTest
                 Assert.Less(step, 2000, "진행이 멈춤: " + g.Screen);
                 yield return Step(run, step);
             }
-            yield return Shot(g.Run.Hp > 0 ? (run % 3 == 1 ? "result_boss" : "result_escape") : "result_death");
-            if (g.Run.Hp > 0) escapes++; else deaths++;
+            bool em = g.GetComponentsInChildren<Text>().Any(t => t.text == "긴급 탈출했다"); if (em) emergency++;
+            yield return Shot(em ? "result_emergency" : g.Run.Hp > 0 ? (run % 3 == 1 ? "result_boss" : "result_escape") : "result_death");
+            if (em) { } else if (g.Run.Hp > 0) escapes++; else deaths++;
             Press("거점으로");
             yield return null;
             
@@ -97,7 +95,7 @@ public class SmokeTest
             }
         }
         Debug.Log("스모크 결과: 탈출 " + escapes + ", 사망 " + deaths);
-        Assert.Greater(altars, 0); Assert.AreEqual(12, g.Meta.escapes + g.Meta.deaths); Assert.Greater(healed, 0);
+        Assert.Greater(altars, 0); Assert.AreEqual(12 - emergency, g.Meta.escapes + g.Meta.deaths); Assert.AreEqual(1, emergency);
         Assert.Greater(escapes, 0); Assert.Greater(g.Meta.bossKills, 0); Assert.Greater(g.Meta.unlockedStage, 0);
         Debug.Log("보스 처치 " + g.Meta.bossKills + ", 개구멍 " + (g.Meta.escapes - g.Meta.bossKills));
         Assert.Greater(g.Meta.gold, 0); Assert.IsTrue(File.ReadAllText(Path.Combine(dir, "lostzone_hublog.csv")).Contains("test_payment"));
@@ -121,8 +119,7 @@ public class SmokeTest
         Debugs(0); Press("연구 자료 +30"); Go("거점", "연구소"); Name("Side 1"); if (g.Meta.Level(Facility.Lab) < 2) { Name("Facility 0"); Name("Study"); Name("Skip research"); } Assert.AreEqual(2, g.Meta.Level(Facility.Lab));
         Name("Facility 4"); yield return Shot("lab_upgrade"); Name("Study"); Name("Skip research"); Assert.AreEqual(1, g.Meta.Level(Facility.Bench));
         Go("거점"); yield return Shot("base"); Name("Base 개조"); yield return Shot("mod"); Name("Mod item 0"); Name("Mod H"); yield return Shot("mod_after"); Assert.IsTrue(g.Meta.stash.Concat(g.Meta.characters.SelectMany(c => c.equipped)).Any(k => k.EndsWith("+H"))); Name("Close");
-        g.Meta.characters[0].AddInjury(false, 0); g.Meta.characters[0].AddInjury(true, 2); g.Meta.gold += 1000; Go("거점", "치료시설"); yield return Shot("clinic_cost"); if (Has("Treat 0")) Name("Treat 0"); Name("Skip treat 0"); Assert.IsFalse(g.Meta.characters[0].InTreatment);
-        Go("퀘스트"); yield return Shot("quest"); Name("Side 1"); yield return Shot("quest_week"); Name("Side 2"); yield return Shot("quest_ach"); cr = g.Meta.crystals; Name("Achievement escape"); Assert.AreEqual(cr + 50, g.Meta.crystals);
+                Go("퀘스트"); yield return Shot("quest"); Name("Side 1"); yield return Shot("quest_week"); Name("Side 2"); yield return Shot("quest_ach"); cr = g.Meta.crystals; Name("Achievement escape"); Assert.AreEqual(cr + 50, g.Meta.crystals);
         Debugs(1); Press("일간 퀘스트 초기화"); Press("주간 퀘스트 초기화"); Press("상점 물건 바꾸기"); Go("상점"); Assert.Greater(g.Meta.shop[0].left, 0);
         Name("Home"); yield return Shot("lobby_later"); Go("출전"); Name("Stage 0"); yield return Shot("squad_full"); Name("Back"); Name("Back"); Assert.AreEqual("로비", g.Tab);
     }
@@ -149,6 +146,7 @@ public class SmokeTest
                 if (m.Current.row >= 5) yield return Wait(1);
                 if (m.Current.row == 5) yield return Shot("map_mid");
                 if (m.Current.row == 7) yield return Shot("map_deep");
+                if (run == 5 && m.Current.row >= 3) { Name("Emergency"); yield return Shot("emergency"); Name("Emergency go"); yield break; }
                 if (m.Current.type == NodeType.Burrow) { yield return Shot("burrow"); if (run % 3 == 0) { Press("개구멍으로 탈출"); yield break; } }
                 var fresh = m.nodes.Where(n => n.visited).SelectMany(n => n.next).Select(i => m.nodes[i]).Where(n => !n.visited)
                     .OrderBy(n => n.type == NodeType.Burrow && run % 3 == 0 ? -1 : n.type == NodeType.Camp || n.type == NodeType.Altar ? 0 : n.type == NodeType.Event || n.type == NodeType.Shop ? 1 : n.type == NodeType.Battle ? 2 : n.type == NodeType.Burrow ? 3 : 4).ToList();

@@ -72,7 +72,7 @@ namespace LostZone.Core
             Recalc();
         }
 
-        public EquipDef Active(int slot) { return character.SlotBlocked(slot) ? null : equipped[slot]; }
+        public EquipDef Active(int slot) { return equipped[slot]; }
         public int EquipValue(EquipEffect e)
         {
             int v = 0;
@@ -86,15 +86,16 @@ namespace LostZone.Core
             {
                 int flat = T.hpPerLevel * (character.level - 1), pct = 0;
                 for (int i = 0; i < 6; i++) { var q = Active(i); if (q != null) { flat += q.hpFlat; pct += q.hpPct; } }
-                int pen = 0;
-                foreach (var j in character.injuries) if (j.physical) pen += (j.severity - 1) * T.physicalHpPenaltyPerExtraSeverity;
-                return Math.Max(5, CardInstance.Scale(T.baseHp, flat, pct) - pen);
+                return Math.Max(5, CardInstance.Scale(T.baseHp, flat, pct));
             }
         }
         public int Hp { get { return MaxHp - missingHp; } }
         /// <summary>스테이지 안에서 본체는 회복되지 않는다. 이벤트 피해로는 죽지 않는다.</summary>
         public void HurtBodyNonLethal(int n) { missingHp = Math.Min(MaxHp - 1, missingHp + n); }
 
+        /// <summary>전투력: 카드마다 위력 x 2 + 내구도를 더하고 본체 체력을 더한다. 레벨, 장비, 덱이 모두 들어간다.</summary>
+        public static int CombatPower(IEnumerable<CardInstance> cards, int hp) { return cards.Where(c => c != null).Sum(c => c.Power * 2 + c.Durability) + Math.Max(0, hp); }
+        public int Power { get { return CombatPower(Usable, Hp); } }
         public IEnumerable<CardInstance> Usable { get { return deck.Where(c => c.Alive); } }
         public IEnumerable<CardInstance> AllCards { get { return deck.Concat(waiting); } }
 
@@ -107,13 +108,12 @@ namespace LostZone.Core
                 pf += q.powFlat; pp += q.powPct; df += q.durFlat; dp += q.durPct;
             }
             int taunt = EquipValue(EquipEffect.TauntDurability);
-            int apathy = character.Mental(MentalInjury.Apathy) * T.apathyPower;
             df += character.level / T.growth.levelsPerDurability; pf += character.level / T.growth.levelsPerPower;
             foreach (var c in AllCards)
             {
                 c.eqPowFlat = pf; c.eqPowPct = pp; c.eqDurPct = dp;
                 c.eqDurFlat = df + (c.Has(Keyword.Taunt) ? taunt : 0);
-                c.powerPenalty = apathy;
+                c.powerPenalty = 0;
                 c.ClampAlive();
             }
             missingHp = Math.Min(missingHp, MaxHp - 1);
@@ -148,7 +148,7 @@ namespace LostZone.Core
         public bool EquipFromLoot(EquipDef e)
         {
             int s = (int)e.slot;
-            if (character.SlotBlocked(s) || !loot.Remove(e)) return false;
+            if (!loot.Remove(e)) return false;
             int hp = Hp;
             if (equipped[s] != null) loot.Add(equipped[s]);
             equipped[s] = e;
@@ -254,7 +254,7 @@ namespace LostZone.Core
         public EnemyDef PickEnemy(EnemyTier t) { return rng.Pick(data.enemies.Where(e => e.tier == t).ToList()); }
 
         // ---------- 종료 ----------
-        public int Escape(MetaState m, bool boss)
+        public int Escape(MetaState m, bool boss, bool emergency = false)
         {
             finished = true;
             for (int i = 0; i < 6; i++) character.equipped[i] = equipped[i] == null ? "" : equipped[i].id;
@@ -262,6 +262,7 @@ namespace LostZone.Core
             int up = character.AddExp(T, exp);
             m.orbs += orbs; m.notes += notes; m.gold += gold; Mats.Add(m.mats, mats);
             foreach (var b in blueprints) if (!m.OwnedBlueprints.Contains(b)) m.blueprints.Add(b);
+            if (emergency) { Tally(m, T.growth.expDeath); m.day++; return up; } // 긴급 탈출은 다음 스테이지를 열지 않고 탈출로 세지 않는다
             m.unlockedStage = Math.Max(m.unlockedStage, Math.Min(T.stages.Count - 1, stage + 1));
             m.escapes++; if (boss) { m.bossKills++; m.seals += T.growth.bossSeals; m.stageBoss[Math.Min(stage, 2)]++; }
             if (naked) m.nakedEscapes++;
@@ -280,17 +281,27 @@ namespace LostZone.Core
 
         /// <summary>사망해도 남는 장비. 출전할 때 잠긴 칸에 끼고 나간 것이며, 도중에 갈아 끼웠어도 그 장비가 남는다.</summary>
         public string Kept { get { return T.equipLock && character.lockedSlot > 0 ? character.equipped[character.lockedSlot - 1] : ""; } }
-        public Injury Die(MetaState m)
+        public void Die(MetaState m)
         {
             finished = true;
             for (int i = 0; i < 6; i++) if (!T.equipLock || !character.Locked(i)) character.equipped[i] = "";
-            bool phys = rng.Chance(T.physicalInjuryChance);
-            int kind = rng.Next(phys ? 6 : 4);
-            character.AddInjury(phys, kind);
             m.deaths++;
             Tally(m, T.growth.expDeath);
             m.day++;
-            return character.injuries.Find(i => i.physical == phys && i.kind == kind);
+        }
+
+        /// <summary>긴급 탈출 직전에 가져갈 것을 줄인다. 장비(잠근 것 제외)와 설계도는 하나씩 확률로 남고, 나머지는 절반(내림)만 남는다. 잃은 것의 이름을 돌려준다.</summary>
+        public List<string> Abandon()
+        {
+            var lost = new List<string>(); int pct = T.emergencyLootPct;
+            gold = gold * pct / 100; orbs = orbs * pct / 100; notes = notes * pct / 100; exp = exp * pct / 100;
+            for (int m = 0; m < Mats.Count; m++) mats[m] = mats[m] * pct / 100;
+            for (int i = 0; i < 6; i++)
+                if (equipped[i] != null && !(T.equipLock && character.Locked(i)) && !rng.Chance(T.emergencyKeepPct)) { lost.Add(equipped[i].name); equipped[i] = null; }
+            loot.RemoveAll(e => { if (rng.Chance(T.emergencyKeepPct)) return false; lost.Add(e.name); return true; });
+            blueprints.RemoveAll(b => { if (rng.Chance(T.emergencyKeepPct)) return false; lost.Add(data.Equip(b).name + " 설계도"); return true; });
+            Recalc();
+            return lost;
         }
     }
 }

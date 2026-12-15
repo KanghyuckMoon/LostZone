@@ -144,7 +144,7 @@ namespace LostZone.Core
         public int enemyPowerAdd;
         public int enemyDurabilityPct = 100, enemyHpPct = 100;
         public int rewardStarBonus;
-        /// <summary>전투 횟수 보정을 이 비율(%)만 준다. 첫 스테이지는 규칙을 익히는 곳이라 완만하다.</summary>
+        /// <summary>깊이 보정을 이 비율(%)만 준다. 첫 스테이지는 규칙을 익히는 곳이라 완만하다.</summary>
         public int depthPct = 100;
     }
 
@@ -202,28 +202,21 @@ namespace LostZone.Core
         /// <summary>이 줄까지는 약한 적만, 이후 줄마다 위험한 적 확률이 늘어난다.</summary>
         public int weakOnlyRows = 2;
         public int dangerChancePerRow = 18;
-        /// <summary>그 판에서 전투를 치를수록 적이 강해진다. 첫 전투는 0이고 이긴 전투마다 더한다. 플레이어의 성장과는 무관하다.</summary>
-        public float enemyPowerPerFight = 0.5f;
-        public int enemyDurabilityPctPerFight = 18, enemyHpPctPerFight = 12;
-        /// <summary>보스에게는 전투 횟수 보정을 이 비율(%)만 준다.</summary>
+        /// <summary>깊이 들어갈수록 적이 강해진다. 첫 줄은 0이고 줄마다 더한다. 플레이어의 성장과는 무관하다.</summary>
+        public float enemyPowerPerRow = 0.5f;
+        public int enemyDurabilityPctPerRow = 18, enemyHpPctPerRow = 12;
+        /// <summary>보스에게는 깊이 보정을 이 비율(%)만 준다.</summary>
         public int bossDepthPct = 30;
-        public int DepthPower(float depth) { return (int)(depth * enemyPowerPerFight); }
-        public int DepthDurabilityPct(float depth) { return (int)(depth * enemyDurabilityPctPerFight); }
+        public int DepthPower(float depth) { return (int)(depth * enemyPowerPerRow); }
+        public int DepthDurabilityPct(float depth) { return (int)(depth * enemyDurabilityPctPerRow); }
 
         public RewardTuning weak = new RewardTuning { goldMin = 10, goldMax = 16, exp = 8, orbMin = 1, orbMax = 1, equipChance = 0, cardStar = new[] { 70, 26, 4, 0, 0, 0 }, equipStar = new[] { 60, 30, 10, 0, 0, 0 }, matMin = new[] { 2, 0, 0, 0 }, matMax = new[] { 3, 0, 0, 0 } };
         public RewardTuning danger = new RewardTuning { goldMin = 18, goldMax = 28, exp = 16, orbMin = 1, orbMax = 2, equipChance = 1, cardStar = new[] { 45, 38, 14, 3, 0, 0 }, equipStar = new[] { 30, 40, 22, 8, 0, 0 }, matMin = new[] { 2, 1, 0, 0 }, matMax = new[] { 3, 2, 0, 0 }, matExtra = new[] { 0, 0, 15, 0, 0, 0 }, notes = 2, blueprintChance = 12 };
         public RewardTuning despair = new RewardTuning { goldMin = 35, goldMax = 50, exp = 35, orbMin = 3, orbMax = 4, equipChance = 5, cardStar = new[] { 15, 35, 33, 13, 4, 0 }, equipStar = new[] { 0, 15, 40, 32, 11, 2 }, matMin = new[] { 0, 3, 1, 0 }, matMax = new[] { 0, 4, 2, 0 }, matExtra = new[] { 0, 0, 0, 20, 10, 0 }, notes = 4, blueprintChance = 30 };
         public RewardTuning boss = new RewardTuning { goldMin = 0, goldMax = 0, exp = 100, orbMin = 10, orbMax = 10, equipChance = 25, cardStar = new[] { 0, 0, 10, 40, 35, 15 }, equipStar = new[] { 0, 0, 25, 40, 25, 10 }, matMin = new[] { 0, 0, 3, 1 }, matMax = new[] { 0, 0, 3, 2 }, matExtra = new[] { 0, 0, 0, 0, 100, 100 }, notes = 8, blueprintChance = 100 };
 
-        // 결손
-        public int physicalInjuryChance = 50;
-        public int physicalHpPenaltyPerExtraSeverity = 3;
-        public int fearSkipPct = 12, hallucinationPct = 10, distrustPct = 25, apathyPower = 1;
-        /// <summary>결손 1단계마다 걸리는 치료 시간(분, 현실 시간)</summary>
-        public int treatMinutes = 30;
-        /// <summary>치료비는 결손 단계 합 n에 대해 이 값 x n x (n - 1)골드. 1단계 하나는 무료이고 쌓일수록 가파르게 비싸진다.</summary>
-        public int treatGold = 20;
-        public int TreatGold(int severity) { return treatGold * severity * (severity - 1); }
+        /// <summary>긴급 탈출: 장비와 설계도를 하나씩 이 확률(%)로 챙기고, 골드, 재료, 구슬, 연구 자료, 경험치는 이 비율(%)만 챙긴다(내림).</summary>
+        public int emergencyKeepPct = 50, emergencyLootPct = 50;
         /// <summary>캐릭터마다 장비 하나를 잠가 사망해도 지킨다. 끄면 잠금 버튼이 사라지고 모두 잃는다.</summary>
         public bool equipLock = true;
 
@@ -247,7 +240,7 @@ namespace LostZone.Core
         {
             new FacilityTuning { name = "연구소", text = "연구하고 제작할 수 있는 장비 등급이 오른다", cost = new[] { 0, 6, 12, 20, 30 } },
             new FacilityTuning { name = "보상 다시 뽑기", text = "출전마다 보상 카드를 {v}번 다시 뽑는다", cost = new[] { 5, 10, 18 } },
-            new FacilityTuning { name = "치료 기술", text = "치료 시간이 {v}% 줄어든다", cost = new[] { 6, 14 }, perLevel = 25 },
+            new FacilityTuning { name = "치료 기술", text = "쓰지 않는다 (결손 제거)", cost = new[] { 6, 14 }, perLevel = 25 },
             new FacilityTuning { name = "야전 정비", text = "전투에서 이길 때마다 살아 있는 카드의 내구도를 {v} 회복한다", cost = new[] { 6, 12 } },
             new FacilityTuning { name = "개조 작업대", text = "장비마다 개조를 {v}번까지 할 수 있다", cost = new[] { 8, 14, 22 }, lab = 2 },
         };
@@ -256,7 +249,7 @@ namespace LostZone.Core
 
         public List<StageTuning> stages = new List<StageTuning>
         {
-            new StageTuning { name = "1. 폐허 외곽", depthPct = 40 },
+            new StageTuning { name = "1. 폐허 외곽", depthPct = 60 },
             new StageTuning { name = "2. 무너진 시가지", enemyPowerAdd = 1, enemyDurabilityPct = 150, enemyHpPct = 140, rewardStarBonus = 10 },
             new StageTuning { name = "3. 심층 격리구역", enemyPowerAdd = 2, enemyDurabilityPct = 220, enemyHpPct = 190, rewardStarBonus = 20 },
         };
@@ -289,21 +282,20 @@ namespace LostZone.Core
             // 5: 캐릭터와 개조 작업대
             if (characters == null || characters.Count == 0) characters = d.characters;
             // 6: 깊이에 따른 강화, 약한 적, 본체 회복 대신 카드 회복
-            tuning.enemyPowerPerFight = d.tuning.enemyPowerPerFight; tuning.enemyDurabilityPctPerFight = d.tuning.enemyDurabilityPctPerFight;
-            tuning.enemyHpPctPerFight = d.tuning.enemyHpPctPerFight; tuning.bossDepthPct = d.tuning.bossDepthPct;
+            tuning.enemyPowerPerRow = d.tuning.enemyPowerPerRow; tuning.enemyDurabilityPctPerRow = d.tuning.enemyDurabilityPctPerRow;
+            tuning.enemyHpPctPerRow = d.tuning.enemyHpPctPerRow; tuning.bossDepthPct = d.tuning.bossDepthPct;
             foreach (var e in enemies) { var b = d.enemies.Find(x => x.id == e.id); if (b != null && b.tier == EnemyTier.Weak) { e.hp = b.hp; e.cards = b.cards; } }
             foreach (var id in new[] { "N01", "N03", "N04" }) { var c = enemyCards.Find(x => x.id == id); var b = d.EnemyCard(id); if (c != null) { c.power = b.power; c.durability = b.durability; } }
             if (tuning.facilities.Length > (int)Facility.Camp) tuning.facilities[(int)Facility.Camp] = d.tuning.facilities[(int)Facility.Camp];
             // 7: 성장 체감. 카드, 장비, 캐릭터 수치와 레벨 보정을 통째로 바꾸고 대기 시간을 현실 시간으로 바꾼다.
             cards = d.cards; equips = d.equips; characters = d.characters;
-            tuning.enemyPowerPerFight = d.tuning.enemyPowerPerFight; tuning.enemyDurabilityPctPerFight = d.tuning.enemyDurabilityPctPerFight; tuning.enemyHpPctPerFight = d.tuning.enemyHpPctPerFight;
+            tuning.enemyPowerPerRow = d.tuning.enemyPowerPerRow; tuning.enemyDurabilityPctPerRow = d.tuning.enemyDurabilityPctPerRow; tuning.enemyHpPctPerRow = d.tuning.enemyHpPctPerRow;
             tuning.hpPerLevel = d.tuning.hpPerLevel; tuning.howlPower = d.tuning.howlPower; tuning.howlDurability = d.tuning.howlDurability;
             tuning.growth.levelsPerDurability = d.tuning.growth.levelsPerDurability; tuning.growth.levelsPerPower = d.tuning.growth.levelsPerPower;
             tuning.growth.modHp = d.tuning.growth.modHp; tuning.growth.modDurability = d.tuning.growth.modDurability; tuning.growth.modPower = d.tuning.growth.modPower;
-            tuning.growth.treatSkip = d.tuning.growth.treatSkip; tuning.growth.researchSkip = d.tuning.growth.researchSkip;
-            tuning.treatMinutes = d.tuning.treatMinutes; tuning.treatGold = d.tuning.treatGold; tuning.equipLock = d.tuning.equipLock; tuning.facilityMinutes = d.tuning.facilityMinutes;
+            tuning.growth.researchSkip = d.tuning.growth.researchSkip;
+            tuning.emergencyKeepPct = d.tuning.emergencyKeepPct; tuning.emergencyLootPct = d.tuning.emergencyLootPct; tuning.equipLock = d.tuning.equipLock; tuning.facilityMinutes = d.tuning.facilityMinutes;
             for (int i = 0; i < tuning.stages.Count; i++) tuning.stages[i].depthPct = i < d.tuning.stages.Count ? d.tuning.stages[i].depthPct : 100;
-            if (tuning.facilities.Length > (int)Facility.Clinic) tuning.facilities[(int)Facility.Clinic] = d.tuning.facilities[(int)Facility.Clinic];
             for (int i = 0; i < tuning.craft.Length && i < d.tuning.craft.Length; i++) tuning.craft[i].minutes = d.tuning.craft[i].minutes;
             if (version >= 4)
             {

@@ -74,12 +74,12 @@ namespace LostZone.Core
                         return "바친 카드: " + c.def.name + ". 살아 있는 고유 카드가 +2/+2를 얻었다.";
                     }, r => r.Usable.Count() > 1)
                     .Add("물러난다", Leave),
-                new GameEvent { title = "속삭이는 어둠", body = "어둠이 힘을 약속한다. 대가는 정신이다.\n이 결손은 탈출해도 남는다." }
-                    .Add("받아들인다 (4성 이상 카드 획득, 무작위 정신적 결손)", r =>
+                new GameEvent { title = "속삭이는 어둠", body = "어둠이 힘을 약속한다. 대가는 피다.\n본체는 스테이지 안에서 회복되지 않는다." }
+                    .Add("받아들인다 (4성 이상 카드 획득, 본체 피해 8)", r =>
                     {
-                        int k = r.rng.Next(4); r.character.AddInjury(false, k);
+                        r.HurtBodyNonLethal(8);
                         var c = r.RollCard(new[] { 0, 0, 0, 85, 15, 0 }); r.AddCard(c); r.Recalc();
-                        return "카드 획득: " + c.name + "\n결손: " + r.character.injuries.Find(i => !i.physical && i.kind == k).Name;
+                        return "카드 획득: " + c.name + "\n본체 체력 -8";
                     })
                     .Add("귀를 막는다", Leave),
             };

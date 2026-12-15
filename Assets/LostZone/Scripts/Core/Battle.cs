@@ -54,7 +54,7 @@ namespace LostZone.Core
         {
             this.run = run; this.enemy = enemy;
             rng = seed.HasValue ? new Rng(seed.Value) : run.rng;
-            enemyMaxHp = enemyHp = Math.Max(1, (enemy.hp * (run.Stage.enemyHpPct + (int)(Depth * T.enemyHpPctPerFight)) + 99) / 100);
+            enemyMaxHp = enemyHp = Math.Max(1, (enemy.hp * (run.Stage.enemyHpPct + (int)(Depth * T.enemyHpPctPerRow)) + 99) / 100);
             run.Recalc();
             foreach (var c in run.AllCards) { c.ClearBattleState(); c.shield = c.Has(Keyword.Shield) || HowlShieldReady(c); }
             for (int i = 0; i < Slots; i++) SpawnEnemy(i);
@@ -70,9 +70,8 @@ namespace LostZone.Core
             mulliganAvailable = pile.Count > 0;
         }
 
-        /// <summary>첫 줄에서 얼마나 깊이 들어왔는지.</summary>
-        /// <summary>이 판에서 앞서 이긴 전투 수에 따른 강화 단계</summary>
-        float Depth { get { return run.battlesWon * run.Stage.depthPct * (enemy.tier == EnemyTier.Boss ? T.bossDepthPct : 100) / 10000f; } }
+        /// <summary>첫 줄에서 얼마나 깊이 들어왔는지. 스테이지와 보스 배율을 곱한다.</summary>
+        float Depth { get { return Math.Max(0, run.map.Current.row - 1) * run.Stage.depthPct * (enemy.tier == EnemyTier.Boss ? T.bossDepthPct : 100) / 10000f; } }
 
         bool HowlShieldReady(CardInstance c) { return c.def.effect == CardEffect.ShieldAtHowls && run.howls >= c.def.questGoal; }
 
@@ -218,17 +217,12 @@ namespace LostZone.Core
         void Attack(int side, int slot, CardInstance c, int strike)
         {
             attacksTotal++;
-            var ch = run.character;
             bool mine = side == 0;
-            if (mine && rng.Chance(ch.Mental(MentalInjury.Fear) * T.fearSkipPct)) { Log(EventType.Skip, side, slot, text: "공포: 움직이지 못한다"); return; }
 
             // 1. 공격 선언: 집결
             int foe = 1 - side, bonus = c.nextAttackBonus + c.battleDamageBonus;
             c.nextAttackBonus = 0;
-            bool distrust = mine && c.Has(Keyword.Rally) && rng.Chance(ch.Mental(MentalInjury.Distrust) * T.distrustPct);
             bool rallied = false;
-            if (distrust) Log(EventType.Skip, side, slot, text: "불신: 집결 실패");
-            else
                 switch (c.def.effect)
                 {
                     case CardEffect.RallyBuffRight: rallied = BuffNext(side, slot, slot + 1, c.Value); break;
@@ -248,14 +242,11 @@ namespace LostZone.Core
             if (mine) Howl(side, slot, run.EquipValue(EquipEffect.AttackHowl));
 
             // 2. 대상 결정
-            int tSide = foe, tSlot;
-            if (mine && rng.Chance(ch.Mental(MentalInjury.Hallucination) * T.hallucinationPct) && PickAlly(side, slot, out tSlot))
-            { tSide = side; Log(EventType.Skip, side, slot, text: "환각: 아군을 공격한다"); }
-            else tSlot = PickTarget(foe);
+            int tSide = foe, tSlot = PickTarget(foe);
             var target = Alive(tSide, tSlot) ? field[tSide][tSlot] : null;
 
-            if (!distrust && c.def.effect == CardEffect.RallyVsTaunt && target != null && target.Taunt) { rallied = true; bonus += c.Value; }
-            if (!distrust && c.def.effect == CardEffect.RallyVsCard && target != null) { rallied = true; bonus += c.Value; }
+            if (c.def.effect == CardEffect.RallyVsTaunt && target != null && target.Taunt) { rallied = true; bonus += c.Value; }
+            if (c.def.effect == CardEffect.RallyVsCard && target != null) { rallied = true; bonus += c.Value; }
             if (mine)
             {
                 if (rallied) bonus += run.EquipValue(EquipEffect.RallyDamage);
@@ -305,13 +296,6 @@ namespace LostZone.Core
             field[side][to].nextAttackBonus += v;
             Log(EventType.Effect, side, from, side, to, v, "집결: 다음 공격 +" + v);
             return true;
-        }
-
-        bool PickAlly(int side, int self, out int slot)
-        {
-            var l = Enumerable.Range(0, Slots).Where(i => i != self && Alive(side, i)).ToList();
-            slot = l.Count > 0 ? rng.Pick(l) : -1;
-            return l.Count > 0;
         }
 
         /// <summary>도발이 있으면 도발 카드만, 없으면 빈 슬롯까지 6칸이 같은 확률.</summary>
