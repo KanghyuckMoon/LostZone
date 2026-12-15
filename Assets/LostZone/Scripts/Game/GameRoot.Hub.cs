@@ -230,8 +230,26 @@ namespace LostZone.Game
                 Ui.Label(p, x + 40, 190, 200, 130, (i + 1).ToString(), 100, new Color(1, 1, 1, 0.35f), TextAnchor.UpperLeft, true);
                 Ui.Label(p, x + 40, 690, 460, 70, open ? dot >= 0 ? full.Substring(dot + 2) : full : "잠김", 40, open ? Color.white : Ui.Dim, TextAnchor.MiddleLeft, true);
                 if (open) Ui.Label(p, x + 40, 770, 460, 50, "위험도  " + Ui.Tag(Ui.Bad, new string('◆', i + 1)), 26);
+                if (open) BossPrize(p, x, i);
                 else Ui.Label(p, x + 40, 770, 460, 50, "이전 스테이지를 탈출하면 열린다", 23, Ui.Dim);
             }
+        }
+
+        /// <summary>스테이지 카드 안의 보스 보상: 드롭 테이블의 장비와 첫 처치 크리스탈</summary>
+        void BossPrize(Transform p, float x, int stage)
+        {
+            var boss = RunState.BossOf(Data, stage); var G = Data.tuning;
+            Ui.Round(p, x + 30, 330, 480, 300, new Color(0, 0, 0, 0.55f));
+            Ui.Label(p, x + 50, 340, 440, 44, "보스 보상  " + Ui.Tag(Ui.Dim, "<size=19>" + boss.name + ", 장비 " + G.bossDrops + "개</size>"), 24, Ui.Gold, TextAnchor.MiddleLeft, true);
+            var ids = boss.drops ?? new string[0];
+            for (int k = 0; k < ids.Length && k < 6; k++)
+            {
+                var e = Data.Equip(ids[k]); if (e == null) continue;
+                Ui.Label(p, x + 50 + k % 2 * 225, 390 + k / 2 * 56, 225, 54, "<size=15>" + Ui.Stars(e.star) + "</size>\n" + e.name, 19, null, TextAnchor.MiddleLeft);
+            }
+            bool first = Meta.stageBoss[Math.Min(stage, Meta.stageBoss.Length - 1)] == 0;
+            Glyph(p, x + 70, 598, 26, "crystal");
+            Ui.Label(p, x + 95, 578, 400, 40, first ? "첫 처치 크리스탈 " + G.bossFirstCrystals : Ui.Tag(Ui.Dim, "첫 처치 크리스탈 받음"), 21, first ? Crystal : null);
         }
 
         void SquadPage(Transform p)
@@ -299,6 +317,7 @@ namespace LostZone.Game
         /// <summary>스테이지 어디서나 쓸 수 있다. 확인을 받은 뒤 가진 것의 일부만 챙겨 나간다.</summary>
         void ShowEmergency()
         {
+            if (Fight != null) return; // 적과 마주친 동안에는 못 한다
             var t = Run.T; var r = Popup("긴급 탈출", 900, 620);
             Ui.Label(r, 60, 110, 780, 330, "지금 바로 스테이지를 빠져나간다.\n\n" +
                 "골드, 재료, 경험치 구슬, 연구 자료, 경험치는 " + Ui.Tag(Ui.Bad, t.emergencyLootPct + "%") + "만 챙긴다(내림).\n" +

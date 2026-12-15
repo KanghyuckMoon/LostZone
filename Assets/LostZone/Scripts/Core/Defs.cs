@@ -114,6 +114,8 @@ namespace LostZone.Core
         public FigureShape shape;
         /// <summary>떨어뜨리는 재료의 계열</summary>
         public MatLine[] lines = new MatLine[0];
+        /// <summary>보스의 장비 드롭 테이블(장비 id). 보스를 이기면 여기서만 장비가 나온다.</summary>
+        public string[] drops = new string[0];
     }
 
     [Serializable]
@@ -146,6 +148,8 @@ namespace LostZone.Core
         public int rewardStarBonus;
         /// <summary>깊이 보정을 이 비율(%)만 준다. 첫 스테이지는 규칙을 익히는 곳이라 완만하다.</summary>
         public int depthPct = 100;
+        /// <summary>이 스테이지 끝에서 만나는 보스의 id</summary>
+        public string boss = "B1";
     }
 
     [Serializable]
@@ -217,6 +221,8 @@ namespace LostZone.Core
 
         /// <summary>긴급 탈출: 장비와 설계도를 하나씩 이 확률(%)로 챙기고, 골드, 재료, 구슬, 연구 자료, 경험치는 이 비율(%)만 챙긴다(내림).</summary>
         public int emergencyKeepPct = 50, emergencyLootPct = 50;
+        /// <summary>보스 보상: 드롭 테이블에서 장비 몇 개, 스테이지마다 첫 처치 때 한 번만 주는 크리스탈</summary>
+        public int bossDrops = 2, bossFirstCrystals = 300;
         /// <summary>캐릭터마다 장비 하나를 잠가 사망해도 지킨다. 끄면 잠금 버튼이 사라지고 모두 잃는다.</summary>
         public bool equipLock = true;
 
@@ -266,7 +272,7 @@ namespace LostZone.Core
     {
         /// <summary>데이터 형식 버전. 값이 없던 예전 에셋은 0으로 읽힌다.</summary>
         public int version;
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
         public GameTuning tuning = new GameTuning();
         public List<CardDef> cards = new List<CardDef>();
         public List<EquipDef> equips = new List<EquipDef>();
@@ -295,6 +301,9 @@ namespace LostZone.Core
             tuning.growth.modHp = d.tuning.growth.modHp; tuning.growth.modDurability = d.tuning.growth.modDurability; tuning.growth.modPower = d.tuning.growth.modPower;
             tuning.growth.researchSkip = d.tuning.growth.researchSkip;
             tuning.emergencyKeepPct = d.tuning.emergencyKeepPct; tuning.emergencyLootPct = d.tuning.emergencyLootPct; tuning.equipLock = d.tuning.equipLock; tuning.facilityMinutes = d.tuning.facilityMinutes;
+                tuning.bossDrops = d.tuning.bossDrops; tuning.bossFirstCrystals = d.tuning.bossFirstCrystals;
+                foreach (var st in tuning.stages) if (string.IsNullOrEmpty(st.boss)) st.boss = "B1";
+                foreach (var e in enemies) { var de = d.enemies.Find(x => x.id == e.id); if (de != null && (e.drops == null || e.drops.Length == 0)) e.drops = de.drops; }
             for (int i = 0; i < tuning.stages.Count; i++) tuning.stages[i].depthPct = i < d.tuning.stages.Count ? d.tuning.stages[i].depthPct : 100;
             for (int i = 0; i < tuning.craft.Length && i < d.tuning.craft.Length; i++) tuning.craft[i].minutes = d.tuning.craft[i].minutes;
             if (version >= 4)

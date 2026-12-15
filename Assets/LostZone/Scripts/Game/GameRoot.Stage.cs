@@ -162,25 +162,25 @@ namespace LostZone.Game
         }
 
         // ---------- 전투 보상 ----------
-        class LootState { public Reward r; public EnemyTier tier; public bool gold, orbs, mats, notes, blueprint, cardDone; public List<EquipDef> equips; }
+        class LootState { public Reward r; public EnemyTier tier; public bool crystals, gold, orbs, mats, notes, blueprint, cardDone; public List<EquipDef> equips; }
 
         void ShowReward(EnemyDef enemy)
         {
             var r = Run.RollReward(enemy);
             Run.exp += r.exp; // 경험치만 자동. 나머지는 직접 집는다.
-            ShowLoot(new LootState { r = r, tier = enemy.tier, gold = r.gold > 0, orbs = r.orbs > 0, mats = Mats.Total(r.mats) > 0, notes = r.notes > 0, blueprint = r.blueprint != null, cardDone = r.cardChoices.Count == 0, equips = r.equips.ToList() });
+            ShowLoot(new LootState { r = r, tier = enemy.tier, crystals = r.crystals > 0, gold = r.gold > 0, orbs = r.orbs > 0, mats = Mats.Total(r.mats) > 0, notes = r.notes > 0, blueprint = r.blueprint != null, cardDone = r.cardChoices.Count == 0, equips = r.equips.ToList() });
         }
 
         /// <summary>전리품 목록. 항목을 누르면 집고, 카드는 선택 화면으로 들어간다.</summary>
         void ShowLoot(LootState s)
         {
             var p = NewScreen("Reward");
-            TopBar(p, "승리");
+            TopBar(p, "승리", false);
             Ui.Round(p, 560, 130, 800, 720, Ui.Panel);
             Ui.Round(p, 660, 100, 600, 80, Ui.Hex(0x8a5a2a));
             Ui.Label(p, 660, 100, 600, 80, "전리품", 40, null, TextAnchor.MiddleCenter, true);
             Ui.Label(p, 580, 190, 760, 40, Names.Tier(s.tier) + " 처치   경험치 +" + s.r.exp, 22, Ui.Dim, TextAnchor.MiddleCenter);
-            int rows = (s.gold ? 1 : 0) + (s.orbs ? 1 : 0) + (s.mats ? 1 : 0) + (s.notes ? 1 : 0) + (s.blueprint ? 1 : 0) + s.equips.Count + (s.cardDone ? 0 : 1);
+            int rows = (s.crystals ? 1 : 0) + (s.gold ? 1 : 0) + (s.orbs ? 1 : 0) + (s.mats ? 1 : 0) + (s.notes ? 1 : 0) + (s.blueprint ? 1 : 0) + s.equips.Count + (s.cardDone ? 0 : 1);
             float y = 5, step = 98, h = step - 10; var t = Scroll(p, "reward", 590, 240, 740, 595, rows * step);
             void Row(string id, Color icon, bool disc, string text, Action take)
             {
@@ -189,6 +189,7 @@ namespace LostZone.Game
                 Ui.Label(t, 120, y, 590, h, text, 25);
                 y += step;
             }
+            if (s.crystals) Row("crystal", Crystal, true, "크리스탈 " + s.r.crystals + "   " + Ui.Tag(Ui.Gold, "첫 처치 보상"), () => { TakeLoot(s, "crystal"); ShowLoot(s); });
             if (s.gold) Row("gold", Ui.Gold, true, "골드 " + s.r.gold, () => { TakeLoot(s, "gold"); ShowLoot(s); });
             if (s.orbs) Row("orb", Ui.Orb, true, "경험치 구슬 " + s.r.orbs + "개", () => { TakeLoot(s, "orb"); ShowLoot(s); });
             if (s.blueprint) { var b = Data.Equip(s.r.blueprint); Row("blueprint", Ui.Hex(0x4a7fd0), false, "설계도: " + Ui.Stars(b.star) + " <b>" + b.name + "</b>\n<size=17>" + Ui.Tag(Ui.Dim, "거점으로 가져가 연구하면 만들 수 있다") + "</size>", () => { TakeLoot(s, "blueprint"); ShowLoot(s); }); }
@@ -201,7 +202,7 @@ namespace LostZone.Game
             }
             if (!s.cardDone) Row("card", Ui.Accent, false, "덱에 추가할 카드 선택", () => ShowCardPick(s));
             bool items = rows > (s.cardDone ? 0 : 1), left = rows > 0;
-            if (items) Ui.Button(p, 1430, 650, 400, 90, "모두 챙긴다", () => { foreach (var k in new[] { "gold", "orb", "mats", "notes", "blueprint" }) TakeLoot(s, k); Run.loot.AddRange(s.equips); s.equips.Clear(); ShowLoot(s); }, Ui.Primary, true, 28).name = "Take all";
+            if (items) Ui.Button(p, 1430, 650, 400, 90, "모두 챙긴다", () => { foreach (var k in new[] { "crystal", "gold", "orb", "mats", "notes", "blueprint" }) TakeLoot(s, k); Run.loot.AddRange(s.equips); s.equips.Clear(); ShowLoot(s); }, Ui.Primary, true, 28).name = "Take all";
             if (!left) Ui.Label(p, 600, 245, 720, 100, "모두 챙겼다.", 26, Ui.Dim, TextAnchor.MiddleCenter);
             Ui.Button(p, 1430, 760, 400, 90, s.tier == EnemyTier.Boss ? (left ? "두고 탈출한다" : "탈출한다") : left ? "남은 것을 두고 간다" : "계속 간다", () =>
             {
@@ -213,6 +214,7 @@ namespace LostZone.Game
         {
             switch (kind)
             {
+                case "crystal": if (s.crystals) Run.crystals += s.r.crystals; s.crystals = false; break;
                 case "gold": if (s.gold) Run.gold += s.r.gold; s.gold = false; break;
                 case "orb": if (s.orbs) Run.orbs += s.r.orbs; s.orbs = false; break;
                 case "mats": if (s.mats) Mats.Add(Run.mats, s.r.mats); s.mats = false; break;
@@ -224,7 +226,7 @@ namespace LostZone.Game
         void ShowCardPick(LootState s)
         {
             var p = NewScreen("CardPick");
-            TopBar(p, "카드 선택");
+            TopBar(p, "카드 선택", false);
             Ui.Label(p, 160, 170, 1600, 70, "카드 한 장을 고른다", 40, null, TextAnchor.MiddleCenter, true);
             Ui.Label(p, 160, 240, 1600, 50, Run.Usable.Count() < Run.T.deckMax ? "바로 덱에 들어가 다음 전투부터 쓸 수 있다" : "덱이 가득 찼다. 자리가 나면 자동으로 들어간다", 22, Ui.Dim, TextAnchor.MiddleCenter);
             var l = s.r.cardChoices; float x0 = 960 - (l.Count * 300 - 80) / 2f;

@@ -115,7 +115,6 @@ namespace LostZone.Game
             Ui.Button(p, 250, 958, 430, 70, Fight.mulliganAvailable ? "고른 카드 교체 (" + mulligan.Count + "/" + max + ")" : "교체할 수 없음", DoMulligan, null, Fight.mulliganAvailable && mulligan.Count > 0, 26);
             Ui.Label(p, 250, 1032, 900, 36, Fight.mulliganAvailable ? "카드를 누르면 교체 대상으로 고른다. 교체는 한 번뿐이다." : Fight.PileCount == 0 ? "뽑기 더미가 비어 있어 배치만 바꿀 수 있다." : "교체를 이미 사용했다.", 19, Ui.Dim);
             Ui.Button(p, 700, 958, 200, 70, "규칙", ShowRules);
-            Ui.Button(p, 920, 958, 250, 70, "긴급 탈출", ShowEmergency, Ui.Enemy, true, 26).name = "Emergency";
             Ui.Button(p, 1210, 958, 460, 100, "전투 시작", BeginFight, Ui.Hex(0x9a4a32), true, 34);
         }
 

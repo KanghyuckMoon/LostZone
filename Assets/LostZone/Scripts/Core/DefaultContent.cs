@@ -127,6 +127,7 @@ namespace LostZone.Core
             En("S1", "강철 초소", EnemyTier.Despair, 35, "N10 N07 N09 N07 N10 N11", FigureShape.Machine, MatLine.Metal, MatLine.Electronic);
             En("S2", "도살장", EnemyTier.Despair, 35, "N12 N13 N04 N12 N13 N05", FigureShape.Human, MatLine.Fabric, MatLine.Beast);
             En("B1", "폐허의 군주", EnemyTier.Boss, 90, "N16 N15 N09 N14 N15 N13", FigureShape.Lord, MatLine.Metal, MatLine.Electronic, MatLine.Fabric, MatLine.Beast);
+            d.enemies.Find(e => e.id == "B1").drops = new[] { "E03", "E07", "E13", "E17", "E19", "E20" };
         }
     }
 }

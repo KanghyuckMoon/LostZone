@@ -112,7 +112,8 @@ namespace LostZone.Game
         }
 
         // ---------- 공통 ----------
-        void TopBar(Transform p, string title)
+        /// <summary>exit가 false면 긴급 탈출 버튼을 두지 않는다(전투 직후의 전리품, 카드 선택).</summary>
+        void TopBar(Transform p, string title, bool exit = true)
         {
             Ui.Box(p, 0, 0, 1920, 76, Ui.Panel);
             Ui.Label(p, 30, 0, 330, 76, title, 28, null, TextAnchor.MiddleLeft, true);
@@ -122,7 +123,7 @@ namespace LostZone.Game
             Ui.Button(p, 1190, 14, 150, 48, "덱 보기", () => ShowDeckOverlay());
             Ui.Button(p, 1350, 14, 150, 48, "소지품", () => ShowGearOverlay());
             Ui.Button(p, 1510, 14, 140, 48, "규칙", ShowRules);
-            Ui.Button(p, 1660, 14, 230, 48, "긴급 탈출", ShowEmergency, Ui.Enemy).name = "Emergency";
+            if (exit) Ui.Button(p, 1660, 14, 230, 48, "긴급 탈출", ShowEmergency, Ui.Enemy).name = "Emergency";
         }
 
         Transform OpenOverlay(string title)
@@ -207,7 +208,7 @@ namespace LostZone.Game
             var p = OpenOverlay("규칙");
             Ui.Button(p, 1600, 85, 220, 50, "닫기", CloseOverlay, Ui.Primary);
             Ui.Label(p, 100, 160, 1700, 840,
-                "<b>목표</b>  개구멍을 찾아 탈출하거나 보스를 처치한다. 탈출하면 얻은 것을 모두 가지고 나가고, 사망하면 얻은 것과 장착한 장비를 잃는다(캐릭터마다 잠근 장비 1개는 남는다). 위쪽의 긴급 탈출로 언제든 나갈 수 있지만 골드와 재료는 절반만, 장비와 설계도는 하나씩 50% 확률로만 챙긴다.\n\n" +
+                "<b>목표</b>  개구멍을 찾아 탈출하거나 보스를 처치한다. 탈출하면 얻은 것을 모두 가지고 나가고, 사망하면 얻은 것과 장착한 장비를 잃는다(캐릭터마다 잠근 장비 1개는 남는다). 적과 마주친 때가 아니면 위쪽의 긴급 탈출로 나갈 수 있지만 골드와 재료는 절반만, 장비와 설계도는 하나씩 50% 확률로만 챙긴다.\n\n" +
                 "<b>화톳불과 강화제단</b>  화톳불에서 쉬면 모든 카드가 최대 내구도로 돌아온다. <b>본체는 스테이지 안에서 회복할 수 없다.</b> 강화제단에서는 카드 한 장을 무료로 강화한다.\n\n" +
                 "<b>제작</b>  장비는 거의 나오지 않는다. 설계도를 찾아 거점으로 가져와 연구하고, 재료를 모아 만든다. 전투 노드 아래의 글자가 나올 재료 계열이다.\n머리는 전자, 몸은 금속, 팔은 섬유, 다리는 야수 재료로 만든다. 탈출하면 남은 골드로 거점 상점에서 재료를 살 수 있다.\n\n" +
                 "<b>맵</b>  현재 위치와 연결된 노드의 종류만 보인다. 중반에는 길이 세 갈래 이상이고 전투가 아닌 길이 섞여 있다. 깊이 들어갈수록 적이 강해진다. 첫 스테이지는 완만하다. 지도는 끌거나 휠을 굴려 넘겨 본다. 되돌아가는 것은 공짜지만 같은 일이 다시 일어나지는 않는다.\n\n" +

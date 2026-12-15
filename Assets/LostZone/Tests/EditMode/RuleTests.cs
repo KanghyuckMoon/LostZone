@@ -354,10 +354,10 @@ public class RuleTests
 
     [Test] public void 가진_설계도는_다시_나오지_않고_모두_모으면_연구_자료를_준다()
     {
-        var m = MetaState.New(d); var r = new RunState(d, m.characters[0], 0, 1, m);
-        for (int i = 0; i < 24; i++) { var w = r.RollReward(EnemyTier.Boss); Assert.IsFalse(m.known.Contains(w.blueprint) || r.blueprints.Contains(w.blueprint)); r.Grant(w); }
+        var m = MetaState.New(d); var r = new RunState(d, m.characters[0], 0, 1, m); d.tuning.despair.blueprintChance = 100;
+        for (int i = 0; i < 24; i++) { var w = r.RollReward(EnemyTier.Despair); Assert.IsFalse(m.known.Contains(w.blueprint) || r.blueprints.Contains(w.blueprint)); r.Grant(w); }
         Assert.AreEqual(24, r.blueprints.Distinct().Count());
-        var last = r.RollReward(EnemyTier.Boss); Assert.IsNull(last.blueprint); Assert.AreEqual(d.tuning.boss.notes + d.tuning.duplicateNotes, last.notes);
+        var last = r.RollReward(EnemyTier.Despair); Assert.IsNull(last.blueprint); Assert.AreEqual(d.tuning.despair.notes + d.tuning.duplicateNotes, last.notes);
     }
 
     [Test] public void 예전_세이브는_가진_것을_지키며_새_항목을_채운다()
@@ -619,5 +619,18 @@ public class RuleTests
         ch.level = 5; Assert.Greater(new RunState(d, ch, 0, 1).Power, gear + 20);
         var b = new Battle(Run(1), d.enemies.Find(x => x.id == "W1"));
         Assert.AreEqual(b.Theirs.Where(c => c != null).Sum(c => c.Power * 2 + c.Durability) + b.enemyHp, RunState.CombatPower(b.Theirs, b.enemyHp));
+    }
+
+    [Test] public void 보스는_드롭_테이블의_장비와_첫_처치_때만_크리스탈을_준다()
+    {
+        var m = MetaState.New(d); var boss = RunState.BossOf(d, 0); Assert.AreEqual("B1", boss.id); Assert.IsNotEmpty(boss.drops);
+        var r = new RunState(d, m.characters[0], 0, 3, m); Assert.AreEqual(boss, r.map.nodes.Find(n => n.type == NodeType.Boss).enemy);
+        var w = r.RollReward(boss);
+        Assert.AreEqual(d.tuning.bossDrops, w.equips.Count); Assert.IsTrue(w.equips.All(e => boss.drops.Contains(e.id)));
+        Assert.AreEqual(0, w.gold); Assert.AreEqual(0, w.orbs); Assert.AreEqual(0, Mats.Total(w.mats)); Assert.IsNull(w.blueprint); Assert.IsEmpty(w.cardChoices);
+        Assert.AreEqual(d.tuning.bossFirstCrystals, w.crystals);
+        int c = m.crystals; r.Grant(w); Assert.AreEqual(d.tuning.bossFirstCrystals, r.crystals); r.Escape(m, true); Assert.GreaterOrEqual(m.crystals, c + d.tuning.bossFirstCrystals); // 계정 레벨 보상이 더해질 수 있다
+        var again = new RunState(d, m.characters[1], 0, 4, m); Assert.IsFalse(again.firstBoss); Assert.AreEqual(0, again.RollReward(boss).crystals);
+        Assert.IsTrue(new RunState(d, m.characters[1], 1, 4, m).firstBoss); // 스테이지마다 한 번
     }
 }

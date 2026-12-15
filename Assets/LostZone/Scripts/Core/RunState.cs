@@ -10,7 +10,7 @@ namespace LostZone.Core
         public List<EquipDef> equips = new List<EquipDef>();
         public List<CardDef> cardChoices = new List<CardDef>();
         public int[] mats = new int[Mats.Count];
-        public int notes;
+        public int notes, crystals;
         /// <summary>설계도의 장비 id. 없으면 null.</summary>
         public string blueprint;
     }
@@ -37,7 +37,9 @@ namespace LostZone.Core
         public readonly List<CardInstance> deck = new List<CardInstance>(), waiting = new List<CardInstance>();
         public readonly List<EquipDef> loot = new List<EquipDef>();
         public readonly EquipDef[] equipped = new EquipDef[6];
-        public int gold, exp, orbs, howls, missingHp, battlesWon;
+        public int gold, exp, orbs, howls, missingHp, battlesWon, crystals;
+        /// <summary>이 스테이지의 보스를 처음 잡는 판인가. 첫 처치 크리스탈은 한 번만 준다.</summary>
+        public bool firstBoss;
         /// <summary>탈출해야 거점으로 가져가는 재료, 연구 자료, 설계도</summary>
         public readonly int[] mats = new int[Mats.Count];
         public int notes;
@@ -66,9 +68,10 @@ namespace LostZone.Core
             cards = d.CardsFor(c.id);
             foreach (var id in MetaState.DeckOf(d, c)) deck.Add(new CardInstance(cards.Find(x => x.id == id)));
             map = MapState.Generate(T, rng);
-            foreach (var n in map.nodes) if (MapState.Fights(n) || n.type == NodeType.Boss) n.enemy = PickEnemy(n.tier);
+            foreach (var n in map.nodes) if (MapState.Fights(n)) n.enemy = PickEnemy(n.tier); else if (n.type == NodeType.Boss) n.enemy = BossOf(d, stage);
             owned.UnionWith(meta != null ? meta.OwnedBlueprints : d.tuning.startingEquips);
             if (meta != null) { rerolls = meta.Effect(d, Facility.Reroll); mend = meta.Effect(d, Facility.Camp); }
+            firstBoss = meta == null || meta.stageBoss[Math.Min(stage, meta.stageBoss.Length - 1)] == 0;
             Recalc();
         }
 
@@ -210,6 +213,7 @@ namespace LostZone.Core
         public Reward RollReward(EnemyTier tier, EnemyDef enemy = null)
         {
             var r = T.Reward(tier);
+            if (tier == EnemyTier.Boss) return BossReward(enemy ?? BossOf(data, stage));
             var o = new Reward { gold = rng.Range(r.goldMin, r.goldMax), exp = r.exp, orbs = rng.Range(r.orbMin, r.orbMax), cardChoices = tier == EnemyTier.Boss ? new List<CardDef>() : RollCards(r.cardStar, T.rewardChoices) };
             for (int i = 0; i < r.equipCount; i++) if (rng.Chance(r.equipChance)) o.equips.Add(RollEquip(r.equipStar));
             for (int g = 0; g < Mats.Grades; g++)
@@ -220,7 +224,18 @@ namespace LostZone.Core
             if (rng.Chance(r.blueprintChance)) { o.blueprint = RollBlueprint(r.equipStar); if (o.blueprint == null) o.notes += T.duplicateNotes; }
             return o;
         }
-        public void Grant(Reward r) { gold += r.gold; exp += r.exp; orbs += r.orbs; loot.AddRange(r.equips); Mats.Add(mats, r.mats); notes += r.notes; if (r.blueprint != null) blueprints.Add(r.blueprint); }
+        /// <summary>이 스테이지의 보스</summary>
+        public static EnemyDef BossOf(GameData d, int stage) { var id = d.tuning.stages[Math.Min(stage, d.tuning.stages.Count - 1)].boss; return d.enemies.Find(e => e.id == id) ?? d.enemies.Find(e => e.tier == EnemyTier.Boss); }
+        /// <summary>보스 보상은 드롭 테이블의 장비와, 첫 처치일 때만 크리스탈이다.</summary>
+        Reward BossReward(EnemyDef boss)
+        {
+            var o = new Reward { exp = T.Reward(EnemyTier.Boss).exp };
+            var table = boss.drops != null && boss.drops.Length > 0 ? boss.drops.Where(id => data.equips.Exists(e => e.id == id)).ToList() : new List<string>();
+            for (int i = 0; i < T.bossDrops; i++) o.equips.Add(table.Count > 0 ? data.Equip(rng.Pick(table)) : RollEquip(T.Reward(EnemyTier.Boss).equipStar));
+            if (firstBoss) o.crystals = T.bossFirstCrystals;
+            return o;
+        }
+        public void Grant(Reward r) { crystals += r.crystals; gold += r.gold; exp += r.exp; orbs += r.orbs; loot.AddRange(r.equips); Mats.Add(mats, r.mats); notes += r.notes; if (r.blueprint != null) blueprints.Add(r.blueprint); }
         /// <summary>보상 카드를 다시 뽑는다. 횟수는 거점 연구로 늘린다.</summary>
         public bool Reroll(Reward r, EnemyTier tier)
         {
@@ -260,7 +275,7 @@ namespace LostZone.Core
             for (int i = 0; i < 6; i++) character.equipped[i] = equipped[i] == null ? "" : equipped[i].id;
             foreach (var e in loot) m.stash.Add(e.id);
             int up = character.AddExp(T, exp);
-            m.orbs += orbs; m.notes += notes; m.gold += gold; Mats.Add(m.mats, mats);
+            m.orbs += orbs; m.notes += notes; m.gold += gold; m.crystals += crystals; Mats.Add(m.mats, mats);
             foreach (var b in blueprints) if (!m.OwnedBlueprints.Contains(b)) m.blueprints.Add(b);
             if (emergency) { Tally(m, T.growth.expDeath); m.day++; return up; } // 긴급 탈출은 다음 스테이지를 열지 않고 탈출로 세지 않는다
             m.unlockedStage = Math.Max(m.unlockedStage, Math.Min(T.stages.Count - 1, stage + 1));
@@ -294,7 +309,7 @@ namespace LostZone.Core
         public List<string> Abandon()
         {
             var lost = new List<string>(); int pct = T.emergencyLootPct;
-            gold = gold * pct / 100; orbs = orbs * pct / 100; notes = notes * pct / 100; exp = exp * pct / 100;
+            gold = gold * pct / 100; orbs = orbs * pct / 100; crystals = crystals * pct / 100; notes = notes * pct / 100; exp = exp * pct / 100;
             for (int m = 0; m < Mats.Count; m++) mats[m] = mats[m] * pct / 100;
             for (int i = 0; i < 6; i++)
                 if (equipped[i] != null && !(T.equipLock && character.Locked(i)) && !rng.Chance(T.emergencyKeepPct)) { lost.Add(equipped[i].name); equipped[i] = null; }
