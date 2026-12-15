@@ -7,17 +7,25 @@ using LostZone.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace LostZone.Game
 {
-    /// <summary>씬에 하나만 두는 진입점. 화면은 partial 파일별로 나뉜다.</summary>
+    /// <summary>
+    /// Boot 씬에 하나만 두는 진입점. 화면은 partial 파일별로 나뉜다.
+    /// loadScenes가 켜져 있으면 Hub, Battle 씬을 불러 두고 로비 화면은 Hub 씬에, 스테이지와 전투 화면은 Battle 씬에 그린다.
+    /// </summary>
     public partial class GameRoot : MonoBehaviour
     {
         public LostZoneConfig config;
         [Header("그래픽 (비우면 Resources/LostZoneSkin)")]
         public UiSkin skin;
-        [Header("씬에 미리 둔 화면 틀 (비우면 실행할 때 만든다)")]
+        [Header("씬 나누기")]
+        [Tooltip("켜면 Hub, Battle 씬을 불러 화면을 그 씬들에 그린다(Boot 씬). 끄면 아래 틀이나 실행 중 만든 캔버스 하나에 모두 그린다")]
+        public bool loadScenes;
+        public const string BootScene = "Boot", HubScene = "Hub", BattleScene = "Battle";
+        [Header("씬 하나로 쓸 때의 화면 틀 (비우면 실행할 때 만든다)")]
         public Canvas canvas;
         [Tooltip("화면 내용이 그려지는 층")] public RectTransform screenLayer;
         [Tooltip("팝업이 그려지는 층")] public RectTransform overlayLayer;
@@ -32,6 +40,9 @@ namespace LostZone.Game
         public Battle Fight { get; private set; }
         public string Screen { get; private set; } = "";
         public Canvas Canvas { get; private set; }
+        /// <summary>시작이 끝났다(씬을 다 불러 로비를 그렸다).</summary>
+        public bool Ready { get; private set; }
+        SceneFrame hubFrame, battleFrame, frame;
 
         /// <summary>화면 층과 팝업 층. 그 아래에 화면마다 틀(컨테이너)이 하나씩 있다.</summary>
         Transform layer, overlayRoot;
@@ -53,9 +64,49 @@ namespace LostZone.Game
             if (skin == null) skin = Resources.Load<UiSkin>("LostZoneSkin");
             Ui.Skin = skin;
             Figure.CharacterIds = Data.characters.Select(x => x.id).ToList();
+            if (loadScenes) { EnsureEventSystem(); StartCoroutine(Boot()); return; }
             BuildCanvas();
             Load();
             ShowHub();
+            Ready = true;
+        }
+
+        /// <summary>Hub, Battle 씬을 함께 불러 둔다(이미 열려 있으면 그대로 쓴다). 화면을 바꿀 때 씬을 켜고 끄기만 하므로 화면 전환이 즉시 된다.</summary>
+        System.Collections.IEnumerator Boot()
+        {
+            foreach (var name in new[] { HubScene, BattleScene })
+                if (!SceneManager.GetSceneByName(name).isLoaded) yield return SceneManager.LoadSceneAsync(name, LoadSceneMode.Additive);
+            foreach (var f in FindObjectsByType<SceneFrame>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (f.kind == HubScene) hubFrame = f; else if (f.kind == BattleScene) battleFrame = f;
+                f.gameObject.SetActive(false);
+            }
+            if (hubFrame == null || battleFrame == null) throw new Exception("Hub, Battle 씬에 SceneFrame이 있어야 한다");
+            if (Camera.main != null && Camera.main.gameObject.scene == gameObject.scene) Camera.main.enabled = false; // Boot 카메라는 불러오는 동안만
+            Load();
+            ShowHub();
+            Ready = true;
+        }
+
+        /// <summary>화면이 그려질 씬을 켠다. 로비는 Hub 씬, 나머지는 Battle 씬.</summary>
+        void UseScene(string screen)
+        {
+            if (hubFrame == null) return;
+            var f = screen == "Hub" ? hubFrame : battleFrame;
+            if (f == frame) return;
+            CloseOverlay();
+            if (frame != null) frame.gameObject.SetActive(false);
+            frame = f;
+            f.gameObject.SetActive(true);
+            SceneManager.SetActiveScene(f.gameObject.scene);
+            Canvas = f.canvas; layer = f.screenLayer; overlayRoot = f.overlayLayer; battleStage = f.battleStage;
+            if (battleStage != null)
+            {
+                // 전투 무대는 화면 층 뒤에 그린다(카드와 캐릭터가 무대 위에 보이도록).
+                if (battleStage.transform.parent == layer.parent && battleStage.transform.GetSiblingIndex() > layer.GetSiblingIndex())
+                    battleStage.transform.SetSiblingIndex(layer.GetSiblingIndex());
+                battleStage.SetActive(false);
+            }
         }
 
         void BuildCanvas()
@@ -136,6 +187,7 @@ namespace LostZone.Game
         Transform NewScreen(string n, string variant = null)
         {
             StopAllCoroutines();
+            UseScene(n);
             CloseOverlay();
             string key = variant == null ? n : n + " " + variant;
             for (int i = 0; i < layer.childCount; i++) layer.GetChild(i).gameObject.SetActive(false);
@@ -156,7 +208,7 @@ namespace LostZone.Game
             Ui.Begin(overlay);
             return overlay;
         }
-        bool OverlayOpen { get { for (int i = 0; i < overlayRoot.childCount; i++) if (overlayRoot.GetChild(i).gameObject.activeSelf) return true; return false; } }
+        bool OverlayOpen { get { if (overlayRoot == null) return false; for (int i = 0; i < overlayRoot.childCount; i++) if (overlayRoot.GetChild(i).gameObject.activeSelf) return true; return false; } }
 
         // ---------- 저장 ----------
         void Load()
@@ -205,7 +257,7 @@ namespace LostZone.Game
             Ui.Label(overlay, 100, 80, 1300, 60, title, 34, null, TextAnchor.MiddleLeft, true);
             return overlay;
         }
-        void CloseOverlay() { for (int i = 0; i < overlayRoot.childCount; i++) overlayRoot.GetChild(i).gameObject.SetActive(false); }
+        void CloseOverlay() { if (overlayRoot == null) return; for (int i = 0; i < overlayRoot.childCount; i++) overlayRoot.GetChild(i).gameObject.SetActive(false); }
 
         static string CardLine(CardInstance c)
         {

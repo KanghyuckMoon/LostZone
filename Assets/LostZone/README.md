@@ -1,6 +1,6 @@
 # LostZone 재미 테스트 프로토타입
 
-`Assets/LostZone/Scenes/LostZone.unity`를 열고 Play. (메뉴 `LostZone > 게임 씬 열기`)
+메뉴 `LostZone > 게임 씬 열기 (Boot, Hub, Battle)`로 세 씬을 함께 열고 Play. `Boot`, `Hub`, `Battle` 중 어느 씬만 열고 Play해도 Boot부터 시작한다.
 
 - 수치: `Resources/LostZoneConfig.asset` (메뉴 `LostZone > 수치 에셋 선택`). 카드, 장비, 적, 맵, 보상, 결손, 스테이지 배율을 인스펙터에서 고친다.
 - 난이도 비교: 메뉴 `LostZone > 밸런스 시뮬레이션`. 봇이 스테이지별로 300판씩 플레이해 콘솔에 승률과 손실을 적는다.
@@ -112,8 +112,12 @@
 
 ### 에셋 (유니티에서 바로 고친다)
 - `Resources/LostZoneSkin.asset`: 그래픽 설정 한 곳. 색(배경, 패널, 글자, 카드 바탕, 고유 테두리), 글꼴, 기본 스프라이트, 아래 프리팹 연결.
-- `Scenes/LostZone.unity`: `LostZone/Canvas` 아래에 `Background`(배경), `BattleStage`(전투 무대, 전투 때만 켜짐), `Screen`(화면들), `Overlay`(팝업들)가 놓여 있다. 카메라도 씬에 있다.
-- `Art/Screens/*.prefab`: 화면 68개. 씬의 `Screen`, `Overlay` 아래에 꺼진 채 놓여 있고, 그 화면을 열 때 켜진다.
+- 씬은 세 개다(`Scenes/`).
+  - `Boot.unity`: 시작 씬. `LostZone`(GameRoot: 수치 에셋, 스킨, 세이브, 게임 흐름)과 불러오는 동안의 카메라. 실행하면 Hub, Battle 씬을 함께 불러 둔다.
+  - `Hub.unity`: 로비 화면들. 맨 위 `Hub`(SceneFrame) 아래에 카메라와 `Canvas`(`Background`, `Screen`, `Overlay`)가 있다.
+  - `Battle.unity`: 스테이지 화면들(지도, 전투 준비, 전투, 카드 상점, 보상, 결과, 야영, 제단, 상점, 이벤트). 맨 위 `Battle` 아래에 카메라와 `Canvas`(`Background`, `BattleStage`, `Screen`, `Overlay`)가 있다.
+  - 로비 화면을 열면 Hub 씬이, 출전하면 Battle 씬이 켜지고 다른 쪽은 꺼진다. 두 씬은 처음에 함께 불러 두므로 화면 전환에 로딩이 없다.
+- `Art/Screens/*.prefab`: 화면 68개. `Hub *`는 Hub 씬에, 나머지 화면은 Battle 씬의 `Screen`, `Overlay` 아래에 꺼진 채 놓여 있고, 그 화면을 열 때 켜진다. 스테이지 안에서 여는 팝업(소지품, 규칙, 덱, 긴급 탈출)은 Battle 씬에 있다.
   - 이름: 로비 탭은 `Hub <탭>`(예: `Hub 로비`, `Hub 상세 장비`, `Hub 연회 1`), 스테이지 화면은 `Map`, `Prep`, `Battle`, `CardShop`, `Reward`, `Result` 등, 팝업은 `Popup <여는 함수>`(예: `Popup ShowCraft`), 큰 창은 `Overlay <여는 함수>`.
   - 고치는 법: 씬에서 화면을 켜고(또는 프리팹을 열고) 요소를 옮기거나, 크기, 색, 글꼴 크기, 정렬, 스프라이트를 바꾼다. 글자 내용과 버튼 동작은 코드가 넣는다.
   - 고친 값이 언제 남는지: 코드가 굽던 때와 같은 자리, 색을 요구하면 고친 값을 쓴다. 상태에 따라 코드가 다른 값을 요구하면(선택된 탭 색, 체력바 길이, 남은 시간에 따라 바뀌는 색) 그때는 코드 값이 쓰인다.
@@ -135,6 +139,7 @@
 ### 스크립트 (그래픽만 담당)
 - `Scripts/Game/UiSkin.cs`: 스킨 에셋의 항목.
 - `Scripts/Game/Ui.cs`: 버튼, 라벨, 패널, 막대 같은 기본 부품과 배치 도구. 씬에 놓인 요소를 찾아 다시 쓰는 규칙(`Begin`, `Claim`)도 여기 있다.
+- `Scripts/Game/SceneFrame.cs`: Hub, Battle 씬의 카메라, 캔버스, 화면 층을 GameRoot에 알려 준다.
 - `Scripts/Game/UiNode.cs`: 씬 요소의 표식과, 씬에서 고친 값을 지키는 규칙.
 - `Editor/ScreenBaker.cs`: 화면을 `Art/Screens` 프리팹으로 굽는 도구.
 - `Scripts/Game/CardView.cs`: 카드에 무엇을 어떤 색으로 보여 줄지.

@@ -16,6 +16,7 @@ public class SmokeTest
 {
     GameRoot g;
     string shots, dir;
+    static RenderTexture shotRt;
     int altars, shops, bought, upgraded, rerolled, sold, ults;
     static long fake = 1_900_000_000;
     readonly System.Collections.Generic.HashSet<string> taken = new System.Collections.Generic.HashSet<string>();
@@ -30,11 +31,18 @@ public class SmokeTest
         if (Ui.Baking) g = new GameObject("LostZone").AddComponent<GameRoot>(); // 굽기: 빈 화면에서 새로 그린다
         else
         {
-            // 실제 게임처럼 씬에 배치된 화면 틀을 다시 쓰며 진행한다.
-            yield return SceneManager.LoadSceneAsync("LostZone");
-            g = UnityEngine.Object.FindAnyObjectByType<GameRoot>();
+            // 실제 게임처럼 Boot 씬에서 시작해 Hub, Battle 씬에 배치된 화면 틀을 다시 쓰며 진행한다.
+            yield return BootScene();
         }
         yield return null;
+    }
+    IEnumerator BootScene()
+    {
+        yield return SceneManager.LoadSceneAsync(GameRoot.BootScene);
+        g = UnityEngine.Object.FindAnyObjectByType<GameRoot>();
+        for (float t = Time.realtimeSinceStartup; !g.Ready && Time.realtimeSinceStartup - t < 60;) yield return null;
+        Assert.IsTrue(g.Ready, "Boot 씬이 Hub, Battle 씬을 불러 로비를 그려야 한다");
+        Assert.AreEqual(GameRoot.HubScene, g.Canvas.gameObject.scene.name, "로비는 Hub 씬에 그린다");
     }
     /// <summary>LOSTZONE_BAKE=1이면 이 테스트가 그린 화면 틀을 Art/Screens 프리팹으로 굽는다.</summary>
     static void Bake(GameRoot root)
@@ -46,13 +54,15 @@ public class SmokeTest
     }
     [TearDown] public void Down() { Bake(g); Ui.Baking = false; MetaState.Clock = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds(); GameRoot.SaveDir = null; GameRoot.ForcedSeed = null; Time.timeScale = 1; UnityEngine.Object.Destroy(g.gameObject); }
 
-    Button Find(string text) { return g.GetComponentsInChildren<Button>().FirstOrDefault(b => b.interactable && b.GetComponentsInChildren<Text>().Any(t => t.text.Contains(text))); }
+    Button Find(string text) { return g.Canvas.GetComponentsInChildren<Button>().FirstOrDefault(b => b.interactable && b.GetComponentsInChildren<Text>().Any(t => t.text.Contains(text))); }
     void Press(string text) { var b = Find(text); Assert.IsNotNull(b, g.Screen + " 화면에 버튼이 없음: " + text); b.onClick.Invoke(); }
 
     IEnumerator Shot(string name)
     {
         if (string.IsNullOrEmpty(shots) || !taken.Add(name)) yield break;
-        var cam = g.Canvas.worldCamera; var rt = cam.targetTexture; yield return null;
+        var cam = g.Canvas.worldCamera;
+        if (cam.targetTexture == null) cam.targetTexture = shotRt ?? (shotRt = new RenderTexture(1920, 1080, 24)); // Hub, Battle 씬은 카메라가 따로 있다
+        var rt = cam.targetTexture; yield return null;
         cam.Render();
         RenderTexture.active = rt;
         var t = new Texture2D(1920, 1080, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); t.Apply();
@@ -63,7 +73,8 @@ public class SmokeTest
     [UnityTest, Timeout(600000)] public IEnumerator 여러_판을_버튼만으로_끝까지_진행한다()
     {
         Time.timeScale = 20;
-        if (!string.IsNullOrEmpty(shots)) { g.Canvas.worldCamera.targetTexture = new RenderTexture(1920, 1080, 24); yield return null; yield return null; g.ShowHub(); }
+        if (!string.IsNullOrEmpty(shots)) { g.Canvas.worldCamera.targetTexture = shotRt = new RenderTexture(1920, 1080, 24);
+            foreach (var f in UnityEngine.Object.FindObjectsByType<SceneFrame>(FindObjectsInactive.Include, FindObjectsSortMode.None)) f.cam.targetTexture = shotRt; /* Battle 씬 카메라도 같은 크기로 */ yield return null; yield return null; g.ShowHub(); }
         yield return Shot("hub");
         Go("캐릭터"); Name("Portrait 0"); yield return Shot("char_info"); Name("View 2");
         Name("Slot 1"); yield return Shot("gear_pick"); Name("Wear 0"); Name("Slot 3"); Name("Wear 0"); yield return Shot("char_gear"); Name("Lock 1"); Assert.AreEqual(2, g.Meta.characters[0].lockedSlot); yield return Shot("char_lock");
@@ -97,7 +108,7 @@ public class SmokeTest
                 Assert.Less(step, 2000, "진행이 멈춤: " + g.Screen);
                 yield return Step(run, step);
             }
-            bool em = g.GetComponentsInChildren<Text>().Any(t => t.text == "긴급 탈출했다"); if (em) emergency++;
+            bool em = g.Canvas.GetComponentsInChildren<Text>().Any(t => t.text == "긴급 탈출했다"); if (em) emergency++;
             yield return Shot(em ? "result_emergency" : g.Run.Hp > 0 ? (run % 3 == 1 ? "result_boss" : "result_escape") : "result_death");
             if (em) { } else if (g.Run.Hp > 0) escapes++; else deaths++;
             if (Has("Store save") && g.Meta.SaveOf(g.Run.character, g.Run.stage) == null) { var who = g.Run.character; Name("Store save"); yield return Shot("store_save"); Assert.IsNotNull(g.Meta.SaveOf(who, 0)); }
@@ -208,7 +219,7 @@ public class SmokeTest
                 {
                     // 휠로 지도를 뒤로 넘긴 뒤 "내 위치로" 돌아온다.
                     Time.timeScale = 1; for (int i = 0; i < 40; i++) yield return null; Time.timeScale = 20; yield return Wait(1);
-                    var sr = g.GetComponentsInChildren<ScrollRect>().First(x => x.name == "Scroll map"); float at = sr.content.anchoredPosition.x; Assert.Less(at, -10);
+                    var sr = g.Canvas.GetComponentsInChildren<ScrollRect>().First(x => x.name == "Scroll map"); float at = sr.content.anchoredPosition.x; Assert.Less(at, -10);
                     for (int i = 0; i < 30; i++) ExecuteEvents.Execute(sr.gameObject, new PointerEventData(EventSystem.current) { scrollDelta = new Vector2(0, 3) }, ExecuteEvents.scrollHandler);
                     yield return null; Assert.Greater(sr.content.anchoredPosition.x, at + 5); yield return Shot("map_back"); Name("Find me"); yield return Wait(1); Assert.AreEqual(at, sr.content.anchoredPosition.x, 2);
                 }
@@ -273,7 +284,7 @@ public class SmokeTest
                 yield return Shot("shop");
                 if (Find("골드 ") != null && Find("완전 수리") == null) Press("골드 ");
                 Press("떠난다"); break;
-            case "Event": yield return Shot("event"); g.GetComponentsInChildren<Button>().First(b => b.interactable && b.transform.position.y < g.Canvas.transform.position.y + 1).onClick.Invoke(); break;
+            case "Event": yield return Shot("event"); g.Canvas.GetComponentsInChildren<Button>().First(b => b.interactable && b.transform.position.y < g.Canvas.transform.position.y + 1).onClick.Invoke(); break;
             case "EventResult": Press("계속"); break;
         }
         yield return null;
@@ -283,9 +294,7 @@ public class SmokeTest
         if (Ui.Baking) { Assert.Ignore("굽는 중에는 씬 확인을 건너뛴다"); yield break; }
         UnityEngine.Object.Destroy(g.gameObject); yield return null;
         GameRoot.ForcedSeed = 3;
-        yield return SceneManager.LoadSceneAsync("LostZone");
-        yield return null;
-        g = UnityEngine.Object.FindAnyObjectByType<GameRoot>();
+        yield return BootScene();
         Assert.IsNotNull(g.config, "씬에 수치 에셋이 연결되어야 한다"); Assert.AreEqual(66, g.Data.cards.Count);
         // 로비는 씬에 배치된 요소를 다시 쓰고 새로 만들지 않는다.
         var lobby = g.ScreenLayer.Find("Hub 로비");
@@ -300,9 +309,10 @@ public class SmokeTest
         Debug.Log("지도 요소 " + map.Count + "개 중 씬에 배치된 것 " + map.Count(n => n.baked));
         PressNode(g.Run.map.Current.next[0]); yield return null;
         Assert.AreEqual("Prep", g.Screen);
+        Assert.AreEqual(GameRoot.BattleScene, g.Canvas.gameObject.scene.name, "전투 준비는 Battle 씬에 그린다");
         var first = g.Fight.Mine[0]; var third = g.Fight.Mine[2];
         var es = EventSystem.current; var cam = g.Canvas.worldCamera;
-        var views = g.GetComponentsInChildren<SlotCard>().OrderBy(c => c.transform.position.x).ToArray();
+        var views = g.Canvas.GetComponentsInChildren<SlotCard>().OrderBy(c => c.transform.position.x).ToArray();
         Vector2 a = RectTransformUtility.WorldToScreenPoint(cam, views[0].transform.position), b = RectTransformUtility.WorldToScreenPoint(cam, views[2].transform.position);
         var e = new PointerEventData(es) { position = a };
         var hits = new System.Collections.Generic.List<RaycastResult>(); es.RaycastAll(e, hits);
@@ -317,11 +327,26 @@ public class SmokeTest
         Assert.AreSame(first, g.Fight.Mine[2]); Assert.AreSame(third, g.Fight.Mine[0]);
     }
 
+    [UnityTest] public IEnumerator Battle_씬만_열고_실행해도_Boot부터_시작한다()
+    {
+        if (Ui.Baking) { Assert.Ignore("굽는 중에는 씬 확인을 건너뛴다"); yield break; }
+        UnityEngine.Object.Destroy(g.gameObject); yield return null;
+        yield return SceneManager.LoadSceneAsync(GameRoot.BattleScene);
+        for (float t = Time.realtimeSinceStartup; (g = UnityEngine.Object.FindAnyObjectByType<GameRoot>()) == null || !g.Ready; )
+        {
+            Assert.Less(Time.realtimeSinceStartup - t, 60, "Boot 씬이 불려 오지 않음");
+            yield return null;
+        }
+        Assert.AreEqual("Hub", g.Screen);
+        Assert.AreEqual(GameRoot.HubScene, g.Canvas.gameObject.scene.name);
+        Assert.IsTrue(SceneManager.GetSceneByName(GameRoot.BattleScene).isLoaded);
+    }
+
     /// <summary>홈으로 돌아간 뒤 로비의 버튼을, 이어서 거점의 시설을 누른다.</summary>
     void Go(string dock, string room = null) { if (Has("Home")) Name("Home"); Name("Dock " + dock); if (room != null) Name("Base " + room); }
     void Debugs(int side) { if (Has("Home")) Name("Home"); Name("Menu"); Name("Debug"); Name("Side " + side); }
     void PressNode(int id) { Name("Node " + id); }
-    bool Can(string name) { return g.GetComponentsInChildren<Button>().Any(b => b.name == name && b.interactable); }
-    bool Has(string name) { return g.GetComponentsInChildren<Button>().Any(b => b.name == name); }
-    void Name(string name) { var b = g.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name == name && x.interactable); Assert.IsNotNull(b, g.Screen + " 화면에 버튼이 없음: " + name); b.onClick.Invoke(); }
+    bool Can(string name) { return g.Canvas.GetComponentsInChildren<Button>().Any(b => b.name == name && b.interactable); }
+    bool Has(string name) { return g.Canvas.GetComponentsInChildren<Button>().Any(b => b.name == name); }
+    void Name(string name) { var b = g.Canvas.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name == name && x.interactable); Assert.IsNotNull(b, g.Screen + " 화면에 버튼이 없음: " + name); b.onClick.Invoke(); }
 }

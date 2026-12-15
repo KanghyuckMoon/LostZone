@@ -11,10 +11,19 @@ namespace LostZone.EditorTools
 {
     public static class LostZoneTools
     {
-        const string ConfigPath = "Assets/LostZone/Resources/LostZoneConfig.asset", ScenePath = "Assets/LostZone/Scenes/LostZone.unity";
+        const string ConfigPath = "Assets/LostZone/Resources/LostZoneConfig.asset", SceneDir = "Assets/LostZone/Scenes";
+        const string BootPath = SceneDir + "/Boot.unity", HubPath = SceneDir + "/Hub.unity", BattlePath = SceneDir + "/Battle.unity", OldScenePath = SceneDir + "/LostZone.unity";
+        static readonly string[] ScenePaths = { BootPath, HubPath, BattlePath };
 
-        [MenuItem("LostZone/게임 씬 열기")]
-        static void OpenScene() { if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) EditorSceneManager.OpenScene(ScenePath); }
+        /// <summary>Boot, Hub, Battle 세 씬을 함께 연다. 실행은 어느 씬에서 해도 Boot부터 시작한다.</summary>
+        [MenuItem("LostZone/게임 씬 열기 (Boot, Hub, Battle)")]
+        static void OpenScene()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            EditorSceneManager.OpenScene(BootPath);
+            EditorSceneManager.OpenScene(HubPath, OpenSceneMode.Additive);
+            EditorSceneManager.OpenScene(BattlePath, OpenSceneMode.Additive);
+        }
 
         [MenuItem("LostZone/수치 에셋 선택")]
         static void SelectConfig() { Selection.activeObject = AssetDatabase.LoadAssetAtPath<LostZoneConfig>(ConfigPath); EditorGUIUtility.PingObject(Selection.activeObject); }
@@ -60,7 +69,7 @@ namespace LostZone.EditorTools
             try
             {
                 PlayerSettings.fullScreenMode = FullScreenMode.Windowed; PlayerSettings.defaultScreenWidth = 1600; PlayerSettings.defaultScreenHeight = 900; PlayerSettings.resizableWindow = true;
-                var r = BuildPipeline.BuildPlayer(new[] { ScenePath }, "Builds/LostZone/LostZone.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
+                var r = BuildPipeline.BuildPlayer(ScenePaths, "Builds/LostZone/LostZone.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
                 if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) throw new System.Exception("빌드 실패: " + r.summary.result);
                 Debug.Log("빌드 완료: " + r.summary.outputPath);
             }
@@ -81,15 +90,6 @@ namespace LostZone.EditorTools
                 var c = AssetDatabase.LoadAssetAtPath<LostZoneConfig>(ConfigPath);
                 if (c.data.Migrate()) EditorUtility.SetDirty(c);
             }
-            if (!File.Exists(ScenePath))
-            {
-                var s = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" };
-                new GameObject("LostZone").AddComponent<GameRoot>().config = AssetDatabase.LoadAssetAtPath<LostZoneConfig>(ConfigPath);
-                EditorSceneManager.SaveScene(s, ScenePath);
-            }
-            if (EditorBuildSettings.scenes.All(x => x.path != ScenePath))
-                EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) }.Concat(EditorBuildSettings.scenes).ToArray();
             AssetDatabase.SaveAssets();
         }
 
@@ -181,53 +181,104 @@ namespace LostZone.EditorTools
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
-        /// <summary>게임 씬에 카메라, 캔버스, 배경, 전투 무대, 화면 층을 미리 둔다. 이미 연결된 것은 건드리지 않는다.</summary>
+        /// <summary>전투 씬에 놓을 팝업(스테이지 안에서 여는 것). 규칙은 로비 메뉴에서도 열어 양쪽에 둔다.</summary>
+        static readonly string[] BattlePopups = { "Overlay ShowGearOverlay", "Overlay ShowRules", "Overlay ShowDeck", "Popup ShowEmergency" };
+        static readonly string[] SharedPopups = { "Overlay ShowRules" };
+
+        static bool IsPopup(GameObject p) { return p.name.StartsWith("Popup ") || p.name.StartsWith("Overlay "); }
+
+        /// <summary>
+        /// Boot(시작, GameRoot), Hub(로비 화면들), Battle(지도, 전투, 상점 등 스테이지 화면들) 세 씬을 만든다.
+        /// 이미 있는 씬과 오브젝트는 건드리지 않고, 빠진 화면 틀만 더 놓는다.
+        /// </summary>
         static void BuildSceneFrame(UiSkin skin)
         {
-            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            if (!AssetDatabase.IsValidFolder(SceneDir)) AssetDatabase.CreateFolder("Assets/LostZone", "Scenes");
+            var screens = AssetDatabase.FindAssets("t:Prefab", new[] { ScreensDir }).Select(g => AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(g))).ToList();
+
+            // Boot: GameRoot와 불러오는 동안 보이는 카메라
+            var boot = OpenOrNew(BootPath);
             var gr = Object.FindAnyObjectByType<GameRoot>();
-            if (gr == null) { gr = new GameObject("LostZone").AddComponent<GameRoot>(); gr.config = AssetDatabase.LoadAssetAtPath<LostZoneConfig>(ConfigPath); }
-            gr.skin = skin;
-            var cam = Object.FindAnyObjectByType<Camera>();
-            if (cam == null) cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" }.GetComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = skin.background; cam.orthographic = true;
-            if (gr.canvas == null)
+            if (gr == null) gr = new GameObject("LostZone").AddComponent<GameRoot>();
+            if (gr.config == null) gr.config = AssetDatabase.LoadAssetAtPath<LostZoneConfig>(ConfigPath);
+            gr.skin = skin; gr.loadScenes = true;
+            gr.canvas = null; gr.screenLayer = null; gr.overlayLayer = null; gr.battleStage = null;
+            if (Object.FindAnyObjectByType<Camera>() == null)
+            {
+                var c = new GameObject("Boot Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" }.GetComponent<Camera>();
+                c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = skin.background; c.orthographic = true; c.depth = -10;
+            }
+            EditorUtility.SetDirty(gr);
+            EditorSceneManager.MarkSceneDirty(boot);
+            EditorSceneManager.SaveScene(boot);
+
+            Frame(HubPath, GameRoot.HubScene, skin, false, screens.Where(p => IsPopup(p) ? !BattlePopups.Contains(p.name) || SharedPopups.Contains(p.name) : p.name.StartsWith("Hub ")));
+            Frame(BattlePath, GameRoot.BattleScene, skin, true, screens.Where(p => IsPopup(p) ? BattlePopups.Contains(p.name) : !p.name.StartsWith("Hub ")));
+
+            // 예전 한 장짜리 씬은 지운다.
+            if (File.Exists(OldScenePath)) AssetDatabase.DeleteAsset(OldScenePath);
+            EditorBuildSettings.scenes = ScenePaths.Select(p => new EditorBuildSettingsScene(p, true))
+                .Concat(EditorBuildSettings.scenes.Where(x => !ScenePaths.Contains(x.path) && x.path != OldScenePath)).ToArray();
+            AssetDatabase.SaveAssets();
+            EditorSceneManager.OpenScene(BootPath);
+        }
+
+        static UnityEngine.SceneManagement.Scene OpenOrNew(string path)
+        {
+            if (File.Exists(path)) return EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+            var s = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            EditorSceneManager.SaveScene(s, path);
+            return s;
+        }
+
+        /// <summary>Hub나 Battle 씬: 맨 위 SceneFrame 아래에 카메라, 캔버스(배경, [전투 무대], 화면 층, 팝업 층), 화면 틀들.</summary>
+        static void Frame(string path, string kind, UiSkin skin, bool stage, System.Collections.Generic.IEnumerable<GameObject> screens)
+        {
+            var scene = OpenOrNew(path);
+            var f = Object.FindAnyObjectByType<SceneFrame>(FindObjectsInactive.Include);
+            if (f == null) f = new GameObject(kind).AddComponent<SceneFrame>();
+            f.kind = kind;
+            if (f.cam == null)
+            {
+                var c = new GameObject("Camera", typeof(Camera)).GetComponent<Camera>();
+                c.transform.SetParent(f.transform, false);
+                c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = skin.background; c.orthographic = true;
+                f.cam = c;
+            }
+            if (f.canvas == null)
             {
                 var go = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-                go.transform.SetParent(gr.transform, false);
+                go.transform.SetParent(f.transform, false);
                 var c = go.GetComponent<Canvas>();
-                c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 10;
+                c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = f.cam; c.planeDistance = 10;
                 var sc = go.GetComponent<CanvasScaler>();
                 sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
                 var bg = new GameObject("Background", typeof(RectTransform), typeof(Image));
                 bg.transform.SetParent(go.transform, false);
                 var bgr = (RectTransform)bg.transform; bgr.anchorMin = Vector2.zero; bgr.anchorMax = Vector2.one; bgr.offsetMin = bgr.offsetMax = Vector2.zero;
                 var img = bg.GetComponent<Image>(); img.color = skin.background; img.raycastTarget = false;
-                gr.canvas = c;
+                f.canvas = c;
             }
-            if (gr.battleStage == null && skin.battleStage != null)
+            if (stage && f.battleStage == null && skin.battleStage != null)
             {
-                var st = (GameObject)PrefabUtility.InstantiatePrefab(skin.battleStage, gr.canvas.transform);
+                var st = (GameObject)PrefabUtility.InstantiatePrefab(skin.battleStage, f.canvas.transform);
                 st.name = "BattleStage"; st.SetActive(false);
-                gr.battleStage = st;
+                f.battleStage = st;
             }
-            if (gr.screenLayer == null) gr.screenLayer = GameRoot.Layer(gr.canvas.transform, "Screen");
-            if (gr.overlayLayer == null) gr.overlayLayer = GameRoot.Layer(gr.canvas.transform, "Overlay");
-            if (gr.battleStage != null) gr.battleStage.transform.SetSiblingIndex(gr.screenLayer.GetSiblingIndex()); // 무대는 화면 층 뒤
-            // 구워 둔 화면 틀을 층 아래에 놓는다(이미 있는 것은 그대로).
-            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { ScreensDir }))
+            if (f.screenLayer == null) f.screenLayer = GameRoot.Layer(f.canvas.transform, "Screen");
+            if (f.overlayLayer == null) f.overlayLayer = GameRoot.Layer(f.canvas.transform, "Overlay");
+            foreach (var prefab in screens)
             {
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
-                bool pop = prefab.name.StartsWith("Popup ") || prefab.name.StartsWith("Overlay ");
-                var parent = pop ? gr.overlayLayer : gr.screenLayer;
+                var parent = IsPopup(prefab) ? f.overlayLayer : f.screenLayer;
                 if (parent.Find(prefab.name) != null) continue;
                 var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
                 inst.name = prefab.name; inst.SetActive(false);
             }
             // 그리는 순서: 배경, 전투 무대, 화면, 팝업
-            if (gr.battleStage != null) gr.battleStage.transform.SetSiblingIndex(gr.screenLayer.GetSiblingIndex());
-            gr.overlayLayer.SetAsLastSibling();
-            EditorUtility.SetDirty(gr);
+            if (f.battleStage != null && f.battleStage.transform.GetSiblingIndex() > f.screenLayer.GetSiblingIndex())
+                f.battleStage.transform.SetSiblingIndex(f.screenLayer.GetSiblingIndex());
+            f.overlayLayer.SetAsLastSibling();
+            EditorUtility.SetDirty(f);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
         }
