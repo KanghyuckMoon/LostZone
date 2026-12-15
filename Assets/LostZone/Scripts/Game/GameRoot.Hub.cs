@@ -357,6 +357,7 @@ namespace LostZone.Game
             if (View("debug") == 0)
             {
                 Cheat("골드 +300", () => Meta.gold += 300);
+                Cheat("모듈 종류별 +1", () => { foreach (char k in Gear.Kinds) for (int r = 1; r <= 3; r++) Meta.modules.Add(Gear.ModuleId(k, r)); });
                 Cheat("크리스탈 +1,500", () => Meta.crystals += 1500);
                 Cheat("모든 재료 +10", () => { for (int m = 0; m < Mats.Count; m++) Meta.mats[m] += 10; });
                 Cheat("선물 모두 +2", () => { foreach (var g in Relations.Gifts) Meta.AddGift(g.id, 2); });
@@ -374,7 +375,7 @@ namespace LostZone.Game
             {
                 Cheat("30분 보내기", () => Meta.Hurry(1800));
                 Cheat("3시간 보내기", () => Meta.Hurry(3 * 3600));
-                Cheat("연구 바로 끝내기 (제작, 탐사 포함)", Meta.FinishAll, Meta.Researching || Meta.craftJobs.Count > 0 || Meta.expeditions.Count > 0);
+                Cheat("연구 바로 끝내기 (제작, 탐사 포함)", () => Meta.FinishAll(Data), Meta.Researching || Meta.craftJobs.Count > 0 || Meta.expeditions.Count > 0);
                 Cheat("상점 물건 바꾸기", () => Meta.shopKey = "");
                 Cheat("일간 퀘스트 초기화", () => Meta.dailyKey = "", Meta.accountLevel >= G.unlockDaily);
                 Cheat("주간 퀘스트 초기화", () => Meta.weeklyKey = "", Meta.accountLevel >= G.unlockWeekly);
@@ -445,6 +446,7 @@ namespace LostZone.Game
             foreach (var e in escaped ? Run.loot : Run.equipped.Where(e => e != null).Concat(Run.loot)) { if (!saved && kept != "" && e.id == kept) { saved = true; continue; } loot.Add(("e" + e.id, 0)); }
             if (Run.blueprints.Count > 0) loot.Add(("bp", Run.blueprints.Count));
             if (escaped) foreach (var gid in Run.gifts) loot.Add(("g" + gid, 0));
+            if (escaped) foreach (var mid in Run.modules) loot.Add(("x" + mid, 0));
             if (Run.gold > 0) loot.Add(("gold", Run.gold));
             if (Run.orbs > 0) loot.Add(("orb", Run.orbs));
             if (Run.notes > 0) loot.Add(("notes", Run.notes));

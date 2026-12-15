@@ -101,27 +101,80 @@ namespace LostZone.Game
             foreach (var g in all)
             {
                 var it = g.Key; var e = Data.Equip(it.key);
-                GearTile(t, i, "e" + it.key, e.name, it.owner == null ? "보관함" + (g.Count() > 1 ? " " + g.Count() + "개" : "") : ShortName(it.owner) + " 장착 중", () => ShowMod(it.owner, it.key)).name = "Mod item " + i; i++;
+                GearTile(t, i, "e" + it.key, e.name, (Gear.Sockets(e) > 0 ? "모듈 " + Gear.Modules(it.key).Count + "/" + Gear.Sockets(e) + "   " : "") + (it.owner == null ? "보관함" + (g.Count() > 1 ? " " + g.Count() + "개" : "") : ShortName(it.owner) + " 장착 중"), () => { views["modtab"] = 0; ShowMod(it.owner, it.key); }).name = "Mod item " + i; i++;
             }
             if (i == 0) Ui.Label(p, 360, 300, 1500, 300, "개조할 장비가 없다", 34, Ui.Dim, TextAnchor.MiddleCenter);
             UpgradeButton(p, Facility.ModShop);
         }
 
+        static readonly string[] ModTabs = { "강화", "모듈", "접두사" };
         void ShowMod(CharacterState owner, string key)
         {
-            var e = Data.Equip(key); int done = Mods.Of(key).Length, bench = Meta.ModSlots(Data); var r = Popup("개조  " + done + " / " + bench, 900, 720);
-            Item(r, 60, 110, 170, "e" + key);
-            Ui.Label(r, 260, 105, 600, 180, Ui.Rank(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 24);
+            var e = Data.Equip(key); var r = Popup("개조소", 1000, 820); int tab = View("modtab");
+            Item(r, 50, 100, 150, "e" + key);
+            Ui.Label(r, 225, 95, 560, 160, Ui.Rank(e.star) + "  " + Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "\n<b><size=32>" + e.name + "</size></b>\n<size=21>" + e.Describe() + "</size>", 23);
+            SocketDots(r, 225, 258, 30, key);
+            for (int i = 0; i < ModTabs.Length; i++)
+            {
+                int k = i; Ui.Button(r, 50 + i * 305, 305, 290, 66, ModTabs[i], () => { views["modtab"] = k; ShowMod(owner, key); }, tab == i ? Ui.Primary : Glass, true, 26).name = "Mod tab " + i;
+            }
+            Action<string, string> done = (to, msg) => { Save(); ShowHub("개조", msg); ShowMod(owner, to); };
+            if (tab == 1)
+            {
+                // 모듈: 칸마다 끼운 것과 빼기, 아래에 가진 모듈
+                var l = Gear.Modules(key); int n = Gear.Sockets(e), cost = Meta.UnsocketCost(Data, key);
+                if (n == 0) { Ui.Label(r, 50, 400, 900, 120, "이 장비에는 모듈 칸이 없다", 27, Ui.Dim, TextAnchor.MiddleCenter); return; }
+                for (int i = 0; i < n; i++)
+                {
+                    int k = i; float x = 50 + i * 305;
+                    Ui.Round(r, x, 390, 290, 150, Ui.Panel);
+                    if (i >= l.Count) { Ui.Label(r, x, 390, 290, 150, "빈 칸", 26, Ui.Dim, TextAnchor.MiddleCenter); continue; }
+                    var md = Gear.Module(l[i]); Item(r, x + 10, 400, 80, "x" + l[i]);
+                    Ui.Label(r, x + 98, 395, 185, 80, md.name + "\n" + Ui.Tag(Ui.Dim, Gear.Describe(md)), 18);
+                    Ui.Button(r, x + 98, 478, 180, 52, "빼기 " + Ui.Tag(Ui.Gold, cost.ToString()), () => { var to = Meta.Unsocket(Data, owner, key, k); if (to != null) done(to, md.name + "을(를) 뺐다"); }, Glass, Meta.gold >= cost, 20).name = "Unsocket " + i;
+                }
+                var bag = Meta.modules.GroupBy(x => x).OrderBy(g => g.Key[1]).ThenByDescending(g => g.Key[2]).ToList();
+                Ui.Label(r, 50, 555, 900, 40, "가진 모듈 " + Meta.modules.Count + "개" + (l.Count >= n ? Ui.Tag(Ui.Bad, "   빈 칸이 없다") : ""), 22, Ui.Dim);
+                for (int i = 0; i < bag.Count && i < 14; i++)
+                {
+                    var id = bag[i].Key; float x = 50 + i % 7 * 130, y = 600 + i / 7 * 105;
+                    Ui.Button(r, x, y, 120, 98, "", () => { var to = Meta.Socket(Data, owner, key, id); if (to != null) done(to, Gear.Module(id).name + " 장착"); }, Glass, Meta.CanSocket(Data, key, id)).name = "Socket " + id;
+                    Item(r, x + 22, y + 6, 76, "x" + id, bag[i].Count());
+                    Ui.Label(r, x, y + 76, 120, 22, Gear.Describe(Gear.Module(id)), 14, Ui.Dim, TextAnchor.MiddleCenter);
+                }
+                if (bag.Count == 0) Ui.Label(r, 50, 610, 900, 120, "모듈은 위험, 절망, 보스 전투와 5시간 이상 탐사에서 얻는다", 23, Ui.Dim, TextAnchor.MiddleCenter);
+                return;
+            }
+            if (tab == 2)
+            {
+                // 접두사: 지금 접두사와 이 부위에서 나올 수 있는 것, 재련
+                var now = Gear.PrefixOf(Gear.Prefix(key)); int cost = Meta.ReforgeCost(Data, key); var pool = Gear.PoolFor(e.slot); int total = pool.Sum(x => x.weight) + Gear.NoPrefixWeight;
+                Ui.Label(r, 50, 390, 900, 44, "지금 " + (now == null ? Ui.Tag(Ui.Dim, "접두사 없음") : "<b>" + now.name + "</b>  " + Gear.Describe(now, e.star)), 25, null);
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    var q = pool[i]; bool bad = q.hp + q.dur + q.pow * 2 < 0;
+                    Ui.Label(r, 70, 440 + i * 44, 860, 44, (bad ? Ui.Tag(Ui.Bad, q.name) : Ui.Tag(Ui.Good, q.name)) + "  " + Gear.Describe(q, e.star) + Ui.Tag(Ui.Dim, "   " + q.weight * 100 / total + "%"), 21, null);
+                }
+                Ui.Label(r, 70, 440 + pool.Count * 44, 860, 44, Ui.Tag(Ui.Dim, "접두사 없음   " + Gear.NoPrefixWeight * 100 / total + "%"), 21, null);
+                Ui.Button(r, 300, 715, 400, 85, "재련  " + Ui.Tag(Ui.Gold, cost.ToString()), () =>
+                {
+                    var to = Meta.Reforge(Data, owner, key, hubRng); if (to == null) return;
+                    var np = Gear.PrefixOf(Gear.Prefix(to)); done(to, np == null ? "접두사가 사라졌다" : "접두사: " + np.name);
+                }, Ui.Hex(0x8a6238), Meta.gold >= cost, 28).name = "Reforge";
+                return;
+            }
+            int doneN = Mods.Of(key).Length, bench = Meta.ModSlots(Data);
+            Ui.Label(r, 50, 385, 900, 44, "강화 " + doneN + " / " + bench + Ui.Tag(Ui.Dim, "   개조소 레벨이 오르면 더 강화할 수 있다"), 24, null);
             Meta.ModPrice(Data, key, out int mat, out int count);
-            if (done < bench) Cost(r, 450, 310, new[] { (mat, count) });
-            else Ui.Label(r, 60, 330, 780, 120, done >= Mods.All.Length ? "모든 개조를 마쳤다" : "개조소를 올리면 또 개조할 수 있다", 25, Ui.Dim, TextAnchor.MiddleCenter);
+            if (doneN < bench) Cost(r, 500, 440, new[] { (mat, count) });
+            else Ui.Label(r, 50, 450, 900, 120, doneN >= Mods.All.Length ? "모든 강화를 마쳤다" : "개조소를 올리면 또 강화할 수 있다", 25, Ui.Dim, TextAnchor.MiddleCenter);
             for (int i = 0; i < Mods.All.Length; i++)
             {
                 char m = Mods.All[i]; bool has = Mods.Of(key).IndexOf(m) >= 0, star = m == 'P' && e.star < G.modPowerStar;
-                Ui.Button(r, 55 + i * 268, 540, 254, 125, Mods.Name(Data.tuning, m) + (has ? "\n<size=20>적용됨</size>" : star ? "\n<size=20>" + G.modPowerStar + "랭크부터</size>" : ""), () =>
+                Ui.Button(r, 50 + i * 305, 665, 290, 125, Mods.Name(Data.tuning, m) + (has ? "\n<size=20>적용됨</size>" : star ? "\n<size=20>" + G.modPowerStar + "랭크부터</size>" : ""), () =>
                 {
                     if (!Meta.Mod(Data, owner, key, m)) return;
-                    Save(); string to = Mods.Add(key, m); ShowHub("개조", Data.Equip(to).name + " 개조 완료"); ShowMod(owner, to);
+                    string to = Mods.Add(key, m); done(to, Data.Equip(to).name + " 강화 완료");
                 }, Ui.Primary, Meta.CanMod(Data, key, m), 26).name = "Mod " + m;
             }
         }

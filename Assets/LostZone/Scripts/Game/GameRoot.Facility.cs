@@ -114,7 +114,8 @@ namespace LostZone.Game
             for (int m = 0; m < Mats.Count; m++) if (o.mats[m] > 0) items.Add(("m" + m, o.mats[m]));
             foreach (var g in o.gifts.GroupBy(x => x)) items.Add(("g" + g.Key, g.Count()));
             if (o.blueprint != null) items.Add(("e" + o.blueprint, 0));
-            items.RemoveAll(x => x.count == 0 && x.kind[0] != 'e');
+            if (o.module != null) items.Add(("x" + o.module, 0));
+            items.RemoveAll(x => x.count == 0 && x.kind[0] != 'e' && x.kind[0] != 'x');
             var r = Popup(ShortName(c) + " 귀환", 1100, 560);
             for (int i = 0; i < items.Count; i++) Item(r, 50 + i % 8 * 128, 110 + i / 8 * 128, 116, items[i].kind, items[i].count);
             if (o.blueprint != null) Ui.Label(r, 50, 370, 1000, 40, "설계도: " + Data.Equip(o.blueprint).name, 23, Ui.Accent);

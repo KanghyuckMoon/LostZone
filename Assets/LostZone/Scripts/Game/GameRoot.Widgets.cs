@@ -95,6 +95,14 @@ namespace LostZone.Game
                     for (int i = 0; i < 3; i++) Ui.Box(p, cx - s * 0.22f, cy - s * 0.24f + i * s * 0.2f, s * (i == 2 ? 0.28f : 0.44f), s * 0.06f, new Color(0, 0, 0, 0.45f));
                     return;
             }
+            if (kind[0] == 'x')
+            {
+                // 모듈: 육각 보석. 종류마다 색이 다르다.
+                var md = Gear.Module(kind.Substring(1)); var mc = ModuleColor(md);
+                Gem(p, cx, cy, s * 0.8f, Color.Lerp(mc, Color.black, 0.35f), 0); Gem(p, cx, cy, s * 0.8f, Color.Lerp(mc, Color.black, 0.35f), 30);
+                Gem(p, cx, cy, s * 0.58f, mc, 0); Gem(p, cx, cy, s * 0.58f, mc, 30); Ui.Disc(p, cx - s * 0.1f, cy - s * 0.1f, s * 0.18f, Color.Lerp(mc, Color.white, 0.6f));
+                return;
+            }
             if (kind[0] == 'g')
             {
                 var g = Relations.Gift(kind.Substring(1)); var gc = StarColor(g == null ? 1 : g.star);
@@ -130,6 +138,7 @@ namespace LostZone.Game
             if (kind[0] == 'm') return GradeColors[Mats.Grade(int.Parse(kind.Substring(1)))];
             if (kind[0] == 'e') return StarColor(Data.Equip(kind.Substring(1)).star);
             if (kind[0] == 'g') { var g = Relations.Gift(kind.Substring(1)); return StarColor(g == null ? 1 : g.star); }
+            if (kind[0] == 'x') { var md = Gear.Module(kind.Substring(1)); return StarColor(md == null ? 1 : md.rank); }
             return kind == "gold" ? Ui.Gold : kind == "crystal" ? Crystal : kind == "orb" ? Ui.Orb : kind == "seal" ? Seal : kind == "bp" ? Ui.Accent : NoteColor;
         }
         /// <summary>등급 색 테두리가 있는 정사각형 아이템 칸. count가 0 이하면 개수를 쓰지 않는다.</summary>
@@ -141,6 +150,18 @@ namespace LostZone.Game
             if (count > 0) Ui.Label(p, x + 4, y + s * 0.7f, s - 14, s * 0.28f, count.ToString("N0"), Mathf.RoundToInt(Mathf.Clamp(s * 0.19f, 16, 28)), Color.white, TextAnchor.MiddleRight, true);
         }
         void Red(Transform p, float x, float y) { Ui.Disc(p, x, y, 26, Ui.Hex(0xff5348)); }
+        static Color ModuleColor(ModuleDef m) { return m == null ? Ui.Dim : m.kind == 'H' ? Ui.Hex(0xe05a5a) : m.kind == 'D' ? Ui.Hex(0x4a9ae0) : Ui.Hex(0xe0a040); }
+        /// <summary>장비의 모듈 칸: 끼운 것은 종류 색, 빈 칸은 어둡게.</summary>
+        void SocketDots(Transform p, float x, float y, float d, string key)
+        {
+            var e = Data.Equip(key); var l = Gear.Modules(key);
+            for (int i = 0; i < Gear.Sockets(e); i++)
+            {
+                Ui.Disc(p, x + i * (d + 6) + d / 2, y + d / 2, d, Ui.Hex(0x0c0e14));
+                if (i < l.Count) Ui.Disc(p, x + i * (d + 6) + d / 2, y + d / 2, d * 0.7f, ModuleColor(Gear.Module(l[i])));
+                else Ui.Disc(p, x + i * (d + 6) + d / 2, y + d / 2, d * 0.5f, Ui.Hex(0x2a3040));
+            }
+        }
 
         // ---------- 캐릭터 카드 ----------
         /// <summary>상반신만 보이는 캐릭터 카드. 이름과 짧은 한 줄만 쓴다.</summary>

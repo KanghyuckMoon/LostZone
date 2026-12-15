@@ -91,9 +91,9 @@ namespace LostZone.Core
     public static class Mods
     {
         public const string All = "HDP";
-        public static string Base(string key) { int i = key.IndexOf('+'); return i < 0 ? key : key.Substring(0, i); }
-        public static string Of(string key) { int i = key.IndexOf('+'); return i < 0 ? "" : key.Substring(i + 1); }
-        public static string Add(string key, char mod) { return Base(key) + "+" + Of(key) + mod; }
+        public static string Base(string key) { return Gear.Base(key); }
+        public static string Of(string key) { return Gear.Mods(key); }
+        public static string Add(string key, char mod) { return Gear.WithMods(key, Of(key) + mod); }
         public static string Name(GameTuning t, char m) { return m == 'H' ? "본체 체력 +" + t.growth.modHp : m == 'D' ? "카드 내구도 +" + t.growth.modDurability : "카드 위력 +" + t.growth.modPower; }
         public static bool Fits(GameTuning t, EquipDef e, char m) { return Of(e.id).IndexOf(m) < 0 && (m != 'P' || e.star >= t.growth.modPowerStar); }
     }

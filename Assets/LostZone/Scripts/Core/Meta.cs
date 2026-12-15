@@ -143,6 +143,7 @@ namespace LostZone.Core
             if (labJobs == null) labJobs = new List<Job>();
             if (craftJobs == null) craftJobs = new List<Job>();
             if (expeditions == null) expeditions = new List<Expedition>();
+            if (modules == null) modules = new List<string>(); modules.RemoveAll(m => Gear.Module(m) == null);
             if (version < 7)
             {
                 // 예전 시설(연구소, 다시 뽑기, 치료, 야전 정비, 개조 작업대)을 시설 레벨로 옮긴다.
@@ -253,7 +254,7 @@ namespace LostZone.Core
         public bool GearUp(GameData d, CharacterState c)
         {
             if (!CanGearUp(d, c)) return false;
-            for (int i = 0; i < 6; i++) c.equipped[i] = "";
+            for (int i = 0; i < 6; i++) { modules.AddRange(Gear.Modules(c.equipped[i])); c.equipped[i] = ""; } // 끼운 모듈은 돌려준다
             c.gearRank++; return true;
         }
         public void Unequip(CharacterState c, int slot)
@@ -270,7 +271,7 @@ namespace LostZone.Core
         {
             var l = new List<string>(); long now = Clock();
             foreach (var j in labJobs.Where(j => j.end <= now).ToList()) { l.Add(d.Equip(j.id).name + " 연구 완료"); FinishResearch(j); }
-            foreach (var j in craftJobs.Where(j => j.end <= now).ToList()) { l.Add(d.Equip(j.id).name + " 제작 완료"); FinishCraft(j); }
+            foreach (var j in craftJobs.Where(j => j.end <= now).ToList()) { l.Add(d.Equip(j.id).name + " 제작 완료"); FinishCraft(d, j); }
             return l;
         }
         /// <summary>가장 먼저 끝나는 연구, 제작, 탐사 시각. 없으면 0.</summary>

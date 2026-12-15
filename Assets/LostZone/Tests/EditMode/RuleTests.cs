@@ -318,7 +318,7 @@ public class RuleTests
         Later(m, 3419); Assert.IsTrue(m.Researching, "연구소 Lv.2는 5% 빠르다"); Later(m, 1); Assert.IsFalse(m.Researching);
         Assert.AreEqual(171, m.CraftSeconds(d, "E06")); Assert.AreEqual(28, m.CraftSeconds(d, "E01"));
         Assert.IsTrue(m.CraftEquip(d, "E06")); Assert.AreEqual(1, Mats.Total(m.mats)); Assert.IsFalse(m.stash.Contains("E06"));
-        Later(m, 170); Assert.IsFalse(m.stash.Contains("E06")); Later(m, 1); Assert.Contains("E06", m.stash); Assert.IsEmpty(m.craftJobs);
+        Later(m, 170); Assert.IsFalse(m.stash.Any(k => Mods.Base(k) == "E06")); Later(m, 1); Assert.IsTrue(m.stash.Any(k => Mods.Base(k) == "E06"), "다 만든 장비는 접두사가 붙어 들어간다"); Assert.IsEmpty(m.craftJobs);
     }
 
     [Test] public void 시설은_골드와_재료로_올리고_거점_레벨을_넘지_못한다()
@@ -351,7 +351,7 @@ public class RuleTests
         Assert.IsTrue(m.StartResearch(d, "E07")); Assert.IsTrue(m.StartResearch(d, "E13")); Assert.IsTrue(m.StartResearch(d, "E19")); Assert.IsFalse(m.LabFree(d));
         MetaState.ModCost(d, "E05", out _, out int full); m.ModPrice(d, "E05", out _, out int cut); Assert.AreEqual(System.Math.Max(1, full - 5), cut);
         var r = new RunState(d, m.characters[0], 0, 1, m); Assert.AreEqual(3, r.rerolls); Assert.AreEqual(3, r.mend);
-        m.crystals = 100; var j = m.craftJobs[0]; Assert.AreEqual(5, m.CraftSkipCost(d, j)); Assert.IsTrue(m.SkipCraft(d, j)); Assert.AreEqual(95, m.crystals); Assert.Contains("E01", m.stash);
+        m.crystals = 100; var j = m.craftJobs[0]; Assert.AreEqual(5, m.CraftSkipCost(d, j)); Assert.IsTrue(m.SkipCraft(d, j)); Assert.AreEqual(95, m.crystals); Assert.IsTrue(m.stash.Any(k => Mods.Base(k) == "E01"));
     }
 
     [Test] public void 시설은_카드_정비와_다시_뽑기에_적용된다()
@@ -533,6 +533,59 @@ public class RuleTests
         new RunState(d, c, 0, 1, m).Die(m); Assert.AreEqual("", c.equipped[1]);
     }
 
+    [Test] public void 장비_키는_강화_접두사_모듈을_함께_담는다()
+    {
+        string k = Gear.Make("E05", "HD", "P01", new[] { "MH2", "MP3" });
+        Assert.AreEqual("E05+HD~P01#MH2.MP3", k); Assert.AreEqual("E05", Mods.Base(k)); Assert.AreEqual("HD", Mods.Of(k)); Assert.AreEqual("P01", Gear.Prefix(k));
+        CollectionAssert.AreEqual(new[] { "MH2", "MP3" }, Gear.Modules(k)); Assert.AreEqual("E05+HDP~P01#MH2.MP3", Mods.Add(k, 'P'));
+        Assert.AreEqual("E05~P01", Gear.WithPrefix("E05", "P01")); Assert.AreEqual("E05+H#MD1", Gear.WithModules("E05+H", new[] { "MD1" }));
+        var b = d.Equip("E05"); var e = d.Equip(k);
+        Assert.AreEqual(b.hpFlat + d.tuning.growth.modHp + 4 + 6, e.hpFlat, "강화 + 단단한(1랭크 1배) + 생명 모듈 2랭크");
+        Assert.AreEqual(b.durFlat + d.tuning.growth.modDurability, e.durFlat); Assert.AreEqual(b.powFlat + 1, e.powFlat);
+        StringAssert.StartsWith("단단한 ", e.name);
+        // 장비마다 모듈 칸이 다르다
+        var counts = d.equips.Select(Gear.Sockets).ToList(); Assert.AreEqual(0, counts.Min()); Assert.AreEqual(3, counts.Max());
+        Assert.AreNotEqual(Gear.Sockets(d.Equip("E01")), Gear.Sockets(d.Equip("E05")) + 99);
+        foreach (var x in d.equips) Assert.LessOrEqual(Gear.Sockets(x), (x.star + 1) / 2, x.id);
+        // 접두사 목록은 부위 묶음마다 다르다
+        Assert.IsTrue(Gear.PoolFor(EquipSlot.Head).All(p => p.group == 0)); Assert.IsTrue(Gear.PoolFor(EquipSlot.LeftArm).All(p => p.group == 1));
+        CollectionAssert.AreEquivalent(Gear.PoolFor(EquipSlot.Head), Gear.PoolFor(EquipSlot.Body)); CollectionAssert.AreNotEquivalent(Gear.PoolFor(EquipSlot.Head), Gear.PoolFor(EquipSlot.RightArm));
+        Assert.AreEqual(2, Gear.Scale(3)); Assert.AreEqual(3, Gear.Scale(6));
+    }
+
+    [Test] public void 모듈은_칸에_끼우고_골드로_빼며_랭크업하면_돌아온다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0]; m.gold = 10000;
+        var three = d.equips.First(x => x.star == 1 && Gear.Sockets(x) == 1).id; m.stash.Add(three); m.modules.AddRange(new[] { "MH1", "MP1", "MD1" });
+        Assert.IsTrue(m.CanSocket(d, three, "MH1")); Assert.IsFalse(m.CanSocket(d, three, "MH2"), "없는 모듈");
+        string k = m.Socket(d, null, three, "MH1"); Assert.AreEqual(three + "#MH1", k); Assert.Contains(k, m.stash); Assert.AreEqual(2, m.modules.Count);
+        Assert.IsFalse(m.CanSocket(d, k, "MP1"), "칸이 다 찼다");
+        int gold = m.gold; string back = m.Unsocket(d, null, k, 0); Assert.AreEqual(three, back); Assert.AreEqual(gold - m.UnsocketCost(d, k), m.gold); Assert.AreEqual(3, m.modules.Count);
+        Assert.IsNull(m.Socket(d, c, three, "MH1"), "장착하지 않은 장비");
+        // 접두사 재련은 골드를 쓰고 키를 바꾼다
+        gold = m.gold; string re = m.Reforge(d, null, back, new Rng(1)); Assert.IsNotNull(re); Assert.AreEqual(three, Mods.Base(re)); Assert.AreEqual(gold - m.ReforgeCost(d, back), m.gold);
+        // 랭크업: 장비는 사라지고 끼운 모듈은 돌아온다
+        var ones = d.equips.Where(x => x.star == 1 && !x.unique).GroupBy(x => x.slot).Select(g => g.First().id).ToList(); Assert.AreEqual(6, ones.Count);
+        foreach (var id in ones) { m.stash.Add(id); Assert.IsTrue(m.Equip(d, c, id)); }
+        int slot = c.equipped.ToList().FindIndex(x => Gear.Sockets(d.Equip(x)) > 0); Assert.GreaterOrEqual(slot, 0);
+        Assert.IsNotNull(m.Socket(d, c, c.equipped[slot], "MP1")); Assert.AreEqual(2, m.modules.Count);
+        Assert.IsTrue(m.GearUp(d, c)); Assert.AreEqual(3, m.modules.Count); Assert.Contains("MP1", m.modules);
+    }
+
+    [Test] public void 떨어진_장비에는_접두사가_붙고_모듈이_나온다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0]; int prefixed = 0, modules = 0, n = 0;
+        for (int seed = 0; seed < 60; seed++)
+        {
+            var r = new RunState(d, c, 5, seed, m); r.firstBoss = false; var w = r.RollReward(EnemyTier.Boss); n += w.equips.Count;
+            prefixed += w.equips.Count(e => Gear.Prefix(e.id) != ""); if (w.module != null) modules++;
+            Assert.IsNotNull(Gear.Module(w.module));
+        }
+        Assert.Greater(prefixed, n / 2); Assert.Less(prefixed, n); Assert.AreEqual(60, modules);
+        var run = new RunState(d, c, 0, 3, m); run.Grant(new Reward { module = "MD2" }); run.Escape(m, false); Assert.Contains("MD2", m.modules);
+        var dead = new RunState(d, c, 0, 3, m); dead.Grant(new Reward { module = "MH3" }); dead.Die(m); Assert.IsFalse(m.modules.Contains("MH3"));
+    }
+
     [Test] public void 예전_시설_단계는_새_시설_레벨로_옮긴다()
     {
         var m = MetaState.New(d); m.version = 6; m.facilities = new[] { 3, 2, 0, 1, 2 }; m.research = "E07"; m.researchEnd = MetaState.Clock() + 600;
@@ -678,7 +731,7 @@ public class RuleTests
         var m = MetaState.New(d); var boss = RunState.BossOf(d, 0); Assert.AreEqual("B1", boss.id); Assert.IsNotEmpty(boss.drops);
         var r = new RunState(d, m.characters[0], 0, 3, m); Assert.AreEqual(boss, r.map.nodes.Find(n => n.type == NodeType.Boss).enemy);
         var w = r.RollReward(boss);
-        Assert.AreEqual(d.tuning.bossDrops, w.equips.Count); Assert.IsTrue(w.equips.All(e => boss.drops.Contains(e.id)));
+        Assert.AreEqual(d.tuning.bossDrops, w.equips.Count); Assert.IsTrue(w.equips.All(e => boss.drops.Contains(Mods.Base(e.id))));
         Assert.AreEqual(0, w.gold); Assert.AreEqual(0, w.orbs); Assert.AreEqual(0, Mats.Total(w.mats)); Assert.IsNull(w.blueprint); Assert.IsEmpty(w.cardChoices);
         Assert.AreEqual(d.tuning.bossFirstCrystals, w.crystals);
         int c = m.crystals; r.Grant(w); Assert.AreEqual(d.tuning.bossFirstCrystals, r.crystals); r.Escape(m, true); Assert.GreaterOrEqual(m.crystals, c + d.tuning.bossFirstCrystals); // 계정 레벨 보상이 더해질 수 있다

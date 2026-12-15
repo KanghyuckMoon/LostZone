@@ -56,7 +56,7 @@ namespace LostZone.Core
         public int gold, orbs, notes;
         public int[] mats = new int[Mats.Count];
         public List<string> gifts = new List<string>();
-        public string blueprint, learned;
+        public string blueprint, learned, module;
     }
 
     /// <summary>시설 효과 계산과 탐사 규칙.</summary>
@@ -84,7 +84,7 @@ namespace LostZone.Core
                 case Facility.Base: return new List<string> { "다른 시설 최대 레벨 " + lv, "출전마다 보상 다시 뽑기 " + Rerolls(t, lv) + "번", "전투 승리마다 카드 내구도 회복 " + Mend(t, lv) };
                 case Facility.Lab: return new List<string> { RankFor(t, lv) + "랭크 설계도까지 연구", "동시 연구 " + LabSlots(t, lv) + "개", "연구 시간 -" + TimeCut(t, lv) + "%" };
                 case Facility.Workshop: return new List<string> { RankFor(t, lv) + "랭크 장비까지 제작", "동시 제작 " + CraftSlots(t, lv) + "개", "제작 시간 -" + TimeCut(t, lv) + "%" };
-                case Facility.ModShop: return new List<string> { "장비마다 개조 " + ModSlots(t, lv) + "번", "개조 재료 -" + ModCut(t, lv) + "개" };
+                case Facility.ModShop: return new List<string> { "장비마다 강화 " + ModSlots(t, lv) + "번", "강화 재료 -" + ModCut(t, lv) + "개" };
                 default: return new List<string> { "동시 탐사 " + ExploreSlots(t, lv) + "명", "탐사 보상 +" + ExploreBonus(t, lv) + "%" };
             }
         }
@@ -205,11 +205,12 @@ namespace LostZone.Core
         public int ResearchSkipCost(GameData d, Job j) { return SkipCost(j.end, d.tuning.growth.researchSkip, 1800); }
         public int CraftSkipCost(GameData d, Job j) { return SkipCost(j.end, B(d).craftSkip, 600); }
         public bool SkipResearch(GameData d, Job j) { if (!labJobs.Contains(j) || !Spend(ResearchSkipCost(d, j))) return false; FinishResearch(j); return true; }
-        public bool SkipCraft(GameData d, Job j) { if (!craftJobs.Contains(j) || !Spend(CraftSkipCost(d, j))) return false; FinishCraft(j); return true; }
+        public bool SkipCraft(GameData d, Job j) { if (!craftJobs.Contains(j) || !Spend(CraftSkipCost(d, j))) return false; FinishCraft(d, j); return true; }
         public void FinishResearch(Job j) { if (labJobs.Remove(j)) { known.Add(j.id); studied++; } }
-        public void FinishCraft(Job j) { if (craftJobs.Remove(j)) stash.Add(j.id); }
+        /// <summary>다 만든 장비는 접두사가 붙어 보관함에 들어간다.</summary>
+        public void FinishCraft(GameData d, Job j) { if (craftJobs.Remove(j)) stash.Add(Gear.Roll(d, j.id, GearRng)); }
         /// <summary>디버그용. 진행 중인 연구와 제작을 모두 끝낸다.</summary>
-        public void FinishAll() { foreach (var j in labJobs.ToList()) FinishResearch(j); foreach (var j in craftJobs.ToList()) FinishCraft(j); foreach (var e in expeditions) e.end = Math.Min(e.end, Clock()); }
+        public void FinishAll(GameData d) { foreach (var j in labJobs.ToList()) FinishResearch(j); foreach (var j in craftJobs.ToList()) FinishCraft(d, j); foreach (var e in expeditions) e.end = Math.Min(e.end, Clock()); }
 
         // ---------- 탐사 ----------
         public List<Expedition> expeditions = new List<Expedition>();
@@ -246,6 +247,8 @@ namespace LostZone.Core
                 var pool = d.equips.Where(q => !owned.Contains(q.id) && q.star <= rank).ToList();
                 if (pool.Count > 0) o.blueprint = rng.Pick(pool).id; else o.notes += 2;
             }
+            if (e.hours >= 5 && rng.Chance(e.hours * 4)) o.module = Gear.RollModule(d.tuning.stages[Math.Min(unlockedStage, d.tuning.stages.Count - 1)].gearRank, rng);
+            if (o.module != null) modules.Add(o.module);
             gold += o.gold; orbs += o.orbs; notes += o.notes; Mats.Add(mats, o.mats);
             foreach (var id in o.gifts) AddGift(id);
             if (o.blueprint != null) blueprints.Add(o.blueprint);

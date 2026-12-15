@@ -15,6 +15,8 @@ namespace LostZone.Core
         public string blueprint;
         /// <summary>선물 id. 없으면 null.</summary>
         public string gift;
+        /// <summary>모듈 id. 없으면 null.</summary>
+        public string module;
     }
 
     public class ShopItem
@@ -229,10 +231,11 @@ namespace LostZone.Core
             var r = T.Reward(tier);
             if (tier == EnemyTier.Boss) return BossReward(enemy ?? BossOf(data, stage));
             var o = new Reward { gold = rng.Range(r.goldMin, r.goldMax), exp = r.exp, orbs = rng.Range(r.orbMin, r.orbMax), cardChoices = tier == EnemyTier.Boss ? new List<CardDef>() : RollCards(r.cardStar, T.rewardChoices) };
-            for (int i = 0; i < r.equipCount; i++) if (rng.Chance(r.equipChance)) o.equips.Add(RollEquip(r.equipStar, tier == EnemyTier.Despair));
+            for (int i = 0; i < r.equipCount; i++) if (rng.Chance(r.equipChance)) o.equips.Add(Prefixed(RollEquip(r.equipStar, tier == EnemyTier.Despair)));
             // 재료 랭크도 스테이지를 따른다: 장비 드롭 랭크 2마다 한 랭크씩 올라간다. 6랭크(군주의 파편)는 6랭크 장비가 나오는 곳에서만.
             int gi = tier == EnemyTier.Weak ? 0 : tier == EnemyTier.Danger ? 1 : tier == EnemyTier.Despair ? 2 : -1;
             if (gi >= 0 && rng.Chance(T.social.giftDrop[gi])) o.gift = rng.Pick(Relations.Gifts.Where(g => !g.food).ToList()).id;
+            if (gi >= 0 && rng.Chance(Gear.ModuleDrop[gi])) o.module = Gear.RollModule(Stage.gearRank, rng);
             int shift = Math.Max(0, Stage.gearRank - 1) / 2;
             for (int g = 0; g < Mats.Grades; g++)
                 for (int n = rng.Range(r.matMin[g], r.matMax[g]) + (rng.Chance(r.matExtra[g]) ? 1 : 0); n > 0; n--) o.mats[Mats.Id(PickLine(enemy), Math.Min(Mats.Grades - 1, g + shift))]++;
@@ -257,14 +260,19 @@ namespace LostZone.Core
             for (int i = 0; i < T.bossDrops; i++)
             {
                 int rank = RollGearRank(true); var table = BossTable(data, boss, stage).Where(id => data.Equip(id).star == rank).ToList();
-                o.equips.Add(table.Count > 0 ? data.Equip(rng.Pick(table)) : RollEquip(null, true));
+                o.equips.Add(Prefixed(table.Count > 0 ? data.Equip(rng.Pick(table)) : RollEquip(null, true)));
             }
+            o.module = Gear.RollModule(Stage.gearRank, rng);
             if (firstBoss) o.crystals = T.bossFirstCrystals;
             return o;
         }
-        public void Grant(Reward r) { crystals += r.crystals; gold += r.gold; exp += r.exp; orbs += r.orbs; loot.AddRange(r.equips); Mats.Add(mats, r.mats); notes += r.notes; if (r.blueprint != null) blueprints.Add(r.blueprint); if (r.gift != null) gifts.Add(r.gift); }
+        /// <summary>떨어진 장비에 접두사를 붙인다.</summary>
+        EquipDef Prefixed(EquipDef e) { return data.Equip(Gear.Roll(data, e.id, rng)); }
+        public void Grant(Reward r) { if (r.module != null) modules.Add(r.module); crystals += r.crystals; gold += r.gold; exp += r.exp; orbs += r.orbs; loot.AddRange(r.equips); Mats.Add(mats, r.mats); notes += r.notes; if (r.blueprint != null) blueprints.Add(r.blueprint); if (r.gift != null) gifts.Add(r.gift); }
         /// <summary>이번 판에 얻은 선물. 탈출하면 가져가고 사망하면 잃는다.</summary>
         public readonly List<string> gifts = new List<string>();
+        /// <summary>이번 판에 얻은 모듈</summary>
+        public readonly List<string> modules = new List<string>();
         /// <summary>보상 카드를 다시 뽑는다. 횟수는 거점 연구로 늘린다.</summary>
         public bool Reroll(Reward r, EnemyTier tier)
         {
@@ -307,6 +315,7 @@ namespace LostZone.Core
             m.orbs += orbs; m.notes += notes; m.gold += gold; m.crystals += crystals; Mats.Add(m.mats, mats);
             foreach (var b in blueprints) if (!m.OwnedBlueprints.Contains(b)) m.blueprints.Add(b);
             foreach (var g in gifts) m.AddGift(g);
+            m.modules.AddRange(modules);
             if (emergency) { Tally(m, T.growth.expDeath); m.day++; return up; } // 긴급 탈출은 다음 스테이지를 열지 않고 탈출로 세지 않는다
             m.unlockedStage = Math.Max(m.unlockedStage, Math.Min(T.stages.Count - 1, stage + 1));
             m.escapes++; if (boss) { m.bossKills++; character.mastery += T.social.masteryPerBoss; character.coins += T.growth.bossSeals; if (stage < m.stageBoss.Length) m.stageBoss[stage]++; }
@@ -372,6 +381,7 @@ namespace LostZone.Core
             gold = gold * pct / 100; orbs = orbs * pct / 100; crystals = crystals * pct / 100; notes = notes * pct / 100; exp = exp * pct / 100;
             for (int m = 0; m < Mats.Count; m++) mats[m] = mats[m] * pct / 100;
             for (int i = gifts.Count - 1; i >= 0; i--) if (!rng.Chance(T.emergencyKeepPct)) gifts.RemoveAt(i);
+            for (int i = modules.Count - 1; i >= 0; i--) if (!rng.Chance(T.emergencyKeepPct)) modules.RemoveAt(i);
             for (int i = 0; i < 6; i++)
                 if (equipped[i] != null && !(T.equipLock && character.Locked(i)) && !rng.Chance(T.emergencyKeepPct)) { lost.Add(equipped[i].name); equipped[i] = null; }
             loot.RemoveAll(e => { if (rng.Chance(T.emergencyKeepPct)) return false; lost.Add(e.name); return true; });

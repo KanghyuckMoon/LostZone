@@ -300,6 +300,8 @@ namespace LostZone.Core
         };
         /// <summary>시설 레벨 효과</summary>
         public BaseTuning buildings = new BaseTuning();
+        /// <summary>모듈 빼기와 접두사 재련 비용</summary>
+        public GearModTuning gearMods = new GearModTuning();
         /// <summary>재료 하나를 분해해 얻는 한 단계 낮은 재료 개수</summary>
         public int recycleCount = 3;
 
@@ -317,7 +319,7 @@ namespace LostZone.Core
     {
         /// <summary>데이터 형식 버전. 값이 없던 예전 에셋은 0으로 읽힌다.</summary>
         public int version;
-        public const int CurrentVersion = 13;
+        public const int CurrentVersion = 14;
         public GameTuning tuning = new GameTuning();
         public List<CardDef> cards = new List<CardDef>();
         public List<EquipDef> equips = new List<EquipDef>();
@@ -330,6 +332,8 @@ namespace LostZone.Core
         {
             if (version >= CurrentVersion) return false;
             var d = DefaultContent.Create();
+            // 14: 모듈과 접두사
+            tuning.gearMods = d.tuning.gearMods;
             // 13: 거점 시설 업그레이드, 제작 시간, 탐사
             tuning.buildings = d.tuning.buildings; tuning.facilities = d.tuning.facilities;
             // 5: 캐릭터와 개조 작업대
@@ -399,9 +403,10 @@ namespace LostZone.Core
         {
             string mods = Mods.Of(id), key = Mods.Base(id);
             var e = equips.Find(x => x.id == key) ?? throw new Exception("장비 없음: " + id);
-            if (mods == "") return e;
-            e = e.Clone(); e.id = id; e.name += " +" + mods.Length;
+            if (id == key) return e;
+            e = e.Clone(); e.id = id; if (mods != "") e.name += " +" + mods.Length;
             foreach (char m in mods) { if (m == 'H') e.hpFlat += tuning.growth.modHp; else if (m == 'D') e.durFlat += tuning.growth.modDurability; else e.powFlat += tuning.growth.modPower; }
+            Gear.Apply(e, id);
             return e;
         }
         public CharacterDef Character(string id) { return characters.Find(c => c.id == id); }

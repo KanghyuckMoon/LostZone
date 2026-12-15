@@ -31,18 +31,28 @@ namespace LostZone.Game
         void CharacterPage(Transform p)
         {
             var c = Sel; var who = Data.Character(c.id); int n = Meta.characters.Count;
-            Figure.Trainer(p, 590, 1240, 1120, Look(c), false);
-            Ui.Button(p, 40, 470, 80, 120, "<", () => { selChar = (selChar + n - 1) % n; ShowHub("상세"); }, Glass, true, 40).name = "Char prev";
-            Ui.Button(p, 1000, 470, 80, 120, ">", () => { selChar = (selChar + 1) % n; ShowHub("상세"); }, Glass, true, 40).name = "Char next";
-            Ui.Round(p, 60, 860, 560, 160, Glass);
-            Ui.Label(p, 95, 868, 500, 90, GradeText(GradeOf(c)) + "  <b>" + ShortName(c) + "</b>", 50);
-            Ui.Label(p, 95, 955, 500, 50, "Lv." + c.level + "     " + (who == null ? "" : who.style), 26, Ui.Dim);
-
+            // 트릭컬 배치: 왼쪽 세로 메뉴, 가운데 캐릭터와 이름 띠, 오른쪽 위 레벨과 전투력, 그 아래 고른 항목
+            Figure.Trainer(p, 730, 1130, 1000, Look(c), false);
+            Ui.Button(p, 345, 440, 80, 120, "<", () => { selChar = (selChar + n - 1) % n; ShowHub("상세"); }, Glass, true, 40).name = "Char prev";
+            Ui.Button(p, 1020, 440, 80, 120, ">", () => { selChar = (selChar + 1) % n; ShowHub("상세"); }, Glass, true, 40).name = "Char next";
+            Ui.Round(p, 360, 925, 730, 115, new Color(0.08f, 0.1f, 0.14f, 0.92f));
+            Ui.Disc(p, 425, 982, 92, Ui.Gold); Ui.Disc(p, 425, 982, 76, Ui.Hex(0x1a1f2b)); Ui.Label(p, 379, 936, 92, 92, c.rank.ToString(), 34, Ui.Gold, TextAnchor.MiddleCenter, true);
+            Ui.Label(p, 490, 930, 380, 105, GradeText(GradeOf(c)) + "  <b>" + ShortName(c) + "</b>", 44, null, TextAnchor.MiddleLeft);
+            Ui.Round(p, 880, 955, 190, 54, Ui.Hex(0x2f4a6a)); Ui.Label(p, 880, 955, 190, 54, who == null ? "" : who.style, 23, null, TextAnchor.MiddleCenter, true);
+            // 오른쪽 위: 레벨, 승급 별, 전투력
+            Ui.Label(p, 1120, 105, 420, 56, "Lv. " + c.level + "  " + Ui.Tag(Ui.Gold, "<size=26>" + new string('★', Mathf.Min(5, (c.rank + 3) / 4)) + "</size>") + Ui.Tag(Ui.Dim, "<size=22> " + c.rank + "성</size>"), 34, null, TextAnchor.MiddleLeft, true);
+            Ui.Round(p, 1540, 108, 340, 54, Ui.Hex(0x2f6a3a)); Ui.Label(p, 1540, 108, 340, 54, "전투력  " + CpOf(c).ToString("N0"), 26, null, TextAnchor.MiddleCenter, true);
+            Ui.Label(p, 1120, 158, 760, 44, ShortName(c) + "  " + Ui.Tag(Ui.Dim, CharViews[View("char")]), 24, Ui.Dim, TextAnchor.MiddleLeft);
+            // 왼쪽 세로 메뉴. 딸린 항목(레벨, 카드, 각성)은 들여 쓴다.
             for (int i = 0; i < CharViews.Length; i++)
             {
-                int k = i; bool on = View("char") == i;
-                Ui.Button(p, 1120 + i * 76.5f, 125, 72, 68, CharViews[i], () => { views["char"] = k; ShowHub("상세"); }, on ? Ui.Primary : Glass, true, CharViews[i].Length > 2 ? 17 : 21).name = "View " + i;
-                if (i == 5 && c.coins >= Meta.RankCost(Data, c) && Meta.RankCost(Data, c) > 0 && Meta.accountLevel >= G.unlockRank) Red(p, 1120 + i * 76.5f + 64, 130);
+                int k = i; bool on = View("char") == i, sub = i == 1 || i == 4 || i == 6; float x = sub ? 75 : 30, y = 108 + i * 94;
+                if (on) Ui.Round(p, x + 30, y + 14, 230, 62, Ui.Primary);
+                Ui.Button(p, x, y, 260, 90, "", () => { views["char"] = k; ShowHub("상세"); }, new Color(0, 0, 0, 0), true).name = "View " + i;
+                Ui.Disc(p, x + 44, y + 45, 80, on ? Ui.Gold : Ui.Hex(0x2a3446)); Ui.Disc(p, x + 44, y + 45, 68, on ? Ui.Hex(0x3a4a2a) : Ui.Hex(0x1d2431));
+                MenuIcon(p, x + 44, y + 45, 40, i);
+                Ui.Label(p, x + 95, y, 165, 90, CharViews[i], 27, on ? Ui.Text : Ui.Dim, TextAnchor.MiddleLeft, true);
+                if (i == 5 && c.coins >= Meta.RankCost(Data, c) && Meta.RankCost(Data, c) > 0 && Meta.accountLevel >= G.unlockRank) Red(p, x + 72, y + 8);
             }
             Ui.Round(p, 1120, 210, 760, 830, Glass);
             switch (View("char"))
@@ -57,6 +67,23 @@ namespace LostZone.Game
                 case 8: AffinityView(p, c); break;
                 case 9: SaveView(p, c); break;
                 default: InfoView(p, c, who); break;
+            }
+        }
+
+        /// <summary>왼쪽 메뉴의 작은 그림</summary>
+        void MenuIcon(Transform p, float cx, float cy, float s, int i)
+        {
+            switch (i)
+            {
+                case 0: DockIcon(p, cx, cy, s, "캐릭터"); break;
+                case 1: Glyph(p, cx, cy, s, "orb"); break;
+                case 2: DockIcon(p, cx, cy, s, "제작"); break;
+                case 3: case 4: Ui.Round(p, cx - s * 0.42f, cy - s * 0.36f, s * 0.56f, s * 0.76f, Ui.Hex(0x9aa4b8)); Ui.Round(p, cx - s * 0.14f, cy - s * 0.42f, s * 0.56f, s * 0.76f, i == 3 ? Ui.Hex(0xe8eef0) : Ui.Gold); break;
+                case 5: Gem(p, cx, cy, s * 0.8f, Ui.Gold); break;
+                case 6: Gem(p, cx, cy, s * 0.8f, Ui.Hex(0xb07ae0)); break;
+                case 7: DockIcon(p, cx, cy, s, "개조"); break;
+                case 8: DockIcon(p, cx, cy, s, "연회"); break;
+                default: Glyph(p, cx, cy, s, "notes"); break;
             }
         }
 
@@ -100,7 +127,8 @@ namespace LostZone.Game
                 Ui.Button(p, x, y, 325, 200, "", () => ShowGearPick(c, k), Ui.Panel, true).name = "Slot " + i;
                 if (id != "") Item(p, x + 18, y + 22, 100, "e" + id); else Ui.Label(p, x + 18, y + 22, 100, 100, "+", 60, Ui.Dim, TextAnchor.MiddleCenter);
                 Ui.Label(p, x + 135, y + 22, 180, 100, Ui.Tag(Ui.Dim, Names.Slots[i]), 25);
-                Ui.Label(p, x + 18, y + 135, 290, 60, blocked ? Ui.Tag(Ui.Bad, "결손, 쓸 수 없음") : id == "" ? Ui.Tag(Ui.Dim, "비어 있음") : "<b>" + Data.Equip(id).name + "</b>", 24);
+                Ui.Label(p, x + 18, y + 128, 295, 66, blocked ? Ui.Tag(Ui.Bad, "결손, 쓸 수 없음") : id == "" ? Ui.Tag(Ui.Dim, "비어 있음") : "<b>" + Data.Equip(id).name + "</b>", 21);
+                if (id != "") SocketDots(p, x + 135, y + 78, 26, id);
                 if (Data.tuning.equipLock && !blocked && id != "")
                 {
                     bool on = c.Locked(i);
@@ -115,7 +143,7 @@ namespace LostZone.Game
             var T = Data.tuning; var r = Popup("장비 랭크업", 900, 600);
             Ui.Label(r, 40, 110, 820, 80, Ui.Rank(c.gearRank) + "  →  " + Ui.Rank(c.gearRank + 1), 44, null, TextAnchor.MiddleCenter, true);
             Ui.Label(r, 60, 210, 780, 200, "본체 체력 +" + T.gearRankHp + "   카드 내구도 +" + T.gearRankDurability + "   카드 위력 +" + T.gearRankPower + "\n\n" +
-                Ui.Tag(Ui.Bad, "낀 장비 6개는 랭크업에 쓰여 사라진다.") + "\n이후 " + Ui.Rank(c.gearRank + 1) + " 장비를 낄 수 있다.", 27, null, TextAnchor.UpperCenter);
+                Ui.Tag(Ui.Bad, "낀 장비 6개는 랭크업에 쓰여 사라진다.") + " 끼운 모듈은 돌려받는다.\n이후 " + Ui.Rank(c.gearRank + 1) + " 장비를 낄 수 있다.", 27, null, TextAnchor.UpperCenter);
             Ui.Button(r, 130, 450, 300, 100, "취소", CloseOverlay, null, true, 30);
             Ui.Button(r, 470, 450, 300, 100, "랭크업한다", () => { if (Meta.GearUp(Data, c)) { Save(); ShowHub("상세", ShortName(c) + " 장비 " + c.gearRank + "랭크"); } }, Ui.Hex(0x9a7a2a), true, 30).name = "Gear up go";
         }

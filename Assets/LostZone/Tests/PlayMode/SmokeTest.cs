@@ -159,12 +159,22 @@ public class SmokeTest
         Assert.IsTrue(g.Meta.Exploring(ex)); yield return Shot("explore_busy"); int xh = ex.exploreHours;
         Debugs(1); Press("연구 바로"); Go("거점", "탐사"); Name("Collect 0"); Assert.IsFalse(g.Meta.Exploring(ex)); Assert.AreEqual(xh + 5, ex.exploreHours); yield return Shot("explore_loot"); Name("OK");
         Go("거점", "개조"); Name("Upgrade"); yield return Shot("mod_upgrade"); Name("Close");
-        Go("거점"); yield return Shot("base"); Name("Base 개조"); yield return Shot("mod"); Name("Mod item 0"); Name("Mod H"); yield return Shot("mod_after"); Assert.IsTrue(g.Meta.stash.Concat(g.Meta.characters.SelectMany(c => c.equipped)).Any(k => k.EndsWith("+H"))); Name("Close");
+        Go("거점"); yield return Shot("base"); Name("Base 개조"); yield return Shot("mod"); Name("Mod item 0"); Name("Mod H"); yield return Shot("mod_after");
+        Name("Mod tab 2"); yield return Shot("mod_prefix"); int g0 = g.Meta.gold; Name("Reforge"); Assert.Less(g.Meta.gold, g0);
+        Debugs(0); Press("모듈 종류별 +1"); Go("거점", "개조"); var sk = g.Meta.stash.FirstOrDefault(k => Gear.Sockets(g.Data.Equip(k)) > 0);
+        if (sk != null) { Name("Mod item " + ModIndex(sk)); Name("Mod tab 1"); int mc = g.Meta.modules.Count; Name("Socket MH1"); Assert.AreEqual(mc - 1, g.Meta.modules.Count); yield return Shot("mod_socket"); Name("Unsocket 0"); Assert.AreEqual(mc, g.Meta.modules.Count); }
+        Go("거점", "개조"); Name("Mod item 0"); Assert.IsTrue(g.Meta.stash.Concat(g.Meta.characters.SelectMany(c => c.equipped)).Any(k => Mods.Of(k).Contains("H"))); Name("Close");
                 Go("퀘스트"); yield return Shot("quest"); Name("Side 1"); yield return Shot("quest_week"); Name("Side 2"); yield return Shot("quest_ach"); cr = g.Meta.crystals; Name("Achievement escape"); Assert.AreEqual(cr + 50, g.Meta.crystals);
         Debugs(1); Press("일간 퀘스트 초기화"); Press("주간 퀘스트 초기화"); Press("상점 물건 바꾸기"); Go("상점"); Assert.Greater(g.Meta.shop[0].left, 0);
         Name("Home"); yield return Shot("lobby_later"); Go("출전"); Name("Stage 0"); Name("Prepare"); yield return Shot("squad_full"); Name("Back"); Name("Back"); Assert.AreEqual("로비", g.Tab);
     }
 
+    /// <summary>개조소 목록에서 그 장비 키의 순서. 화면과 같은 묶음과 정렬을 쓴다.</summary>
+    int ModIndex(string key)
+    {
+        var all = g.Meta.stash.Select(k => (owner: (CharacterState)null, key: k)).Concat(g.Meta.characters.SelectMany(c => c.equipped.Where(k => k != "").Select(k => (owner: c, key: k)))).GroupBy(x => x).OrderByDescending(x => g.Data.Equip(x.Key.key).star).ToList();
+        return all.FindIndex(x => x.Key.owner == null && x.Key.key == key);
+    }
     static IEnumerator Wait(float gameSeconds) { for (float t = 0; t < gameSeconds; t += Time.deltaTime) yield return null; }
 
     IEnumerator Step(int run, int step)
