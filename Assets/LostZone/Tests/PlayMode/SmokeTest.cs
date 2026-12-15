@@ -17,6 +17,7 @@ public class SmokeTest
     GameRoot g;
     string shots, dir;
     int altars;
+    static long fake = 1_900_000_000;
     readonly System.Collections.Generic.HashSet<string> taken = new System.Collections.Generic.HashSet<string>();
 
     [UnitySetUp] public IEnumerator Setup()
@@ -24,11 +25,11 @@ public class SmokeTest
         shots = Environment.GetEnvironmentVariable("LOSTZONE_SHOTS");
         dir = Path.Combine(Application.temporaryCachePath, "LostZoneSmoke");
         if (Directory.Exists(dir)) Directory.Delete(dir, true);
-        GameRoot.SaveDir = dir;
+        GameRoot.SaveDir = dir; MetaState.Clock = () => fake;
         g = new GameObject("LostZone").AddComponent<GameRoot>();
         yield return null;
     }
-    [TearDown] public void Down() { GameRoot.SaveDir = null; GameRoot.ForcedSeed = null; Time.timeScale = 1; UnityEngine.Object.Destroy(g.gameObject); }
+    [TearDown] public void Down() { MetaState.Clock = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds(); GameRoot.SaveDir = null; GameRoot.ForcedSeed = null; Time.timeScale = 1; UnityEngine.Object.Destroy(g.gameObject); }
 
     Button Find(string text) { return g.GetComponentsInChildren<Button>().FirstOrDefault(b => b.interactable && b.GetComponentsInChildren<Text>().Any(t => t.text.Contains(text))); }
     void Press(string text) { var b = Find(text); Assert.IsNotNull(b, g.Screen + " 화면에 버튼이 없음: " + text); b.onClick.Invoke(); }
@@ -50,7 +51,7 @@ public class SmokeTest
         if (!string.IsNullOrEmpty(shots)) { g.Canvas.worldCamera.targetTexture = new RenderTexture(1920, 1080, 24); yield return null; yield return null; g.ShowHub(); }
         yield return Shot("hub");
         Go("캐릭터"); Name("Portrait 0"); yield return Shot("char_info"); Name("View 2");
-        Name("Slot 1"); yield return Shot("gear_pick"); Name("Wear 0"); Name("Slot 3"); Name("Wear 0"); yield return Shot("char_gear");
+        Name("Slot 1"); yield return Shot("gear_pick"); Name("Wear 0"); Name("Slot 3"); Name("Wear 0"); yield return Shot("char_gear"); Name("Lock 1"); Assert.AreEqual(2, g.Meta.characters[0].lockedSlot); yield return Shot("char_lock");
         Assert.AreEqual(2, g.Meta.characters[0].equipped.Count(e => e != ""));
         Name("Home"); Name("Menu"); yield return Shot("menu"); Name("Rules"); yield return Shot("rules"); Press("닫기");
         // 시작 크리스탈로 바로 10회 모집
@@ -60,13 +61,13 @@ public class SmokeTest
         int escapes = 0, deaths = 0, healed = 0;
         for (int run = 0; run < 12; run++)
         {
-            GameRoot.ForcedSeed = run;
+            GameRoot.ForcedSeed = run; fake += 2 * 3600; // 출전 사이에 현실 시간 두 시간
             int ready = g.Meta.characters.FindIndex(c => g.Meta.orbs > 0 && g.Meta.orbs >= g.Meta.OrbsToNext(g.Data, c));
             if (ready >= 0) { Go("캐릭터"); Name("Portrait " + ready); Name("View 1"); yield return Shot("char_level"); int lv = g.Meta.characters[ready].level; Name("Level up"); Assert.Greater(g.Meta.characters[ready].level, lv); }
             Go("거점", "치료시설"); if (Find("치료 맡기기") != null) { yield return Shot("clinic"); Press("치료 맡기기"); yield return Shot("clinic_busy"); }
             if (run % 4 == 2 && g.Meta.characters.Exists(c => c.InTreatment)) { Debugs(2); yield return Shot("debug_heal"); Press("모두 치료 끝내기"); Assert.IsFalse(g.Meta.characters.Exists(c => c.InTreatment || c.injuries.Count > 0)); healed++; }
             Go("출전"); yield return Shot("stages"); Name("Stage 0");
-            while (Has("Wait")) Name("Wait");
+            if (Has("Wait")) { yield return Shot("squad_wait"); fake += 24 * 3600; Go("출전"); Name("Stage 0"); }
             for (int i = 0; i < g.Meta.characters.Count && Find("출전 개시") == null; i++) Name("Portrait " + i);
             yield return Shot("squad"); Press("출전 개시");
             // 3판 중 1판은 개구멍을 노리고, 1판은 덱을 키워 보스까지 가고, 나머지는 그대로 싸운다.
@@ -120,7 +121,7 @@ public class SmokeTest
         Debugs(0); Press("연구 자료 +30"); Go("거점", "연구소"); Name("Side 1"); if (g.Meta.Level(Facility.Lab) < 2) { Name("Facility 0"); Name("Study"); Name("Skip research"); } Assert.AreEqual(2, g.Meta.Level(Facility.Lab));
         Name("Facility 4"); yield return Shot("lab_upgrade"); Name("Study"); Name("Skip research"); Assert.AreEqual(1, g.Meta.Level(Facility.Bench));
         Go("거점"); yield return Shot("base"); Name("Base 개조"); yield return Shot("mod"); Name("Mod item 0"); Name("Mod H"); yield return Shot("mod_after"); Assert.IsTrue(g.Meta.stash.Concat(g.Meta.characters.SelectMany(c => c.equipped)).Any(k => k.EndsWith("+H"))); Name("Close");
-        g.Meta.characters[0].AddInjury(false, 0); g.Meta.characters[0].AddInjury(true, 2); Go("거점", "치료시설"); if (Has("Treat 0")) Name("Treat 0"); Name("Skip treat 0"); Assert.IsFalse(g.Meta.characters[0].InTreatment);
+        g.Meta.characters[0].AddInjury(false, 0); g.Meta.characters[0].AddInjury(true, 2); g.Meta.gold += 1000; Go("거점", "치료시설"); yield return Shot("clinic_cost"); if (Has("Treat 0")) Name("Treat 0"); Name("Skip treat 0"); Assert.IsFalse(g.Meta.characters[0].InTreatment);
         Go("퀘스트"); yield return Shot("quest"); Name("Side 1"); yield return Shot("quest_week"); Name("Side 2"); yield return Shot("quest_ach"); cr = g.Meta.crystals; Name("Achievement escape"); Assert.AreEqual(cr + 50, g.Meta.crystals);
         Debugs(1); Press("일간 퀘스트 초기화"); Press("주간 퀘스트 초기화"); Press("상점 물건 바꾸기"); Go("상점"); Assert.Greater(g.Meta.shop[0].left, 0);
         Name("Home"); yield return Shot("lobby_later"); Go("출전"); Name("Stage 0"); yield return Shot("squad_full"); Name("Back"); Name("Back"); Assert.AreEqual("로비", g.Tab);
@@ -162,10 +163,11 @@ public class SmokeTest
                 if (!string.IsNullOrEmpty(shots) && !taken.Contains("battle"))
                 {
                     Time.timeScale = 1;
-                    for (float t = 0; t < 4.2f; t += Time.deltaTime) yield return null;
+                    // 연출 확인용: 0.15초마다 화면을 남긴다.
+                    for (int k = 0; k < 24; k++) { for (float t = 0; t < 0.15f; t += Time.deltaTime) yield return null; yield return Shot("motion_" + k.ToString("00")); }
                     yield return Shot("battle"); Time.timeScale = 20;
                 }
-                else if (step % 3 > 0) Press("결과 보기");
+                Assert.IsNull(Find("결과 보기")); if (Has("Speed 4")) Name("Speed 4");
                 break;
             case "Battle": if (!g.Replaying && Find("계속") != null) { yield return Shot("battle_end"); Press("계속"); } break;
             case "Reward":

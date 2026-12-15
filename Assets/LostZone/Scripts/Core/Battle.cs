@@ -54,7 +54,7 @@ namespace LostZone.Core
         {
             this.run = run; this.enemy = enemy;
             rng = seed.HasValue ? new Rng(seed.Value) : run.rng;
-            enemyMaxHp = enemyHp = Math.Max(1, (enemy.hp * (run.Stage.enemyHpPct + Depth * T.enemyHpPctPerRow) + 99) / 100);
+            enemyMaxHp = enemyHp = Math.Max(1, (enemy.hp * (run.Stage.enemyHpPct + (int)(Depth * T.enemyHpPctPerFight)) + 99) / 100);
             run.Recalc();
             foreach (var c in run.AllCards) { c.ClearBattleState(); c.shield = c.Has(Keyword.Shield) || HowlShieldReady(c); }
             for (int i = 0; i < Slots; i++) SpawnEnemy(i);
@@ -71,7 +71,8 @@ namespace LostZone.Core
         }
 
         /// <summary>첫 줄에서 얼마나 깊이 들어왔는지.</summary>
-        int Depth { get { int n = Math.Max(0, run.map.Current.row - 1); return enemy.tier == EnemyTier.Boss ? n * T.bossDepthPct / 100 : n; } }
+        /// <summary>이 판에서 앞서 이긴 전투 수에 따른 강화 단계</summary>
+        float Depth { get { return run.battlesWon * run.Stage.depthPct * (enemy.tier == EnemyTier.Boss ? T.bossDepthPct : 100) / 10000f; } }
 
         bool HowlShieldReady(CardInstance c) { return c.def.effect == CardEffect.ShieldAtHowls && run.howls >= c.def.questGoal; }
 
@@ -232,6 +233,10 @@ namespace LostZone.Core
                 {
                     case CardEffect.RallyBuffRight: rallied = BuffNext(side, slot, slot + 1, c.Value); break;
                     case CardEffect.RallyBuffLeft: rallied = BuffNext(side, slot, slot - 1, c.Value); break;
+                    case CardEffect.RallyGrow: case CardEffect.RallyGrowPower:
+                        rallied = true; c.permPower += c.Value; if (c.def.effect == CardEffect.RallyGrow) c.permDurability += c.Value;
+                        Log(EventType.Effect, side, slot, side, slot, c.Value, "집결: 성장 +" + c.Value);
+                        break;
                     case CardEffect.RallyHowl: rallied = true; Howl(side, slot, c.Value); break;
                     case CardEffect.RallyHowlLeftUnique:
                         if (Alive(side, slot - 1) && field[side][slot - 1].def.unique) { rallied = true; Howl(side, slot, c.Value); }
@@ -323,7 +328,7 @@ namespace LostZone.Core
             {
                 run.Howl(Mine);
                 foreach (var c in run.AllCards) if (c.Alive && c.def.effect == CardEffect.ShieldAtHowls && run.howls == c.def.questGoal) c.shield = true;
-                Log(EventType.Howl, side, slot, amount: run.howls, text: "야수 울음! 고유 카드 +1/+1");
+                Log(EventType.Howl, side, slot, amount: run.howls, text: "야수 울음! 고유 카드 +" + T.howlPower + "/+" + T.howlDurability);
             }
         }
 

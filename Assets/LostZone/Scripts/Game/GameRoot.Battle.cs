@@ -24,7 +24,7 @@ namespace LostZone.Game
         Transform cardLayer, hpLayer;
         Text logText, banner;
         static int speed = 1;
-        bool skip;
+        enum Pose { Attack, Guard, Break, Hit }
         public bool Replaying { get; private set; }
 
         static Vector2 SlotPos(int side, int slot) { return new Vector2(RowX + slot * StepX, side == 0 ? MyY : EnemyY); }
@@ -58,7 +58,7 @@ namespace LostZone.Game
             banner = Ui.Label(p, 775, 390, 370, 190, "", 26, null, TextAnchor.MiddleCenter, true);
             logText = Ui.Label(p, 1500, 306, 400, 316, "", 16, null, TextAnchor.LowerLeft);
             cardLayer = Ui.Rect(p, "Cards", 0, 0, 1920, 1080);
-            System.Array.Clear(cardViews, 0, 12); System.Array.Clear(shown, 0, 12);
+            System.Array.Clear(cardViews, 0, 12); System.Array.Clear(shown, 0, 12); System.Array.Clear(figureScale, 0, 2);
             DrawLog();
             return p;
         }
@@ -89,7 +89,15 @@ namespace LostZone.Game
         {
             var p = BattleFrame("Prep");
             DrawHp(Run.Hp, Fight.enemyHp);
-            banner.text = Fight.turn > 1 ? "교착\n보충된 카드로 다시 준비한다" : "카드를 끌어 자리를 바꾼다\n왼쪽부터 공격한다";
+            banner.text = Fight.turn > 1 ? "교착\n보충된 카드로 다시 준비한다" : Meta.escapes + Meta.deaths == 0 && Run.battlesWon == 0 ? "카드는 캐릭터의 기술\n왼쪽부터 차례로 쓴다\n빈 자리를 맞으면\n본체가 다친다" : "카드를 끌어 자리를 바꾼다\n왼쪽부터 기술을 쓴다";
+            // 처음 보는 키워드만 짧게 설명한다.
+            var fresh = FreshKeywords();
+            if (fresh.Count > 0)
+            {
+                Ui.Round(p, 1490, 300, 415, 70 + fresh.Count * 46, new Color(0.05f, 0.07f, 0.1f, 0.95f));
+                Ui.Label(p, 1512, 308, 380, 44, "처음 보는 키워드", 22, Ui.Gold, TextAnchor.MiddleLeft, true);
+                for (int i = 0; i < fresh.Count; i++) Ui.Label(p, 1512, 356 + i * 46, 385, 46, "<b>" + fresh[i].n + "</b>  " + fresh[i].help, 20);
+            }
             for (int i = 0; i < 6; i++)
             {
                 if (Fight.Theirs[i] != null) { var s = SlotPos(1, i); Ui.Card(cardLayer, s.x, s.y, Battle.Snap(Fight.Theirs[i]), true); }
@@ -135,24 +143,30 @@ namespace LostZone.Game
         public void BeginFight()
         {
             mulligan.Clear();
+            foreach (var h in FreshKeywords()) Meta.seen.Add(h.n);
             var before = Fight.Snapshot(new BattleEvent());
             Fight.Fight();
             var p = BattleFrame("Battle");
-            skip = false;
             DrawState(before);
             SpeedButtons(p);
             StartCoroutine(Replay(Fight.events));
         }
 
+        List<(Keyword k, string n, string help)> FreshKeywords()
+        {
+            var cards = Fight.Mine.Concat(Fight.Theirs).Where(c => c != null).ToList();
+            return Names.Help.Where(h => !Meta.seen.Contains(h.n) && cards.Any(c => (c.def.keywords & h.k) != 0)).ToList();
+        }
+
+        /// <summary>배속만 고른다. 결과를 건너뛰는 버튼은 없다.</summary>
         void SpeedButtons(Transform p)
         {
             int[] s = { 1, 2, 4 };
             for (int i = 0; i < 3; i++)
             {
                 int v = s[i];
-                Ui.Button(p, 250 + i * 130, 965, 120, 80, "x" + v, () => { speed = v; SpeedButtons(p); }, speed == v ? Ui.Primary : Ui.Panel, true, 28);
+                Ui.Button(p, 250 + i * 130, 965, 120, 80, "x" + v, () => { speed = v; SpeedButtons(p); }, speed == v ? Ui.Primary : Ui.Panel, true, 28).name = "Speed " + v;
             }
-            Ui.Button(p, 660, 965, 230, 80, "결과 보기", () => skip = true, Ui.Panel, true, 24);
         }
 
         void DrawState(BattleEvent e)
@@ -178,13 +192,21 @@ namespace LostZone.Game
             foreach (var e in events)
             {
                 AddLog(e);
-                if (skip) continue;
                 DrawLog();
                 if (e.type == EventType.Attack)
                 {
+                    // 카드는 캐릭터가 쓰는 기술이다. 카드는 빛나기만 하고, 캐릭터가 기술 이름을 외치며 뛰어든다.
                     DrawState(e);
-                    MoveFigure(e.side, true);
-                    yield return Lunge(e);
+                    var atk = e.cards[e.side * 6 + e.slot]; float dir = e.side == 0 ? 1 : -1;
+                    Act(e.side, Pose.Attack);
+                    if (atk.HasValue) FloatAt(FigureX[e.side] + dir * 70, FloorY - figureH[e.side] * 0.62f, atk.Value.def.name, Ui.Gold, 34);
+                    var v = cardViews[e.side * 6 + e.slot]; if (v != null) StartCoroutine(Pulse(v));
+                    yield return Wait(0.3f);
+                    if (e.targetSlot >= 0)
+                    {
+                        var t = SlotPos(e.targetSide, e.targetSlot);
+                        StartCoroutine(e.cards[e.targetSide * 6 + e.targetSlot].HasValue ? Slash(new Vector2(t.x + Ui.CardW / 2, t.y + Ui.CardH / 2), Color.white) : Slash(new Vector2(FigureX[e.targetSide], FloorY - figureH[e.targetSide] * 0.5f), Ui.Bad));
+                    }
                     continue;
                 }
                 // 파괴된 카드는 여파(메아리)가 끝날 때까지 내구도 0으로 남아 보인다.
@@ -192,14 +214,15 @@ namespace LostZone.Game
                 if (e.text != "" && e.type != EventType.CardHit) banner.text = e.text;
                 if (e.targetSlot >= 0)
                 {
-                    if (e.type == EventType.BodyHit) { MoveFigure(e.targetSide, false); FloatAt(FigureX[e.targetSide], FloorY - 150, "-" + e.amount, Ui.Bad, 64); }
-                    else if (e.type == EventType.CardHit) Float(e.targetSide, e.targetSlot, "-" + e.amount, Ui.Bad);
-                    else if (e.type == EventType.Destroyed) Float(e.targetSide, e.targetSlot, "파괴", Ui.Bad);
-                    else if (e.type == EventType.Blocked) Float(e.targetSide, e.targetSlot, "막음", Ui.Gold);
+                    // 맞는 쪽: 카드가 버티면 막고, 부서지면 막다가 무너지고, 빈 자리면 몸으로 맞는다.
+                    if (e.type == EventType.BodyHit) { Act(e.targetSide, Pose.Hit); FloatAt(FigureX[e.targetSide], FloorY - 150, "-" + e.amount, Ui.Bad, 64); }
+                    else if (e.type == EventType.CardHit) { Act(e.targetSide, Pose.Guard); Float(e.targetSide, e.targetSlot, "-" + e.amount, Ui.Bad); }
+                    else if (e.type == EventType.Destroyed) { Act(e.targetSide, Pose.Break); Float(e.targetSide, e.targetSlot, "파괴", Ui.Bad); }
+                    else if (e.type == EventType.Blocked) { Act(e.targetSide, Pose.Guard); Float(e.targetSide, e.targetSlot, "막음", Ui.Gold); }
                     else if (e.type == EventType.Reborn) Float(e.targetSide, e.targetSlot, "환생", Ui.Good);
                 }
                 if (e.type == EventType.Howl) Float(0, e.slot, "울음!", Ui.Good);
-                yield return Wait(e.type == EventType.TurnStart || e.type == EventType.Skip ? 0.6f : e.type == EventType.BodyHit || e.type == EventType.CardHit ? 0.3f : 0.4f);
+                yield return Wait(e.type == EventType.TurnStart || e.type == EventType.Skip ? 0.6f : e.type == EventType.BodyHit || e.type == EventType.Destroyed ? 0.55f : e.type == EventType.CardHit || e.type == EventType.Blocked ? 0.4f : 0.4f);
             }
             if (events.Count > 0) DrawState(events[events.Count - 1]);
             DrawLog();
@@ -209,6 +232,7 @@ namespace LostZone.Game
             {
                 int loser = r == BattleResult.Win ? 1 : 0;
                 if (figureMove[loser] != null) StopCoroutine(figureMove[loser]);
+                var arm = figures[loser].Find("Arm"); if (arm != null) arm.localRotation = Quaternion.identity; figures[loser].localScale = figureScale[loser];
                 bool beast = loser == 1 && Fight.enemy.shape == FigureShape.Beast; // 짐승은 뒤집어 눕힌다
                 figures[loser].localRotation = Quaternion.Euler(0, 0, beast ? 180 : loser == 0 ? 80 : -80);
                 figures[loser].anchoredPosition = new Vector2(FigureX[loser], -(FloorY - 8) + (beast ? figureH[loser] * 0.6f : 20));
@@ -247,25 +271,94 @@ namespace LostZone.Game
 
         IEnumerator Wait(float t)
         {
-            for (float s = 0; s < t && !skip; s += Time.deltaTime * speed) yield return null;
+            for (float s = 0; s < t; s += Time.deltaTime * speed) yield return null;
         }
 
-        IEnumerator Lunge(BattleEvent e)
+        IEnumerator Pulse(RectTransform v)
         {
-            var v = cardViews[e.side * 6 + e.slot];
-            if (v == null) yield break;
             v.SetAsLastSibling();
-            var home = v.anchoredPosition;
-            var t = SlotPos(e.targetSide, e.targetSlot);
-            var to = new Vector2(t.x + Ui.CardW / 2, -t.y - Ui.CardH / 2);
-            var hit = Vector2.Lerp(home, to, 0.6f);
-            for (float s = 0; s < 1 && !skip; s += Time.deltaTime * speed / 0.22f) { v.anchoredPosition = Vector2.Lerp(home, hit, s * s); yield return null; }
-            StartCoroutine(Return(v, hit, home));
+            for (float s = 0; s < 1 && v != null; s += Time.deltaTime * speed / 0.35f) { v.localScale = Vector3.one * (1 + 0.1f * Mathf.Sin(s * Mathf.PI)); yield return null; }
+            if (v != null) v.localScale = Vector3.one;
         }
-        IEnumerator Return(RectTransform v, Vector2 from, Vector2 home)
+
+        /// <summary>맞은 자리에 남는 베기 자국</summary>
+        IEnumerator Slash(Vector2 c, Color col)
         {
-            for (float s = 0; s < 1 && v != null; s += Time.deltaTime * speed / 0.2f) { v.anchoredPosition = Vector2.Lerp(from, home, s); yield return null; }
-            if (v != null) v.anchoredPosition = home;
+            var g = Ui.Rect(root, "Slash", c.x, c.y, 0, 0); var lines = new List<Image>();
+            for (int i = -1; i <= 1; i++)
+            {
+                var l = Ui.Box(g, -90, i * 26 - 4, 180, 8, col); l.rectTransform.localRotation = Quaternion.Euler(0, 0, 35); lines.Add(l);
+            }
+            for (float s = 0; s < 1; s += Time.deltaTime * speed / 0.3f)
+            {
+                g.localScale = new Vector3(0.3f + s, 1, 1);
+                foreach (var l in lines) l.color = new Color(col.r, col.g, col.b, 1 - s * s);
+                yield return null;
+            }
+            Destroy(g.gameObject);
+        }
+
+        /// <summary>캐릭터 앞에 세우는 방어막. 부서지면 조각이 흩어진다.</summary>
+        IEnumerator Shield(int side, bool broken)
+        {
+            float dir = side == 0 ? 1 : -1, h = figureH[side] * 0.95f, cx = FigureX[side] + dir * 95, top = FloorY - 8 - h;
+            var g = Ui.Rect(root, "Guard", cx - 20, top, 40, h); var col = new Color(0.62f, 0.86f, 1f, 0.8f);
+            var parts = new List<Image>();
+            for (int i = 0; i < 4; i++) parts.Add(Ui.Round(g, 0, i * h / 4, 40, h / 4 - 3, col));
+            for (float s = 0; s < 1; s += Time.deltaTime * speed / (broken ? 0.6f : 0.45f))
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    var rt = parts[i].rectTransform; float k = broken ? Mathf.Clamp01((s - 0.3f) / 0.7f) : 0;
+                    rt.anchoredPosition = new Vector2(20 + dir * (k * 120 + i * k * 30), -(i * h / 4 + h / 8) - k * k * 160 * (i % 2 == 0 ? 1 : 0.4f));
+                    rt.localRotation = Quaternion.Euler(0, 0, k * (i % 2 == 0 ? 160 : -120));
+                    parts[i].color = new Color(broken && s > 0.3f ? 1 : col.r, broken && s > 0.3f ? 0.55f : col.g, broken && s > 0.3f ? 0.45f : col.b, col.a * (broken ? 1 - k : s < 0.6f ? 1 : (1 - s) / 0.4f));
+                }
+                yield return null;
+            }
+            Destroy(g.gameObject);
+        }
+
+        readonly Vector3[] figureScale = new Vector3[2];
+        /// <summary>캐릭터의 몸짓. 공격은 뛰어들어 휘두르고, 막기는 몸을 굳히고, 방어 실패는 휘청이고, 직접 맞으면 크게 밀려난다.</summary>
+        void Act(int side, Pose pose)
+        {
+            if (figureMove[side] != null) StopCoroutine(figureMove[side]);
+            if (figureScale[side] == Vector3.zero) figureScale[side] = figures[side].localScale;
+            if (pose == Pose.Guard || pose == Pose.Break) StartCoroutine(Shield(side, pose == Pose.Break));
+            figureMove[side] = StartCoroutine(PoseMotion(side, pose));
+        }
+        IEnumerator PoseMotion(int side, Pose pose)
+        {
+            var f = figures[side]; var arm = f.Find("Arm"); var home = new Vector2(FigureX[side], -(FloorY - 8)); float dir = side == 0 ? 1 : -1;
+            var baseScale = figureScale[side]; float dur = pose == Pose.Attack ? 0.55f : pose == Pose.Guard ? 0.4f : 0.65f;
+            for (float s = 0; s < 1; s += Time.deltaTime * speed / dur)
+            {
+                float x = 0, rot = 0, armRot = 0, squash = 1;
+                switch (pose)
+                {
+                    case Pose.Attack: // 움츠렸다가 뛰어들며 휘두르고 돌아온다
+                        if (s < 0.3f) { float k = s / 0.3f; x = -25 * k; rot = 8 * k; armRot = 75 * k; }
+                        else if (s < 0.55f) { float k = (s - 0.3f) / 0.25f; x = -25 + 215 * k; rot = 8 - 22 * k; armRot = 75 - 175 * k; }
+                        else { float k = (s - 0.55f) / 0.45f; x = 190 * (1 - k); rot = -14 * (1 - k); armRot = -100 * (1 - k); }
+                        break;
+                    case Pose.Guard: // 무기를 앞으로 들어 막고 조금 밀린다
+                        { float a = Mathf.Sin(s * Mathf.PI); x = -22 * a; rot = 5 * a; armRot = -55 * a; squash = 1 - 0.04f * a; }
+                        break;
+                    case Pose.Break: // 막다가 무너져 휘청인다
+                        { float a = Mathf.Sin(s * Mathf.PI); float k = Mathf.Clamp01((s - 0.3f) / 0.7f); x = s < 0.3f ? -15 * s / 0.3f : -15 - 60 * Mathf.Sin(k * Mathf.PI); rot = s < 0.3f ? 4 : 4 + 14 * Mathf.Sin(k * Mathf.PI * 3) * (1 - k); armRot = s < 0.3f ? -55 : -55 + 140 * Mathf.Sin(k * Mathf.PI); squash = 1 - 0.05f * a; }
+                        break;
+                    default: // 몸으로 맞는다
+                        { float a = Mathf.Sin(s * Mathf.PI); x = -95 * a + Mathf.Sin(s * 50) * 7 * (1 - s); rot = 20 * a; armRot = 60 * a; squash = 1 - 0.1f * a; }
+                        break;
+                }
+                f.anchoredPosition = home + new Vector2(dir * x, 0); f.localRotation = Quaternion.Euler(0, 0, rot);
+                f.localScale = new Vector3(baseScale.x, baseScale.y * squash, 1);
+                if (arm != null) arm.localRotation = Quaternion.Euler(0, 0, armRot);
+                yield return null;
+            }
+            f.anchoredPosition = home; f.localRotation = Quaternion.identity; f.localScale = baseScale;
+            if (arm != null) arm.localRotation = Quaternion.identity;
         }
 
         void Float(int side, int slot, string s, Color c)
@@ -281,24 +374,6 @@ namespace LostZone.Game
             t.gameObject.AddComponent<Outline>().effectDistance = new Vector2(3, -3);
             StartCoroutine(FloatUp(t));
         }
-        /// <summary>공격하면 상대 쪽으로 나서고, 맞으면 흔들리며 밀려난다.</summary>
-        void MoveFigure(int side, bool attack)
-        {
-            if (figureMove[side] != null) StopCoroutine(figureMove[side]);
-            figureMove[side] = StartCoroutine(FigureMotion(figures[side], side, attack));
-        }
-        IEnumerator FigureMotion(RectTransform f, int side, bool attack)
-        {
-            var home = new Vector2(FigureX[side], -(FloorY - 8)); float toFoe = side == 0 ? 1 : -1;
-            for (float s = 0; s < 1; s += Time.deltaTime * speed / 0.35f)
-            {
-                float arc = Mathf.Sin(s * Mathf.PI);
-                f.anchoredPosition = home + new Vector2(attack ? toFoe * 45 * arc : -toFoe * 30 * arc + Mathf.Sin(s * 40) * 8 * (1 - s), 0);
-                yield return null;
-            }
-            f.anchoredPosition = home;
-        }
-
         IEnumerator FloatUp(Text t)
         {
             var from = t.rectTransform.anchoredPosition;

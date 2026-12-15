@@ -25,6 +25,8 @@ namespace LostZone.Game
             if (round) i.sprite = Ui.Circle;
             i.rectTransform.localRotation = Quaternion.Euler(0, 0, rot);
         }
+        /// <summary>(x, y)를 축으로 도는 묶음. 안의 도형은 축 기준 좌표로 그린다.</summary>
+        static RectTransform Arm(Transform p, float x, float y) { return Ui.Rect(p, "Arm", x, -y, 0, 0); }
         static Color Dark(Color c, float f = 0.6f) { return new Color(c.r * f, c.g * f, c.b * f); }
 
         /// <summary>야수 조련사와 작은 짐승 동료.</summary>
@@ -42,8 +44,9 @@ namespace LostZone.Game
             Part(r, -12, 70, 62, 84, Dark(a), false, -8);                       // 망토
             Part(r, -13, 0, 18, 66, Dark(cloth)); Part(r, 13, 0, 18, 66, cloth); // 다리
             Part(r, 0, 58, 52, 74, cloth); Part(r, 0, 84, 52, 12, a);            // 몸통, 띠
-            Part(r, 30, 78, 15, 52, skin, false, 35);                            // 팔
-            Part(r, 48, 6, 7, 172, Ui.Hex(0x8a6a48)); Part(r, 48, 168, 24, 24, a, true); // 지팡이
+            var arm = Arm(r, 22, 122);                                           // 어깨를 축으로 휘두른다
+            Part(arm, 8, -44, 15, 52, skin, false, 35);                          // 팔
+            Part(arm, 26, -116, 7, 172, Ui.Hex(0x8a6a48)); Part(arm, 26, 46, 24, 24, a, true); // 지팡이
             int hair = index % 3;
             if (index >= 7) Part(r, 0, 120, 104, 96, new Color(1f, 0.85f, 0.4f, 0.35f), true); // SSR 후광
             if (hair == 1) Part(r, -20, 122, 18, 64, Dark(a, 0.8f), true, 12);  // 묶은 머리
@@ -68,7 +71,7 @@ namespace LostZone.Game
                 case FigureShape.Machine:
                     Part(r, -34, 0, 30, 50, Dark(main)); Part(r, 34, 0, 30, 50, Dark(main));
                     Part(r, 0, 44, 122, 92, main); Part(r, 0, 66, 76, 12, Dark(main)); Part(r, 0, 88, 76, 12, Dark(main));
-                    Part(r, 74, 62, 60, 24, Dark(main)); Part(r, -72, 56, 24, 70, Dark(main));
+                    var gun = Arm(r, 50, 74); Part(gun, 24, -12, 60, 24, Dark(main)); Part(r, -72, 56, 24, 70, Dark(main));
                     Part(r, 6, 136, 70, 46, main); Part(r, 18, 150, 34, 14, eye);
                     break;
                 default:
@@ -76,8 +79,9 @@ namespace LostZone.Game
                     Part(r, -16, 22, lord ? 120 : 64, 120, Dark(main), false, -6);
                     Part(r, -16, 0, 22, 62, Dark(main)); Part(r, 16, 0, 22, 62, Dark(main, 0.75f));
                     Part(r, 0, 54, lord ? 88 : 60, 84, main);
-                    Part(r, 40, 66, 18, 60, Dark(main, 0.8f), false, 40);
-                    Part(r, 70, 40, lord ? 16 : 9, lord ? 150 : 96, Ui.Hex(0xa9afbb), false, -18);
+                    var hand = Arm(r, 26, 116);
+                    Part(hand, 14, -50, 18, 60, Dark(main, 0.8f), false, 40);
+                    Part(hand, 44, -76, lord ? 16 : 9, lord ? 150 : 96, Ui.Hex(0xa9afbb), false, -18);
                     Part(r, 2, 130, 52, 54, Dark(main, 0.8f), true);
                     Part(r, 12, 152, 9, 7, eye, true); Part(r, 24, 152, 9, 7, eye, true);
                     if (lord) for (int i = -1; i <= 1; i++) Part(r, 2 + i * 18, 174, 14, 32 - Mathf.Abs(i) * 8, Ui.Gold, false, -i * 12);

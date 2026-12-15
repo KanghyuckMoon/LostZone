@@ -57,7 +57,9 @@ namespace LostZone.Core
         public int[] mats = new int[Mats.Grades];
         public int core, lord;
         /// <summary>설계도 연구에 드는 연구 자료와 날짜, 필요한 연구소 단계</summary>
-        public int notes, days, lab;
+        public int notes, lab;
+        /// <summary>설계도 연구 시간(분, 현실 시간)</summary>
+        public int minutes = 30;
     }
 
     public enum Facility { Lab, Reroll, Clinic, Camp, Bench }

@@ -145,21 +145,21 @@ namespace LostZone.Game
             if (!Meta.Researching) return;
             int cost = Meta.ResearchSkipCost(Data); string name = Meta.ResearchName(Data);
             Ui.Round(p, 340, 955, 1520, 100, Ui.Hex(0x24405a));
-            Ui.Label(p, 380, 955, 950, 100, "연구 중   <b>" + name + "</b>   " + Ui.Tag(Ui.Accent, Meta.researchDaysLeft + "일 남음"), 28);
+            Clock(p, 380, 955, 950, 100, () => "연구 중   <b>" + name + "</b>   " + Ui.Tag(Ui.Accent, Names.Time(MetaState.Left(Meta.researchEnd)) + " 남음"), 28, null, TextAnchor.MiddleLeft);
             Ui.Button(p, 1500, 967, 340, 76, "즉시 완료  " + Ui.Tag(Crystal, cost.ToString()), () => { if (Meta.SkipResearch(Data)) { Save(); HubLog("skip_research", name, cost); ShowHub("연구소", name + " 연구 완료"); } }, Ui.Hex(0x2f7f8a), Meta.crystals >= cost, 26).name = "Skip research";
         }
 
-        void StudyFooter(Transform r, int notes, int days, bool can, Action start)
+        void StudyFooter(Transform r, int notes, long seconds, bool can, Action start)
         {
             Glyph(r, 250, 385, 56, "notes"); Ui.Label(r, 290, 350, 200, 70, Ui.Tag(Meta.notes >= notes ? Ui.Good : Ui.Bad, Meta.notes.ToString()) + " / " + notes, 30);
-            Ui.Label(r, 500, 350, 200, 70, "출전 " + days + "회", 30);
+            Ui.Label(r, 500, 350, 260, 70, Names.Time(seconds), 30);
             Ui.Button(r, 200, 460, 400, 100, Meta.Researching ? "다른 연구 중" : "연구한다", start, Ui.Primary, can, 32).name = "Study";
         }
         void ShowStudy(string id)
         {
             var e = Data.Equip(id); var t = Data.tuning.craft[e.star - 1]; var r = Popup("설계도 연구", 800, 600);
             Item(r, 50, 110, 170, "e" + id); Ui.Label(r, 250, 105, 520, 180, Ui.Stars(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 23);
-            StudyFooter(r, t.notes, t.days, Meta.CanResearch(Data, id), () => { if (Meta.StartResearch(Data, id)) { Save(); ShowHub("연구소", e.name + " 연구 시작"); } });
+            StudyFooter(r, t.notes, t.minutes * 60L, Meta.CanResearch(Data, id), () => { if (Meta.StartResearch(Data, id)) { Save(); ShowHub("연구소", e.name + " 연구 시작"); } });
         }
         void ShowFacility(Facility f)
         {
@@ -168,7 +168,7 @@ namespace LostZone.Game
             if (f == Facility.Lab) text += "\n지금 " + Data.tuning.craft.Count(c => c.lab <= lv) + "성까지";
             Ui.Label(r, 60, 110, 680, 60, cost > 0 ? "다음 단계" : "최고 단계", 24, Ui.Dim, TextAnchor.MiddleCenter);
             Ui.Label(r, 60, 170, 680, 150, text + (Meta.Level(Facility.Lab) < t.lab ? "\n" + Ui.Tag(Ui.Bad, "연구소 " + t.lab + "단계 필요") : ""), 29, null, TextAnchor.MiddleCenter);
-            if (cost > 0) StudyFooter(r, cost, lv + 1, Meta.CanUpgrade(Data, f), () => { if (Meta.StartUpgrade(Data, f)) { Save(); ShowHub("연구소", t.name + " 연구 시작"); } });
+            if (cost > 0) StudyFooter(r, cost, Meta.UpgradeSeconds(Data, f), Meta.CanUpgrade(Data, f), () => { if (Meta.StartUpgrade(Data, f)) { Save(); ShowHub("연구소", t.name + " 연구 시작"); } });
         }
 
         // ---------- 치료시설 ----------
@@ -185,13 +185,14 @@ namespace LostZone.Game
                 Ui.Label(t, x + 30, 455, 375, 170, string.Join("\n", c.injuries.Take(3).Select(j => Ui.Tag(Ui.Bad, j.Name))) + (c.injuries.Count > 3 ? "  외 " + (c.injuries.Count - 3) : ""), 27, null, TextAnchor.MiddleCenter);
                 if (c.InTreatment)
                 {
-                    Ui.Label(t, x + 30, 630, 375, 50, c.treatDaysLeft + "일 남음", 26, Ui.Accent, TextAnchor.MiddleCenter, true);
+                    Clock(t, x + 30, 630, 375, 50, () => Names.Time(MetaState.Left(c.treatEnd)) + " 남음", 26, Ui.Accent, TextAnchor.MiddleCenter, true);
                     Ui.Button(t, x + 30, 690, 375, 92, "즉시 완료  " + Ui.Tag(Crystal, cost.ToString()), () => { if (Meta.SkipTreatment(Data, c)) { Save(); HubLog("skip_treatment", c.id, cost); ShowHub("치료시설", ShortName(c) + " 치료 완료"); } }, Ui.Hex(0x2f7f8a), Meta.crystals >= cost, 27).name = "Skip treat " + i;
                 }
                 else
                 {
-                    Ui.Label(t, x + 30, 630, 375, 50, "출전 " + Meta.TreatDays(Data, c) + "회 동안 쉰다", 23, Ui.Dim, TextAnchor.MiddleCenter);
-                    Ui.Button(t, x + 30, 690, 375, 92, "치료 맡기기", () => { Meta.StartTreatment(Data, c); Save(); ShowHub("치료시설", "장비는 보관함으로 돌아갔다"); }, Ui.Primary, true, 29).name = "Treat " + i;
+                    int gold = Meta.TreatCost(Data, c);
+                    Ui.Label(t, x + 30, 630, 375, 50, "결손 " + c.Severity + "단계, " + Names.Time(Meta.TreatSeconds(Data, c)), 23, Ui.Dim, TextAnchor.MiddleCenter);
+                    Ui.Button(t, x + 30, 690, 375, 92, "치료 맡기기  " + (gold == 0 ? Ui.Tag(Ui.Good, "무료") : Ui.Tag(Meta.gold >= gold ? Ui.Gold : Ui.Bad, "골드 " + gold)), () => { if (Meta.StartTreatment(Data, c)) { Save(); HubLog("treat", c.id, gold); ShowHub("치료시설", "장비는 보관함으로 돌아갔다"); } }, Ui.Primary, Meta.CanTreat(Data, c), 27).name = "Treat " + i;
                 }
             }
         }

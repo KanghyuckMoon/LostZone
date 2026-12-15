@@ -16,7 +16,7 @@ namespace LostZone.Core
         public int[] shopWeight = { 42, 35, 18, 5 }, shopStock = { 10, 5, 2, 1 };
 
         // 크리스탈
-        public int startCrystals = 1500, pullCost = 150, treatSkipPerDay = 30, researchSkipPerDay = 40;
+        public int startCrystals = 1500, pullCost = 150, treatSkip = 30, researchSkip = 20; // 즉시 완료는 남은 30분마다
         /// <summary>일반, 고급, 희귀 재료 묶음의 개수와 가격</summary>
         public int[] crystalMatCount = { 10, 5, 2 }, crystalMatPrice = { 30, 60, 120 };
         /// <summary>시험용 결제 묶음. 실제 결제는 없다.</summary>
@@ -27,7 +27,7 @@ namespace LostZone.Core
         public int pity = 60;
 
         // 레벨과 승급
-        public int levelsPerDurability = 5, levelsPerPower = 10, startDeckSize = 6, startDeckCopies = 2;
+        public int levelsPerDurability = 2, levelsPerPower = 4, startDeckSize = 6, startDeckCopies = 2;
         public int[] rankBudget = { 6, 8, 10, 13, 16, 20 }, rankCost = { 1, 2, 3, 5, 8 };
         public int bossSeals = 1;
 
@@ -42,7 +42,7 @@ namespace LostZone.Core
 
         // 장비 개조: 첫 번째, 두 번째, 세 번째에 드는 재료 등급과 개수
         public int[] modGrade = { 1, 2, 3 }, modCount = { 5, 3, 2 };
-        public int modHp = 3, modPowerStar = 4;
+        public int modHp = 8, modDurability = 2, modPower = 2, modPowerStar = 4;
     }
 
     public enum QuestKind { Deploy, Win, Danger, Altar, Craft, Escape, Boss, Daily }
@@ -88,7 +88,7 @@ namespace LostZone.Core
         public static string Base(string key) { int i = key.IndexOf('+'); return i < 0 ? key : key.Substring(0, i); }
         public static string Of(string key) { int i = key.IndexOf('+'); return i < 0 ? "" : key.Substring(i + 1); }
         public static string Add(string key, char mod) { return Base(key) + "+" + Of(key) + mod; }
-        public static string Name(GameTuning t, char m) { return m == 'H' ? "본체 체력 +" + t.growth.modHp : m == 'D' ? "카드 내구도 +1" : "카드 위력 +1"; }
+        public static string Name(GameTuning t, char m) { return m == 'H' ? "본체 체력 +" + t.growth.modHp : m == 'D' ? "카드 내구도 +" + t.growth.modDurability : "카드 위력 +" + t.growth.modPower; }
         public static bool Fits(GameTuning t, EquipDef e, char m) { return Of(e.id).IndexOf(m) < 0 && (m != 'P' || e.star >= t.growth.modPowerStar); }
     }
 
@@ -188,9 +188,9 @@ namespace LostZone.Core
 
         // ---------- 크리스탈 ----------
         public bool Spend(int n) { if (n <= 0 || crystals < n) return false; crystals -= n; return true; }
-        public int TreatSkipCost(GameData d, CharacterState c) { return c.treatDaysLeft * d.tuning.growth.treatSkipPerDay; }
+        public int TreatSkipCost(GameData d, CharacterState c) { return Halves(c.treatEnd) * d.tuning.growth.treatSkip; }
         public bool SkipTreatment(GameData d, CharacterState c) { if (!c.InTreatment || !Spend(TreatSkipCost(d, c))) return false; FinishTreatment(c); return true; }
-        public int ResearchSkipCost(GameData d) { return Researching ? researchDaysLeft * d.tuning.growth.researchSkipPerDay : 0; }
+        public int ResearchSkipCost(GameData d) { return Researching ? Halves(researchEnd) * d.tuning.growth.researchSkip : 0; }
         public bool SkipResearch(GameData d) { if (!Spend(ResearchSkipCost(d))) return false; FinishResearch(); return true; }
         public bool BuyCrystalMats(GameData d, MatLine line, int grade)
         {

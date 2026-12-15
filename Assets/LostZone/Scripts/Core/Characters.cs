@@ -30,6 +30,7 @@ namespace LostZone.Core
                 c.cards.Add(new CardDef { id = id, name = b.name, star = b.star, unique = true, starter = b.starter, power = p, durability = hp, keywords = k, effect = f, value = v, text = text, questGoal = q });
             }
             const string first = "매 전투 첫 손패에 반드시 포함", kill = "공격으로 적 카드를 파괴하면 야수 울음 {v}회", dead = "메아리: 야수 울음 {v}회";
+            const string grow = "집결: 이번 스테이지 동안 이 카드 위력 +{v}, 내구도 +{v}";
             const string left = "집결: 왼쪽에 고유 카드가 있으면 야수 울음 {v}회", right = "집결: 오른쪽에 고유 카드가 있으면 야수 울음 {v}회";
 
             Who("H1", "아린", Grade.Base, "균형", "기본 고유 카드를 그대로 쓴다");
@@ -38,7 +39,7 @@ namespace LostZone.Core
             V("U01", 2, 5, K.Taunt, F.FirstHand, 0, "도발. " + first);
             V("U02", 2, 5, K.Taunt, text: "도발");
             V("U04", 1, 4, K.Taunt | K.Deathrattle, F.HowlOnDeath, 1, "도발, " + dead);
-            V("U06", 2, 5, K.Quest, F.QuestUniqueAttacks, 1, "임무: 고유 카드가 {q}회 공격하면 위력 +{v}", 3);
+            V("U06", 2, 6, K.Rally, F.RallyGrow, 1, grow);
             V("U08", 2, 5, K.Rally | K.Taunt, F.RallyHowlLeftUnique, 1, "도발, " + left);
             V("U09", 2, 6, K.Tough | K.Taunt, F.ShieldAtHowls, 0, "튼튼함, 도발. 누적 울음 {q}회 이상이면 보호막", 3);
             V("U12", 2, 7, K.Rally | K.Taunt, F.RallyHowl, 2, "도발, 집결: 야수 울음 {v}회");
@@ -98,7 +99,7 @@ namespace LostZone.Core
             V("U02", 3, 4, K.Taunt | K.Reborn, text: "도발, 환생");
             V("U04", 1, 3, K.Deathrattle | K.Reborn, F.HowlOnDeath, 1, "환생, " + dead);
             V("U05", 2, 2, K.Windfury | K.Reborn, text: "질풍, 환생");
-            V("U06", 2, 5, K.Quest | K.Reborn, F.QuestUniqueAttacks, 1, "환생, 임무: 고유 카드가 {q}회 공격하면 위력 +{v}", 3);
+            V("U06", 2, 5, K.Rally | K.Reborn, F.RallyGrow, 1, "환생, " + grow);
             V("U07", 3, 4, K.Battlecry | K.Reborn, F.BattlecryShieldLeft, 0, "환생, 함성: 왼쪽 카드에 이번 전투 보호막 부여");
             V("U08", 4, 3, K.Rally | K.Reborn, F.RallyHowlLeftUnique, 1, "환생, " + left);
             V("U09", 2, 5, K.Tough | K.Taunt | K.Reborn, F.ShieldAtHowls, 0, "튼튼함, 도발, 환생. 누적 울음 {q}회 이상이면 보호막", 3);

@@ -163,7 +163,7 @@ namespace LostZone.Core
             howls++;
             var targets = T.howlAffectsWholeDeck || field == null ? AllCards : field;
             foreach (var c in targets)
-                if (c != null && c.Alive && c.def.unique) { c.permPower++; c.permDurability++; }
+                if (c != null && c.Alive && c.def.unique) { c.permPower += T.howlPower; c.permDurability += T.howlDurability; }
         }
 
         // ---------- 보상 ----------
@@ -268,7 +268,7 @@ namespace LostZone.Core
             foreach (var id in Usable.Select(c => c.def.id).Distinct()) if (!m.Collected(data, id)) { m.collected.Add(id); newCards.Add(id); }
             m.Count(QuestKind.Escape); if (boss) m.Count(QuestKind.Boss);
             Tally(m, T.growth.expEscape + (boss ? T.growth.expBoss : 0));
-            m.PassDay();
+            m.day++;
             return up;
         }
 
@@ -278,16 +278,18 @@ namespace LostZone.Core
             accountUp = m.AddAccountExp(data, accountExp);
         }
 
+        /// <summary>사망해도 남는 장비. 출전할 때 잠긴 칸에 끼고 나간 것이며, 도중에 갈아 끼웠어도 그 장비가 남는다.</summary>
+        public string Kept { get { return T.equipLock && character.lockedSlot > 0 ? character.equipped[character.lockedSlot - 1] : ""; } }
         public Injury Die(MetaState m)
         {
             finished = true;
-            for (int i = 0; i < 6; i++) character.equipped[i] = "";
+            for (int i = 0; i < 6; i++) if (!T.equipLock || !character.Locked(i)) character.equipped[i] = "";
             bool phys = rng.Chance(T.physicalInjuryChance);
             int kind = rng.Next(phys ? 6 : 4);
             character.AddInjury(phys, kind);
             m.deaths++;
             Tally(m, T.growth.expDeath);
-            m.PassDay();
+            m.day++;
             return character.injuries.Find(i => i.physical == phys && i.kind == kind);
         }
     }

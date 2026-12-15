@@ -41,7 +41,14 @@ namespace LostZone.Core
         /// <summary>부위별 장비 id. 빈 문자열이면 없음.</summary>
         public string[] equipped = { "", "", "", "", "", "" };
         public List<Injury> injuries = new List<Injury>();
+        /// <summary>치료가 끝나는 때(유닉스 초). 0이면 치료 중이 아니다.</summary>
+        public long treatEnd;
+        /// <summary>예전 세이브의 남은 날. 읽을 때 시간으로 바꾼다.</summary>
         public int treatDaysLeft;
+        /// <summary>사망해도 지키는 장비 칸 + 1. 0이면 없음.</summary>
+        public int lockedSlot;
+        public bool Locked(int slot) { return lockedSlot == slot + 1; }
+        public int Severity { get { int n = 0; foreach (var i in injuries) n += i.severity; return n; } }
         /// <summary>승급 단계와 시작 덱(카드 id). 비어 있으면 기본 시작 카드를 쓴다.</summary>
         public int rank;
         public List<string> startDeck = new List<string>();
@@ -57,7 +64,7 @@ namespace LostZone.Core
             return level - before;
         }
 
-        public bool InTreatment { get { return treatDaysLeft > 0; } }
+        public bool InTreatment { get { return treatEnd > 0; } }
         public bool SlotBlocked(int slot) { return injuries.Exists(i => i.physical && i.kind == slot); }
         public int Mental(MentalInjury m)
         {
@@ -91,7 +98,14 @@ namespace LostZone.Core
         public int[] facilities = new int[4];
         /// <summary>진행 중인 연구. 장비 id 또는 "F" + 시설 번호, 없으면 빈 문자열.</summary>
         public string research = "";
-        public int researchDaysLeft;
+        public long researchEnd;
+        public int researchDaysLeft; // 예전 세이브
+        /// <summary>지금 시각(유닉스 초). 테스트가 바꿔 끼운다.</summary>
+        public static Func<long> Clock = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        public static long Left(long end) { return Math.Max(0, end - Clock()); }
+        static int Halves(long end) { return (int)((Left(end) + 1799) / 1800); }
+        /// <summary>이미 설명한 키워드와 안내</summary>
+        public List<string> seen = new List<string>();
 
         public static MetaState New(GameData d)
         {
@@ -117,9 +131,14 @@ namespace LostZone.Core
             }
             Predicate<string> gone = id => !d.equips.Exists(q => q.id == Mods.Base(id));
             stash.RemoveAll(gone); blueprints.RemoveAll(gone); known.RemoveAll(gone);
-            if (research != "" && research[0] != 'F' && gone(research)) { research = ""; researchDaysLeft = 0; }
+            if (research != "" && research[0] != 'F' && gone(research)) { research = ""; researchEnd = 0; }
             foreach (var c in characters) for (int i = 0; i < 6; i++) if (c.equipped[i] != "" && gone(c.equipped[i])) c.equipped[i] = "";
             foreach (var id in d.tuning.startingEquips) if (!OwnedBlueprints.Contains(id)) known.Add(id);
+            if (seen == null) seen = new List<string>();
+            // 예전의 하루는 30분으로 친다.
+            if (Researching && researchEnd == 0) researchEnd = Clock() + Math.Max(1, researchDaysLeft) * 1800;
+            researchDaysLeft = 0;
+            foreach (var c in characters) { if (c.treatDaysLeft > 0) c.treatEnd = Clock() + c.treatDaysLeft * 1800; c.treatDaysLeft = 0; }
             NormalizeGrowth(d);
         }
 
@@ -140,7 +159,7 @@ namespace LostZone.Core
         {
             if (!CanResearch(d, id)) return false;
             blueprints.Remove(id); notes -= Craft(d, id).notes;
-            research = id; researchDaysLeft = Craft(d, id).days;
+            research = id; researchEnd = Clock() + Craft(d, id).minutes * 60;
             return true;
         }
         /// <summary>다음 단계에 드는 연구 자료. 최고 단계면 0.</summary>
@@ -149,9 +168,10 @@ namespace LostZone.Core
         public bool StartUpgrade(GameData d, Facility f)
         {
             if (!CanUpgrade(d, f)) return false;
-            notes -= UpgradeCost(d, f); research = "F" + (int)f; researchDaysLeft = Level(f) + 1;
+            notes -= UpgradeCost(d, f); research = "F" + (int)f; researchEnd = Clock() + UpgradeSeconds(d, f);
             return true;
         }
+        public long UpgradeSeconds(GameData d, Facility f) { return (Level(f) + 1) * d.tuning.facilityMinutes * 60; }
         public string ResearchName(GameData d)
         {
             if (!Researching) return "";
@@ -162,7 +182,7 @@ namespace LostZone.Core
         {
             if (!Researching) return;
             if (research[0] == 'F') facilities[int.Parse(research.Substring(1))]++; else { known.Add(research); studied++; }
-            research = ""; researchDaysLeft = 0;
+            research = ""; researchEnd = 0;
         }
 
         public static int[] CraftCost(GameData d, string id)
@@ -220,29 +240,32 @@ namespace LostZone.Core
             c.equipped[slot] = "";
         }
 
-        public int TreatDays(GameData d, CharacterState c)
+        public long TreatSeconds(GameData d, CharacterState c) { return c.Severity * d.tuning.treatMinutes * 60L * (100 - Effect(d, Facility.Clinic)) / 100; }
+        public int TreatCost(GameData d, CharacterState c) { return d.tuning.TreatGold(c.Severity); }
+        public bool CanTreat(GameData d, CharacterState c) { return c.injuries.Count > 0 && !c.InTreatment && gold >= TreatCost(d, c); }
+        public bool StartTreatment(GameData d, CharacterState c)
         {
-            int n = 0;
-            foreach (var i in c.injuries) n += i.severity * d.tuning.treatDaysPerSeverity;
-            return n == 0 ? 0 : Math.Max(1, n - Effect(d, Facility.Clinic));
-        }
-        public void StartTreatment(GameData d, CharacterState c)
-        {
-            if (c.injuries.Count == 0 || c.InTreatment) return;
+            if (!CanTreat(d, c)) return false;
+            gold -= TreatCost(d, c);
             for (int s = 0; s < 6; s++) Unequip(c, s);
-            c.treatDaysLeft = Math.Max(1, TreatDays(d, c));
+            c.treatEnd = Clock() + Math.Max(1, TreatSeconds(d, c));
+            return true;
         }
+        /// <summary>같은 칸을 다시 누르면 풀고, 다른 칸을 누르면 옮긴다.</summary>
+        public void ToggleLock(CharacterState c, int slot) { c.lockedSlot = c.Locked(slot) ? 0 : slot + 1; }
 
-        /// <summary>디버그용. 날짜와 상관없이 결손을 모두 없앤다.</summary>
-        public void FinishTreatment(CharacterState c) { c.treatDaysLeft = 0; c.injuries.Clear(); }
+        /// <summary>디버그용. 남은 시간과 상관없이 결손을 모두 없앤다.</summary>
+        public void FinishTreatment(CharacterState c) { c.treatEnd = 0; c.injuries.Clear(); }
 
-        /// <summary>출전 한 번(또는 하루 대기)이 하루다.</summary>
-        public void PassDay()
+        /// <summary>시간이 다 된 치료와 연구를 끝낸다. 끝난 일을 문장으로 돌려준다.</summary>
+        public List<string> Tick(GameData d)
         {
-            day++;
-            if (Researching && --researchDaysLeft <= 0) FinishResearch();
-            foreach (var c in characters)
-                if (c.treatDaysLeft > 0 && --c.treatDaysLeft == 0) c.injuries.Clear();
+            var l = new List<string>(); long now = Clock();
+            if (Researching && researchEnd <= now) { l.Add(ResearchName(d) + " 연구 완료"); FinishResearch(); }
+            foreach (var c in characters) if (c.InTreatment && c.treatEnd <= now) { FinishTreatment(c); l.Add(c.name + " 치료 완료"); }
+            return l;
         }
+        /// <summary>디버그용. 남은 시간을 줄인다.</summary>
+        public void Hurry(long sec) { if (Researching) researchEnd -= sec; foreach (var c in characters) if (c.InTreatment) c.treatEnd = Math.Max(1, c.treatEnd - sec); }
     }
 }

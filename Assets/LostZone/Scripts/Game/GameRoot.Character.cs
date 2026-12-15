@@ -64,7 +64,7 @@ namespace LostZone.Game
             Ui.Label(p, 1170, 590, 660, 90, who == null ? "" : who.text, 26, null, TextAnchor.MiddleLeft);
             if (c.injuries.Count == 0) { Ui.Label(p, 1170, 720, 660, 60, "결손 없음", 27, Ui.Good); return; }
             Ui.Label(p, 1170, 700, 660, 180, string.Join("\n", c.injuries.Take(3).Select(j => Ui.Tag(Ui.Bad, j.Name) + (c.injuries.Count > 3 && j == c.injuries[2] ? "  외 " + (c.injuries.Count - 3) + "개" : ""))), 26, null, TextAnchor.UpperLeft);
-            Ui.Button(p, 1170, 910, 660, 100, c.InTreatment ? "치료 중, " + c.treatDaysLeft + "일 남음" : "치료시설로", () => ShowHub("치료시설"), Ui.Primary, true, 29).name = "To clinic";
+            Ui.Button(p, 1170, 910, 660, 100, c.InTreatment ? "치료 중, " + Names.Time(MetaState.Left(c.treatEnd)) + " 남음" : "치료시설로", () => ShowHub("치료시설"), Ui.Primary, true, 29).name = "To clinic";
         }
 
         void LevelView(Transform p, CharacterState c)
@@ -91,8 +91,13 @@ namespace LostZone.Game
                 if (id != "") Item(p, x + 18, y + 22, 100, "e" + id); else Ui.Label(p, x + 18, y + 22, 100, 100, "+", 60, Ui.Dim, TextAnchor.MiddleCenter);
                 Ui.Label(p, x + 135, y + 22, 180, 100, Ui.Tag(Ui.Dim, Names.Slots[i]), 25);
                 Ui.Label(p, x + 18, y + 135, 290, 60, blocked ? Ui.Tag(Ui.Bad, "결손, 쓸 수 없음") : id == "" ? Ui.Tag(Ui.Dim, "비어 있음") : "<b>" + Data.Equip(id).name + "</b>", 24);
+                if (Data.tuning.equipLock && !blocked && id != "")
+                {
+                    bool on = c.Locked(i);
+                    Ui.Button(p, x + 215, y + 14, 96, 56, on ? "잠김" : "잠금", () => { Meta.ToggleLock(c, k); Save(); ShowHub("상세", c.Locked(k) ? "사망해도 이 장비는 남는다" : "잠금을 풀었다"); }, on ? Ui.Hex(0x9a7a2a) : Glass, !c.InTreatment, 22).name = "Lock " + i;
+                }
             }
-            Ui.Label(p, 1165, 965, 670, 50, c.InTreatment ? "치료 중에는 바꿀 수 없다" : "사망하면 장착한 장비를 모두 잃는다", 22, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Label(p, 1165, 965, 670, 50, c.InTreatment ? "치료 중에는 바꿀 수 없다" : Data.tuning.equipLock ? "사망하면 잠근 장비 1개 말고 모두 잃는다" : "사망하면 장착한 장비를 모두 잃는다", 22, Ui.Dim, TextAnchor.MiddleCenter);
         }
 
         void ShowGearPick(CharacterState c, int slot)
