@@ -16,6 +16,25 @@ namespace LostZone.Game
 
         [Header("글꼴 (비우면 OS의 맑은 고딕)")]
         public Font font;
+        public Font heading;
+        [Tooltip("본문과 숫자에 쓰는 고딕체")] public Font bodyFont;
+        [Header("성소 UI · 장식, 배경, 초상화")]
+        public Sprite[] artwork;
+        Dictionary<string, Sprite> byName;
+
+        public Sprite Find(string key)
+        {
+            if (byName == null)
+            {
+                byName = new Dictionary<string, Sprite>();
+                if (artwork != null)
+                    foreach (var sprite in artwork)
+                        if (sprite != null) byName[sprite.name] = sprite;
+            }
+            return byName.TryGetValue(key, out var value) ? value : null;
+        }
+
+        void OnValidate() => byName = null;
 
         [Header("기본 색")]
         public Color background = Ui.Hex(0x14161c);

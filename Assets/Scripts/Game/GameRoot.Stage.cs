@@ -32,12 +32,12 @@ namespace LostZone.Game
             {
                 case NodeType.Battle: return Ui.Hex(0x7a4a3a);
                 case NodeType.Elite: return Ui.Hex(0xa32e3e);
-                case NodeType.Event: return Ui.Hex(0x5a4a8a);
+                case NodeType.Event: return Ui.Hex(0x574253);
                 case NodeType.Shop: return Ui.Hex(0x8a7430);
                 case NodeType.Camp: return Ui.Hex(0xb0622a);
-                case NodeType.Altar: return Ui.Hex(0x2f7f9a);
-                case NodeType.Burrow: return Ui.Hex(0x2f8a5a);
-                case NodeType.Boss: return Ui.Hex(0xd0203a);
+                case NodeType.Altar: return Ui.Hex(0x486069);
+                case NodeType.Burrow: return Ui.Hex(0x445740);
+                case NodeType.Boss: return Ui.Hex(0x7f2832);
                 default: return Ui.PanelHi;
             }
         }
@@ -51,7 +51,7 @@ namespace LostZone.Game
             if (message != "") mapMessage = message;
             Fight = null;
             var p = NewScreen("Map"); var m = Run.map; TopBar(p, StageName(Run.stage));
-            Ui.Box(p, -400, 76, 2720, 1004, Ui.Hex(0x161a24));
+
             // 본 곳의 한 줄 뒤까지만 넓힌다. 맵의 끝이 어디인지는 알 수 없다.
             int last = m.nodes.Where(n => n.seen).Max(n => n.row); float width = Mathf.Max(1920, 250 + (last + 1) * MapStep);
             var map = Scroll(p, "map", 0, MapTop, 1920, MapH, width, true);
@@ -61,7 +61,7 @@ namespace LostZone.Game
             for (int r = 0; 25 + r * MapStep < width; r++)
             {
                 float k = Mathf.Clamp01(r / 10f); bool on = r == m.Current.row;
-                Ui.Box(map, 25 + r * MapStep, 0, MapStep - 6, MapH, Color.Lerp(Ui.Hex(0x1c2230), Ui.Hex(0x3a1a22), k), "Depth");
+                Ui.Box(map, 25 + r * MapStep, 0, MapStep - 6, MapH, on ? new Color(.85f,.67f,.39f,.11f) : new Color(.3f,.08f,.06f,.23f * k), "Depth");
                 Ui.Label(map, 25 + r * MapStep, 8, MapStep - 6, 42, r == 0 ? "입구" : "깊이 " + r, 22, on ? Ui.Gold : Ui.Dim, TextAnchor.MiddleCenter, on);
             }
 
@@ -70,9 +70,9 @@ namespace LostZone.Game
                 foreach (var i in n.next)
                 {
                     var b = m.nodes[i]; if (!b.seen || n.id == m.current && !b.visited) continue;
-                    Road(n, b, b.visited ? 9 : 4, b.visited ? Ui.Hex(0x8a93a8) : Ui.Hex(0x4a5266));
+                    Road(n, b, b.visited ? 5 : 3, b.visited ? Ui.Hex(0x998773) : Ui.Hex(0x705947));
                 }
-            foreach (var i in m.Current.next) if (!m.nodes[i].visited) { Road(m.Current, m.nodes[i], 16, Ui.Hex(0x4a3a18)); Road(m.Current, m.nodes[i], 8, Ui.Gold); }
+            foreach (var i in m.Current.next) if (!m.nodes[i].visited) { Road(m.Current, m.nodes[i], 6, Ui.Gold); }
 
             foreach (var n in m.nodes.Where(x => x.seen))
             {
@@ -91,7 +91,7 @@ namespace LostZone.Game
                 // 들어가기 전에 나올 재료 계열을 알려 준다.
                 if (n.enemy != null && !n.visited)
                     for (int k = 0; k < n.enemy.lines.Length; k++) Glyph(map, at.x + s / 2 + 28, at.y + (k - (n.enemy.lines.Length - 1) / 2f) * 36, 32, "m" + Mats.Id(n.enemy.lines[k], 0));
-                if (here) Figure.Trainer(map, at.x - s / 2 - 34, at.y + s / 2, 96, Look(Run.character), false);
+                if (here) Ui.Art(map, "Map", at.x - s / 2 - 60, at.y - 26, 52, 52);
             }
 
             float goal = Mathf.Clamp(Pos(m.Current).x - 700, 0, width - 1920);
@@ -100,7 +100,7 @@ namespace LostZone.Game
             Ui.Box(p, 0, 910, 1920, 170, Ui.Panel);
             Ui.Label(p, 50, 915, 1000, 160, mapMessage, 26);
             Ui.Box(p, 1080, 962, 50, 8, Ui.Gold); Ui.Label(p, 1145, 944, 260, 44, "바로 갈 수 있다", 21, Ui.Dim);
-            Ui.Box(p, 1080, 1014, 50, 5, Ui.Hex(0x8a93a8)); Ui.Label(p, 1145, 994, 260, 44, "되돌아가서 간다", 21, Ui.Dim);
+            Ui.Box(p, 1080, 1014, 50, 5, Ui.Hex(0x998773)); Ui.Label(p, 1145, 994, 260, 44, "되돌아가서 간다", 21, Ui.Dim);
             if (m.Current.type == NodeType.Burrow) Ui.Button(p, 1420, 940, 450, 110, "개구멍으로 탈출", () => FinishRun(true, false, "탈출했다"), NodeColor(NodeType.Burrow), true, 34).name = "Escape";
             else if (width > 1925) Ui.Button(p, 1590, 955, 280, 80, "내 위치로", () => StartCoroutine(GlideMap(map, goal)), null, true, 26).name = "Find me";
         }
@@ -127,9 +127,9 @@ namespace LostZone.Game
                     break;
                 case NodeType.Event: Ui.Label(p, cx - s, cy - s, s * 2, s * 2, "?", Mathf.RoundToInt(s * 1.1f), light, TextAnchor.MiddleCenter, true); break;
                 case NodeType.Shop: DockIcon(p, cx, cy, s, "상점"); break;
-                case NodeType.Camp: foreach (int a in new[] { 15, -15 }) Bar(0, 0.4f, 0.9f, 0.13f, Ui.Hex(0x5a3a20), a); Ui.Disc(p, cx, cy + s * 0.08f, s * 0.6f, Ui.Hex(0xe8862e)); Bar(0, -0.16f, 0.4f, 0.4f, Ui.Hex(0xe8862e), 45); Ui.Disc(p, cx, cy + s * 0.14f, s * 0.32f, Ui.Gold); break;
-                case NodeType.Altar: Bar(0, 0.4f, 0.8f, 0.2f, light, 0); Bar(0, -0.12f, 0.48f, 0.48f, Ui.Hex(0x8fe8f8), 45); break;
-                case NodeType.Burrow: Ui.Disc(p, cx, cy, s, Ui.Hex(0x123a26)); Ui.Disc(p, cx, cy + s * 0.08f, s * 0.7f, Color.black); break;
+                case NodeType.Camp: Ui.Art(p, "Camp", cx - s/2, cy - s/2, s, s); break;
+                case NodeType.Altar: Ui.Art(p, "Faith", cx - s/2, cy - s/2, s, s); break;
+                case NodeType.Burrow: Ui.Art(p, "Escape", cx - s/2, cy - s/2, s, s); break;
                 default: Bar(0, 0, 0.62f, 0.9f, light, 0); Bar(0, 0.06f, 0.42f, 0.78f, dark, 0); break;
             }
         }
@@ -177,29 +177,29 @@ namespace LostZone.Game
             loot = s;
             var p = NewScreen("Reward");
             TopBar(p, "승리", false);
-            Ui.Round(p, 560, 130, 800, 720, Ui.Panel);
-            Ui.Round(p, 660, 100, 600, 80, Ui.Hex(0x8a5a2a));
-            Ui.Label(p, 660, 100, 600, 80, "전리품", 40, null, TextAnchor.MiddleCenter, true);
+            Ui.Round(p, 560, 94, 800, 756, Ui.Panel);
+            Ui.Box(p, 590, 232, 740, 1, Ui.Hairline);
+            Ui.Label(p, 660, 110, 600, 80, "전리품", 40, null, TextAnchor.MiddleCenter, true);
             Ui.Label(p, 580, 190, 760, 40, Names.Tier(s.tier) + " 처치   경험치 +" + s.r.exp, 22, Ui.Dim, TextAnchor.MiddleCenter);
             int rows = (s.crystals ? 1 : 0) + (s.gold ? 1 : 0) + (s.orbs ? 1 : 0) + (s.mats ? 1 : 0) + (s.notes ? 1 : 0) + (s.blueprint ? 1 : 0) + s.equips.Count;
             float y = 5, step = 98, h = step - 10; var t = Scroll(p, "reward", 590, 240, 740, 595, rows * step);
-            void Row(string id, Color icon, bool disc, string text, Action take)
+            void Row(string id, string icon, string text, Action take)
             {
                 Ui.Button(t, 10, y, 720, h, "", take, Ui.PanelHi).name = "Loot " + id;
-                if (disc) Ui.Disc(t, 62, y + h / 2, 48, icon); else Ui.Round(t, 40, y + 12, 44, h - 24, icon);
+                Ui.Art(t, icon, 36, y + h / 2 - 26, 52, 52);
                 Ui.Label(t, 120, y, 590, h, text, 25);
                 y += step;
             }
-            if (s.crystals) Row("crystal", Crystal, true, "크리스탈 " + s.r.crystals + "   " + Ui.Tag(Ui.Gold, "첫 처치 보상"), () => { TakeLoot(s, "crystal"); ShowLoot(s); });
-            if (s.gold) Row("gold", Ui.Gold, true, "골드 " + s.r.gold, () => { TakeLoot(s, "gold"); ShowLoot(s); });
-            if (s.orbs) Row("orb", Ui.Orb, true, "경험치 구슬 " + s.r.orbs + "개", () => { TakeLoot(s, "orb"); ShowLoot(s); });
-            if (s.blueprint) { var b = Data.Equip(s.r.blueprint); Row("blueprint", Ui.Hex(0x4a7fd0), false, "설계도: " + Ui.Rank(b.star) + " <b>" + b.name + "</b>\n<size=17>" + Ui.Tag(Ui.Dim, "거점으로 가져가 연구하면 만들 수 있다") + "</size>", () => { TakeLoot(s, "blueprint"); ShowLoot(s); }); }
-            if (s.notes) Row("notes", Ui.Hex(0xd8d2b0), false, "연구 자료 " + s.r.notes + "개", () => { TakeLoot(s, "notes"); ShowLoot(s); });
-            if (s.mats) Row("mats", Ui.Hex(0x9a7a5a), true, "<size=21>" + MatText(s.r.mats) + "</size>", () => { TakeLoot(s, "mats"); ShowLoot(s); });
+            if (s.crystals) Row("crystal", "Crystal", "크리스탈 " + s.r.crystals + "   " + Ui.Tag(Ui.Gold, "첫 처치 보상"), () => { TakeLoot(s, "crystal"); ShowLoot(s); });
+            if (s.gold) Row("gold", "Gold", "골드 " + s.r.gold, () => { TakeLoot(s, "gold"); ShowLoot(s); });
+            if (s.orbs) Row("orb", "Orb", "경험치 구슬 " + s.r.orbs + "개", () => { TakeLoot(s, "orb"); ShowLoot(s); });
+            if (s.blueprint) { var b = Data.Equip(s.r.blueprint); Row("blueprint", "Blueprint", "설계도: " + Ui.Rank(b.star) + " <b>" + b.name + "</b>\n<size=17>" + Ui.Tag(Ui.Dim, "거점으로 가져가 연구하면 만들 수 있다") + "</size>", () => { TakeLoot(s, "blueprint"); ShowLoot(s); }); }
+            if (s.notes) Row("notes", "Quest", "연구 자료 " + s.r.notes + "개", () => { TakeLoot(s, "notes"); ShowLoot(s); });
+            if (s.mats) Row("mats", "Metal", "<size=21>" + MatText(s.r.mats) + "</size>", () => { TakeLoot(s, "mats"); ShowLoot(s); });
             foreach (var e0 in s.equips)
             {
                 var e = e0;
-                Row("equip", Ui.Hex(0x9aa3b5), false, Ui.Rank(e.star) + " <b>" + e.name + "</b>   " + Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "\n<size=17>" + e.Describe().Replace("\n", "   ") + "</size>", () => { Run.loot.Add(e); s.equips.Remove(e); ShowLoot(s); });
+                Row("equip", "Guard", Ui.Rank(e.star) + " <b>" + e.name + "</b>   " + Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "\n<size=17>" + e.Describe().Replace("\n", "   ") + "</size>", () => { Run.loot.Add(e); s.equips.Remove(e); ShowLoot(s); });
             }
             bool items = rows > 0, left = rows > 0;
             if (items) Ui.Button(p, 1430, 650, 400, 90, "모두 챙긴다", () => { foreach (var k in new[] { "crystal", "gold", "orb", "mats", "notes", "blueprint" }) TakeLoot(s, k); Run.loot.AddRange(s.equips); s.equips.Clear(); ShowLoot(s); }, Ui.Primary, true, 28).name = "Take all";
@@ -273,11 +273,10 @@ namespace LostZone.Game
             Ui.Label(p, 60, 285, 860, 40, "덱 " + Run.Usable.Count() + "/" + Run.T.deckMax, 22);
             CardList(p, 60, 330, Run.Usable.ToList(), null);
 
-            // 불 앞에 앉은 캐릭터 (플레이스홀더)
-            Ui.Disc(p, 1500, 800, 560, new Color(0.9f, 0.45f, 0.15f, 0.10f)); Ui.Disc(p, 1500, 830, 340, new Color(0.9f, 0.45f, 0.15f, 0.14f));
-            Figure.Trainer(p, 1230, 960, 380, Look(Run.character));
-            foreach (int a in new[] { 12, -12 }) Ui.Box(p, 1410, 930, 180, 24, Ui.Hex(0x6a4a30), "Log").rectTransform.localRotation = Quaternion.Euler(0, 0, a);
-            Ui.Disc(p, 1500, 880, 120, Ui.Hex(0xc8502a)); Ui.Disc(p, 1500, 850, 84, Ui.Hex(0xe8862e)); Ui.Disc(p, 1500, 835, 46, Ui.Gold);
+            Portrait(p, Look(Run.character), 1430, 318, 785);
+            Ui.Art(p, "Dialogue", 1120, 884, 620, 124);
+            Ui.Art(p, "Camp", 1190, 907, 68, 68);
+            Ui.Label(p, 1270, 897, 405, 85, rested ? "다시 길을 나설 시간이다." : "불 옆에서 숨을 고른다.", 26);
         }
 
         // ---------- 강화제단 ----------
@@ -288,11 +287,10 @@ namespace LostZone.Game
             Ui.Label(p, 60, 85, 1400, 50, "강화할 카드 한 장을 고른다. 위력 +" + Run.T.upgradePower + ", 내구도 +" + Run.T.upgradeDurability + ", 효과 +1", 24, Ui.Dim);
             Ui.Button(p, 1480, 90, 380, 70, "강화하지 않고 떠난다", () => ShowMap("강화제단을 지나쳤다."), null, true, 24);
             CardList(p, 60, 180, Run.Usable.ToList(), c => { Run.UseAltar(c); ShowMap("강화 완료: " + c.def.name); }, 560, 850);
-            // 제단 (플레이스홀더)
-            Ui.Disc(p, 1530, 560, 560, new Color(0.2f, 0.7f, 0.85f, 0.08f)); Ui.Disc(p, 1530, 540, 340, new Color(0.2f, 0.7f, 0.85f, 0.12f));
-            Ui.Round(p, 1350, 760, 360, 70, Ui.Hex(0x3a4050)); Ui.Round(p, 1400, 640, 260, 130, Ui.Hex(0x4a5266));
-            var gem = Ui.Box(p, 1465, 455, 130, 130, Ui.Hex(0x5fd0e8), "Gem"); gem.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-            Figure.Trainer(p, 1250, 850, 300, Look(Run.character));
+            Ui.Art(p, "Level", 1330, 300, 405, 405);
+            Ui.Art(p, "Faith", 1410, 380, 245, 245);
+            Ui.Art(p, "Divider", 1320, 754, 425, 26);
+            Ui.Label(p, 1260, 800, 545, 65, "강화제단", 42, Ui.Gold, TextAnchor.MiddleCenter, true);
         }
 
         void PickCard(string title, IEnumerable<CardInstance> cards, Action<CardInstance> onPick, Action onCancel)

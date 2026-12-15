@@ -32,8 +32,8 @@ namespace LostZone.Game
             float s = Mathf.Min(w, h) * 0.44f;
             Item(p, x + (w - s) / 2, y + 28, s, kind, count);
             Ui.Label(p, x + 10, y + 38 + s, w - 20, 50, name, 27, null, TextAnchor.MiddleCenter, true);
-            Ui.Label(p, x + 10, y + 86 + s, w - 20, 36, note, 20, Ui.Dim, TextAnchor.MiddleCenter);
-            Ui.Round(p, x + 16, y + h - 78, w - 32, 62, Ui.Hex(0x171b25));
+            Ui.Label(p, x + 10, y + 89 + s, w - 20, 36, note, 23, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Box(p, x + 28, y + h - 82, w - 56, 1, Ui.Hairline);
             Glyph(p, x + w / 2 - 48, y + h - 47, 32, money); Ui.Label(p, x + w / 2 - 22, y + h - 78, 140, 62, price.ToString("N0"), 28, null, TextAnchor.MiddleLeft, true);
             if (!enabled) Ui.Round(p, x, y, w, h, new Color(0.04f, 0.05f, 0.08f, 0.6f));
         }
@@ -113,8 +113,7 @@ namespace LostZone.Game
         void GachaPage(Transform p)
         {
             var top = Pool.Where(c => c.grade == Grade.SSR).ToList(); banner0 = (banner0 + top.Count) % top.Count; var w = top[banner0]; int look = Data.characters.IndexOf(w);
-            Ui.Disc(p, 1180, 520, 980, new Color(1, 1, 1, 0.015f)); Ui.Disc(p, 1180, 520, 700, new Color(1, 1, 1, 0.02f));
-            Figure.Trainer(p, 1180, 1200, 1080, look, false);
+            Portrait(p, look, 1160, 90, 1120);
             Ui.Label(p, 110, 220, 700, 60, GradeText(Grade.SSR), 46, null, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 105, 280, 800, 160, w.name.Substring(w.name.LastIndexOf(' ') + 1), 120, Color.white, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 110, 450, 640, 100, w.text, 28);
@@ -153,7 +152,7 @@ namespace LostZone.Game
             for (int k = 0; k < (int)r.who.grade * 2 + 2; k++) Ui.Box(overlay, 900, -300, 120, 1700, new Color(tint.r, tint.g, tint.b, 0.07f), "Ray").rectTransform.localRotation = Quaternion.Euler(0, 0, k * 180f / ((int)r.who.grade * 2 + 2) + 15);
             var art = Ui.Rect(overlay, "Art", 460, 40, 1000, 1000);
             Ui.Disc(art, 500, 480, 760, new Color(tint.r, tint.g, tint.b, 0.18f));
-            Figure.Trainer(art, 500, 1000, 900, Data.characters.IndexOf(r.who));
+            Portrait(art, Data.characters.IndexOf(r.who), 500, 80, 940);
             StartCoroutine(PopIn(art));
             Ui.Label(overlay, 110, 700, 500, 90, GradeText(r.who.grade), 76, null, TextAnchor.MiddleLeft, true);
             Ui.Label(overlay, 110, 790, 700, 120, r.who.name.Substring(r.who.name.LastIndexOf(' ') + 1), 92, Color.white, TextAnchor.MiddleLeft, true);
@@ -205,7 +204,7 @@ namespace LostZone.Game
                     Ui.Label(t, 520, y + 80, 150, 50, have + " / " + goal, 23, Ui.Dim);
                 }
                 for (int i = 0; i < prize.Count; i++) Item(t, 940 + i * 122, y + 20, 110, prize[i].Item1, prize[i].Item2);
-                Ui.Button(t, 1240, y + 32, 240, 86, got ? "완료" : done ? "받기" : "진행 중", claim, done && !got ? Ui.Hex(0xc8862a) : Ui.Panel, done && !got, 29).name = id;
+                Ui.Button(t, 1240, y + 32, 240, 86, got ? "완료" : done ? "받기" : "진행 중", claim, done && !got ? Deployed : Ui.Panel, done && !got, 29).name = id;
             }
             if (v < 2)
             {
