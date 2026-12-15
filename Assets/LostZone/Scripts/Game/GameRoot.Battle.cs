@@ -78,7 +78,7 @@ namespace LostZone.Game
 
         string GaugeText()
         {
-            if (Fight != null && Fight.ultimate) return Ui.Tag(Ui.Gold, "필살기 발동 중 (" + Run.StackName + " " + Fight.ultSpent + " 소비" + (Run.who.ultText.Contains("k}") ? ", 위력 " + Fight.ultK : "") + ")");
+            if (Fight != null && Fight.ultimate) return Ui.Tag(Ui.Gold, "필살기 발동 중 (" + Run.StackName + " " + Fight.ultSpent + " 소비" + "" + ")");
             return "필살기 게이지 " + Run.gauge + "/" + Run.T.ultGauge;
         }
 
@@ -86,10 +86,9 @@ namespace LostZone.Game
         void UltimateButton(Transform p)
         {
             var w = Run.who; bool can = Fight.CanUltimate;
-            bool usesK = w.ultText.Contains("k}");
-            string head = Fight.ultimate ? "필살기 " + w.ultName + " 준비됨 (" + Run.StackName + " " + Fight.ultSpent + " 소비" + (usesK ? ", 위력 " + Fight.ultK : "") + ")"
-                : "필살기 " + w.ultName + (can ? " (누적 " + Run.StackName + " " + Run.Stack + " 소비" + (usesK ? ", 위력 " + Run.UltPower : "") + ")" : "");
-            string body = Fight.ultimate ? w.UltDescribe(Fight.ultK, Fight.ultSpent) : can ? w.UltDescribe(Run.UltPower, Run.Stack) : Run.gauge < Run.T.ultGauge ? "게이지 " + Run.gauge + "/" + Run.T.ultGauge + ": 전투를 마칠 때마다 1 찬다" : "누적 " + Run.StackName + "이 없다";
+            string head = Fight.ultimate ? "필살기 " + w.ultName + " 준비됨 (" + Run.StackName + " " + Fight.ultSpent + " 소비" + "" + ")"
+                : "필살기 " + w.ultName + (can ? " (누적 " + Run.StackName + " " + Run.Stack + " 소비" + "" + ")" : "");
+            string body = Fight.ultimate ? w.UltDescribe(0, Fight.ultSpent) : can ? w.UltDescribe(0, Run.Stack) : Run.gauge < Run.T.ultGauge ? "게이지 " + Run.gauge + "/" + Run.T.ultGauge + ": 전투를 마칠 때마다 1 찬다" : "누적 " + Run.StackName + "이 없다";
             var bt = Ui.Button(p, 30, 500, 470, 140, "<b>" + head + "</b>\n<size=17>" + body + "</size>", () => { if (Fight.UseUltimate()) ShowPrep(); }, Fight.ultimate ? Ui.Hex(0x8a6a1a) : can ? Ui.Hex(0x7a3fb0) : Ui.Panel, can || Fight.ultimate, 20);
             bt.name = "Ultimate"; if (Fight.ultimate) bt.interactable = true;
         }

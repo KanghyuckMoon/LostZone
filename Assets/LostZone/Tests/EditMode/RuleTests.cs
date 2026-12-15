@@ -222,6 +222,29 @@ public class RuleTests
         Assert.AreEqual(d.Card("U05").durability, u5.MaxDurability, "전투가 끝나면 사라진다"); Assert.AreEqual(0, u5.battlePower);
     }
 
+    [Test] public void 필살기는_모두_소비한_수만큼_바로_효과를_낸다()
+    {
+        EnemyCard("S", 0, 5);
+        // 진우: 전투가 시작될 때 적 카드 전부에 피해 n
+        ch.id = "H5"; var r = Run(1, "U05"); r.howls = 3; var b = new Battle(r, Enemy(100, "S", "S", "S"), 1);
+        Assert.IsTrue(b.UseUltimate()); Assert.AreEqual(3, b.ultSpent); Assert.IsTrue(b.Theirs.Where(c => c != null).All(c => c.Durability == 5));
+        b.Fight(); Assert.IsTrue(b.Theirs.Where(c => c != null).All(c => c.Durability <= 2));
+        // 이레: 내 카드 전부(공용 포함) 위력 +n
+        ch.id = "H8"; r = Run(1, "U05", "C01"); r.howls = 4; b = new Battle(r, Enemy(100, "S"), 1); b.UseUltimate();
+        Assert.AreEqual(d.Card("C01").power + 4, r.deck[1].Power); Assert.AreEqual(d.Card("U05").power + 4, r.deck[0].Power);
+        // 세라: 전장의 폭력 사상 카드 중 가장 센 한 장에 위력 +2n, 질풍
+        ch.id = "H3"; r = Run(1, "U02", "U03"); r.howls = 5; b = new Battle(r, Enemy(100, "S"), 1); b.UseUltimate();
+        var top = r.deck.OrderByDescending(c => c.battlePower).First(); Assert.AreEqual(10, top.battlePower); Assert.IsTrue(top.Windfury); Assert.AreEqual(1, r.deck.Count(c => c.battlePower > 0));
+        // 하율: 본체 n 회복, 신앙 사상 카드 내구도 +n
+        ch.id = "H4"; r = Run(1, "R03"); r.missingHp = 5; r.prayers = 3; b = new Battle(r, Enemy(100, "S"), 1); b.UseUltimate();
+        Assert.AreEqual(2, r.missingHp); Assert.AreEqual(d.Card("R03").durability + 3, r.deck[0].MaxDurability);
+        // 라온: 신앙 사상 카드 내구도 +n과 이번 전투 환생 1회
+        ch.id = "H9"; r = Run(1, "R03"); r.prayers = 2; b = new Battle(r, Enemy(100, "S"), 1); b.UseUltimate();
+        Assert.IsTrue(r.deck[0].battleReborn); Assert.IsTrue(Battle.Snap(r.deck[0]).rebornReady);
+        b.Fight(); r.deck[0].ClearBattleState(); Assert.IsFalse(r.deck[0].battleReborn);
+        foreach (var w in d.characters) Assert.IsFalse(w.UltDescribe(0, 7).Contains("{"), w.name);
+    }
+
     [Test] public void 카드_상점은_판_골드로_사고_팔고_다시_뽑고_등급을_올린다()
     {
         var r = Run(1); var t = d.tuning.shop; r.rerolls = 0; r.gold = 100;
@@ -545,7 +568,7 @@ public class RuleTests
             Assert.AreEqual(20 + 12 + mine.Count, l.Count, w.name);
             Assert.IsTrue(l.All(c => !c.Own || c.creed == w.creed)); Assert.IsTrue(l.Where(c => c.unique).All(c => c.owner == w.id));
             Assert.IsTrue(l.All(c => !c.Describe(0).Contains("{")));
-            Assert.IsFalse(w.ultText.Replace("{n}", "").Replace("{k}", "").Replace("{2k}", "").Replace("{3k}", "").Contains("{")); Assert.AreNotEqual(UltKind.None, w.ult);
+            Assert.IsFalse(w.ultText.Replace("{2n}", "").Replace("{n}", "").Replace("{k}", "").Replace("{2k}", "").Replace("{3k}", "").Contains("{")); Assert.AreNotEqual(UltKind.None, w.ult);
             var r = new RunState(d, new CharacterState { id = w.id }, 0, 5); Assert.IsTrue(r.deck.All(c => l.Contains(c.def))); Assert.AreEqual(6, r.deck.Count);
             Assert.AreEqual(w.creed, r.creed);
             for (int i = 0; i < 50; i++) Assert.Contains(r.RollCard(new[] { 1, 1, 1, 1, 1, 1 }), l);

@@ -88,12 +88,45 @@ namespace LostZone.Core
         {
             if (!CanUltimate) return false;
             ultK = run.UseUltimate(); ultSpent = run.lastUltSpent; ultimate = true;
-            if (Ult == UltKind.HowlGrowBoth)
-            {
-                // 아린: 소비한 울음만큼 내 사상 카드 전부(필드와 뽑기 더미) 위력과 내구도 +, 이번 전투만
-                foreach (var c in run.deck) if (c.Alive && c.def.creed == run.creed && !c.def.unique) { c.battlePower += ultSpent; c.ultDurability += ultSpent; }
-            }
+            ApplyUltimate();
             return true;
+        }
+
+        /// <summary>
+        /// 필살기: 누적을 모두 소비하고, 소비한 수(n)만큼 바로 효과. 모두 이번 전투에만 남는다.
+        /// 카드에 붙는 효과는 쓰는 순간, 적에게 주는 피해는 전투가 시작될 때 들어간다.
+        /// </summary>
+        void ApplyUltimate()
+        {
+            int n = ultSpent;
+            bool Creed(CardInstance c) { return c.Alive && c.def.creed == run.creed && !c.def.unique; }
+            switch (run.who.ult)
+            {
+                case UltKind.HowlGrowBoth: foreach (var c in run.deck) if (Creed(c)) { c.battlePower += n; c.ultDurability += n; } break;          // 아린
+                case UltKind.HowlPower:                                                                                                             // 세라
+                {
+                    var best = Mine.Where(c => c != null && Creed(c)).OrderByDescending(c => c.Power).FirstOrDefault();
+                    if (best != null) { best.battlePower += 2 * n; best.battleWindfury = true; }
+                    break;
+                }
+                case UltKind.HowlAll: foreach (var c in run.deck) if (c.Alive) c.battlePower += n; break;                                          // 이레
+                case UltKind.PrayTaunt: foreach (var c in run.deck) if (c.Alive && c.Taunt) c.ultDurability += 2 * n; break;                      // 도윤
+                case UltKind.PrayHeal: run.missingHp = Math.Max(0, run.missingHp - n); foreach (var c in run.deck) if (Creed(c)) c.ultDurability += n; break; // 하율
+                case UltKind.PrayReborn: foreach (var c in run.deck) if (Creed(c)) { c.ultDurability += n; c.battleReborn = true; } break;       // 라온
+            }
+        }
+
+        /// <summary>전투가 시작될 때 들어가는 필살기 피해(진우, 소희)</summary>
+        void UltimateStrike()
+        {
+            int n = ultSpent;
+            if (Ult == UltKind.HowlStrike)
+                for (int t = 0; t < Slots; t++) if (Alive(1, t)) { Log(EventType.Effect, 0, -1, 1, t, n, run.who.ultName + ": 피해 " + n); Damage(1, t, n, false); }
+            if (Ult == UltKind.PraySnipe)
+            {
+                var l = Enumerable.Range(0, Slots).Where(x => Alive(1, x)).OrderByDescending(x => Theirs[x].Power).ToList();
+                if (l.Count > 0) { Log(EventType.Effect, 0, -1, 1, l[0], 2 * n, run.who.ultName + ": 피해 " + 2 * n); Damage(1, l[0], 2 * n, false); }
+            }
         }
 
         void SpawnEnemy(int slot)
@@ -129,7 +162,7 @@ namespace LostZone.Core
             events = new List<BattleEvent>();
             pointer[0] = pointer[1] = 0;
             Log(EventType.TurnStart, text: turn + "번째 자동 전투");
-            if (ultimate && !started) Log(EventType.Ultimate, text: "필살기 " + run.who.ultName + ": " + run.who.UltDescribe(ultK, ultSpent));
+            if (ultimate && !started) { Log(EventType.Ultimate, text: "필살기 " + run.who.ultName + ": " + run.who.UltDescribe(ultK, ultSpent)); UltimateStrike(); }
             started = true;
             StartEffects();
             if (!CheckEnd())
@@ -374,6 +407,8 @@ namespace LostZone.Core
                         Howl(side, c, ValueOf(c, CardEffect.HowlOnKill), true);
                         if (c.def.Is(CardEffect.GrowSelfOnKill)) c.howlBonus += ValueOf(c, CardEffect.GrowSelfOnKill);
                     }
+                    if (Ult == UltKind.KillHowlPower && c.Alive && c.def.creed == run.creed && !c.def.unique)
+                    { c.battlePower += ultSpent; Log(EventType.Effect, side, slot, side, slot, ultSpent, run.who.ultName + ": 위력 +" + ultSpent); }
                     if (c.def.Own) Howl(side, c, run.EquipValue(EquipEffect.UniqueKillHowl), true);
                 }
             }
@@ -417,28 +452,12 @@ namespace LostZone.Core
             for (int i = 0; i < Slots; i++) if (Alive(0, i)) n += ValueOf(Mine[i], CardEffect.AuraHowlPlus);
             if (Enumerable.Range(0, Slots).Any(i => Alive(0, i) && Mine[i].def.Is(CardEffect.AuraHowlDouble))) n *= 2;
             int slot = Array.IndexOf(Mine, src);
-            int k = ultK;
             for (int i = 0; i < n; i++)
             {
                 run.howls++; run.totalStack++;
                 src.permPower += T.howlPower; src.permDurability += T.howlDurability;
-                switch (Ult)
-                {
-                    case UltKind.HowlPower: src.battlePower += 2 * k; if (k >= 2) src.battleWindfury = true; break;
-                    case UltKind.KillHowlPower: if (kill) src.battlePower += 3 * k; break;
-                    case UltKind.HowlAll: for (int j = 0; j < Slots; j++) if (Alive(0, j) && Mine[j].def.Own) Mine[j].battlePower += k; break;
-                }
             }
             Log(EventType.Howl, 0, slot, amount: n, text: "울음 " + n + "회: 이 카드 위력 +" + n * T.howlPower);
-            if (Ult == UltKind.HowlStrike)
-                for (int i = 0; i < n && result == BattleResult.None; i++)
-                {
-                    var l = Enumerable.Range(0, Slots).Where(x => Alive(1, x)).ToList();
-                    if (l.Count == 0) break;
-                    int t = rng.Pick(l);
-                    Log(EventType.Effect, 0, slot, 1, t, k, "마지막 울림: 피해 " + k);
-                    Damage(1, t, k, false);
-                }
         }
 
         /// <summary>
@@ -451,20 +470,12 @@ namespace LostZone.Core
             prayDepth++;
             int n = times;
             for (int i = 0; i < Slots; i++) if (Alive(0, i)) n += ValueOf(Mine[i], CardEffect.AuraPrayPlus);
-            int dmg = T.prayerDamage + (ultimate ? ultK : 0), from = src == null ? -1 : Array.IndexOf(Mine, src);
+            int dmg = T.prayerDamage, from = src == null ? -1 : Array.IndexOf(Mine, src);
             for (int i = 0; i < n && enemyHp > 0; i++)
             {
                 run.prayers++; run.totalStack++;
-                if (Ult == UltKind.PrayHeal && run.missingHp > 0) run.missingHp--;
-                if (Ult == UltKind.PrayTaunt && src != null && src.Alive && src.Taunt) src.battleDurability++;
                 if (all) { for (int t = 0; t < Slots; t++) PrayerHit(from, t, dmg); continue; }
-                int at = rng.Next(Slots);
-                if (Ult == UltKind.PraySnipe)
-                {
-                    var l = Enumerable.Range(0, Slots).Where(x => Alive(1, x)).OrderByDescending(x => Theirs[x].Power).ToList();
-                    if (l.Count > 0) at = l[0];
-                }
-                PrayerHit(from, at, dmg);
+                PrayerHit(from, rng.Next(Slots), dmg);
             }
             prayDepth--;
         }
@@ -509,9 +520,10 @@ namespace LostZone.Core
             c.destroyed = true;
             Log(EventType.Destroyed, targetSide: side, targetSlot: slot, amount: amount, text: "파괴");
             Deathrattle(side, slot, c);
-            if (c.Has(Keyword.Reborn) && !c.rebornUsed)
+            if (c.Has(Keyword.Reborn) && !c.rebornUsed || c.battleReborn)
             {
-                c.rebornUsed = true; c.destroyed = false;
+                if (c.battleReborn) c.battleReborn = false; else c.rebornUsed = true;
+                c.destroyed = false;
                 c.missing = c.MaxDurability - 1;
                 Log(EventType.Reborn, targetSide: side, targetSlot: slot, text: "환생");
                 if (mine) Reborn(slot, c);
@@ -526,7 +538,6 @@ namespace LostZone.Core
             if (c.def.Is(CardEffect.RebornHealAll)) HealAll(0, slot, c, ValueOf(c, CardEffect.RebornHealAll), "환생");
             for (int i = 0; i < Slots; i++)
                 if (Alive(0, i) && Mine[i].def.Is(CardEffect.HealAllOnAllyReborn)) HealAll(0, i, Mine[i], ValueOf(Mine[i], CardEffect.HealAllOnAllyReborn), "재의 사제");
-            if (Ult == UltKind.PrayReborn) Pray(0, c, 1, true);
         }
 
         void Deathrattle(int side, int slot, CardInstance c)
@@ -604,7 +615,7 @@ namespace LostZone.Core
             {
                 def = c.def, uid = c.uid, upgrade = c.upgrade, power = c.Power, durability = Math.Max(0, c.Durability), maxDurability = c.MaxDurability,
                 questProgress = c.questProgress, questDone = c.questDone, shield = c.shield, taunt = c.Taunt, tough = c.Tough,
-                rebornReady = c.Has(Keyword.Reborn) && !c.rebornUsed, howlBonus = c.howlBonus, windfury = c.Windfury
+                rebornReady = c.Has(Keyword.Reborn) && !c.rebornUsed || c.battleReborn, howlBonus = c.howlBonus, windfury = c.Windfury
             };
         }
     }

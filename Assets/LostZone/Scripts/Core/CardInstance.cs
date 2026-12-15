@@ -25,7 +25,7 @@ namespace LostZone.Core
         public int eqPowFlat, eqPowPct, eqDurFlat, eqDurPct, powerPenalty;
 
         // 이번 전투만
-        public bool shield, battleTaunt, battleTough, battleWindfury, shieldRegenUsed;
+        public bool shield, battleTaunt, battleTough, battleWindfury, shieldRegenUsed, battleReborn;
         public int nextAttackBonus, battleDamageBonus, battleDurability, battlePower;
         /// <summary>필살기로 받은 이번 전투 내구도. 턴마다 초기화되지 않는다.</summary>
         public int ultDurability;
@@ -70,7 +70,7 @@ namespace LostZone.Core
 
         public void ClearBattleState()
         {
-            shield = battleTaunt = battleTough = battleWindfury = shieldRegenUsed = false;
+            shield = battleTaunt = battleTough = battleWindfury = shieldRegenUsed = battleReborn = false;
             nextAttackBonus = battleDamageBonus = battleDurability = battlePower = ultDurability = 0;
             ClampAlive();
         }
