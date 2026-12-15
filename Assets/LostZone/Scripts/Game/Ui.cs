@@ -22,6 +22,8 @@ namespace LostZone.Game
         public static Color Hex(int v) { return new Color(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f); }
         public static string Tag(Color c, string s) { return "<color=#" + ColorUtility.ToHtmlStringRGB(c) + ">" + s + "</color>"; }
         public static string Stars(int n) { return Tag(Gold, new string('★', n)); }
+        /// <summary>장비 등급. 카드는 별(★), 장비는 랭크다.</summary>
+        public static string Rank(int n) { return Tag(Hex(0x8fc4ff), n + "랭크"); }
 
         public static RectTransform Rect(Transform parent, string name, float x, float y, float w, float h)
         {

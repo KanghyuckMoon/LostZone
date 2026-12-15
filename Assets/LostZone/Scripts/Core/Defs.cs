@@ -150,6 +150,41 @@ namespace LostZone.Core
         public int depthPct = 100;
         /// <summary>이 스테이지 끝에서 만나는 보스의 id</summary>
         public string boss = "B1";
+        /// <summary>몇 번째 챕터인가(0부터), 적 카드 위력 배율(%), 적정 전투력</summary>
+        public int chapter, enemyPowerPct = 100, recommendCp;
+
+        /// <summary>적정 전투력: 봇이 보스를 50% 잡는 전투력을 시뮬레이터로 재서 챕터마다 직선으로 다듬은 값. 챕터 안에서는 꾸준히, 챕터가 바뀔 때 크게 오른다.</summary>
+        public static readonly int[] Recommend =
+        {
+            150, 160, 170, 175, 185, 195, 205, 215, 220, 230,
+            280, 300, 320, 335, 355, 375, 395, 420, 445, 470,
+            590, 625, 665, 700, 740, 775, 810, 850, 885, 925,
+        };
+        /// <summary>적 세기를 정하는 설계 곡선. 값이 RefCp면 적이 기본 세기다.</summary>
+        public static readonly int[] Curve =
+        {
+            110, 125, 140, 155, 170, 190, 210, 230, 255, 280,
+            340, 360, 380, 400, 425, 450, 475, 500, 530, 560,
+            640, 670, 700, 730, 760, 790, 820, 850, 880, 920,
+        };
+        /// <summary>챕터 3개, 챕터마다 10스테이지. 적의 세기는 적정 전투력에 비례해 오른다.</summary>
+        public static List<StageTuning> Chapters(int perChapter = 10)
+        {
+            var l = new List<StageTuning>();
+            for (int k = 0; k < Curve.Length; k++)
+            {
+                int c = k / perChapter, i = k % perChapter; float f = (float)Math.Pow(Curve[k] / RefCp, Exp);
+                l.Add(new StageTuning
+                {
+                    name = (c + 1) + "-" + (i + 1), chapter = c, recommendCp = Recommend[k], boss = "B" + (c + 1),
+                    enemyPowerPct = (int)(100 * (1 + PowerSlope * (f - 1))), enemyDurabilityPct = (int)(100 * (1 + BulkSlope * (f - 1))), enemyHpPct = (int)(100 * (1 + BulkSlope * (f - 1))),
+                    rewardStarBonus = c * 10 + i, depthPct = 100,
+                });
+            }
+            return l;
+        }
+        /// <summary>적정 전투력이 RefCp일 때 적이 기본 세기(100%)다.</summary>
+        public static float PowerSlope = 0.6f, BulkSlope = 0.9f, RefCp = 320, Exp = 1.3f;
     }
 
     [Serializable]
@@ -221,6 +256,8 @@ namespace LostZone.Core
 
         /// <summary>긴급 탈출: 장비와 설계도를 하나씩 이 확률(%)로 챙기고, 골드, 재료, 구슬, 연구 자료, 경험치는 이 비율(%)만 챙긴다(내림).</summary>
         public int emergencyKeepPct = 50, emergencyLootPct = 50;
+        public string[] chapters = { "폐허 외곽", "무너진 시가지", "심층 격리구역" };
+        public int stagesPerChapter = 10;
         /// <summary>보스 보상: 드롭 테이블에서 장비 몇 개, 스테이지마다 첫 처치 때 한 번만 주는 크리스탈</summary>
         public int bossDrops = 2, bossFirstCrystals = 300;
         /// <summary>캐릭터마다 장비 하나를 잠가 사망해도 지킨다. 끄면 잠금 버튼이 사라지고 모두 잃는다.</summary>
@@ -253,12 +290,7 @@ namespace LostZone.Core
         /// <summary>재료 하나를 분해해 얻는 한 단계 낮은 재료 개수</summary>
         public int recycleCount = 3;
 
-        public List<StageTuning> stages = new List<StageTuning>
-        {
-            new StageTuning { name = "1. 폐허 외곽", depthPct = 60 },
-            new StageTuning { name = "2. 무너진 시가지", enemyPowerAdd = 1, enemyDurabilityPct = 150, enemyHpPct = 140, rewardStarBonus = 10 },
-            new StageTuning { name = "3. 심층 격리구역", enemyPowerAdd = 2, enemyDurabilityPct = 220, enemyHpPct = 190, rewardStarBonus = 20 },
-        };
+        public List<StageTuning> stages = StageTuning.Chapters();
 
         public RewardTuning Reward(EnemyTier t)
         {
@@ -272,7 +304,7 @@ namespace LostZone.Core
     {
         /// <summary>데이터 형식 버전. 값이 없던 예전 에셋은 0으로 읽힌다.</summary>
         public int version;
-        public const int CurrentVersion = 8;
+        public const int CurrentVersion = 9;
         public GameTuning tuning = new GameTuning();
         public List<CardDef> cards = new List<CardDef>();
         public List<EquipDef> equips = new List<EquipDef>();
@@ -302,6 +334,14 @@ namespace LostZone.Core
             tuning.growth.researchSkip = d.tuning.growth.researchSkip;
             tuning.emergencyKeepPct = d.tuning.emergencyKeepPct; tuning.emergencyLootPct = d.tuning.emergencyLootPct; tuning.equipLock = d.tuning.equipLock; tuning.facilityMinutes = d.tuning.facilityMinutes;
                 tuning.bossDrops = d.tuning.bossDrops; tuning.bossFirstCrystals = d.tuning.bossFirstCrystals;
+                // 9: 챕터와 30스테이지, 챕터마다 보스, 승급(성), 노력
+                tuning.stages = d.tuning.stages; tuning.chapters = d.tuning.chapters; tuning.stagesPerChapter = d.tuning.stagesPerChapter;
+                foreach (var de in d.enemies) if (!enemies.Exists(e => e.id == de.id)) enemies.Add(de);
+                foreach (var e in enemies) { var de = d.enemies.Find(x => x.id == e.id); if (de != null && de.tier == EnemyTier.Boss) e.drops = de.drops; }
+                var g0 = d.tuning.growth; var g1 = tuning.growth;
+                g1.rankMax = g0.rankMax; g1.rankHp = g0.rankHp; g1.rankPerDurability = g0.rankPerDurability; g1.rankPerPower = g0.rankPerPower; g1.rankCost = g0.rankCost;
+                g1.deckStars = g0.deckStars; g1.deckStarFrom = g0.deckStarFrom; g1.deckStarPerRank = g0.deckStarPerRank; g1.awakenRank = g0.awakenRank;
+                g1.effortMax = g0.effortMax; g1.commonEffortMax = g0.commonEffortMax; g1.effortMinutes = g0.effortMinutes; g1.commonEffortMinutes = g0.commonEffortMinutes; g1.effortRefill = g0.effortRefill; g1.commonEffortRefill = g0.commonEffortRefill;
                 foreach (var st in tuning.stages) if (string.IsNullOrEmpty(st.boss)) st.boss = "B1";
                 foreach (var e in enemies) { var de = d.enemies.Find(x => x.id == e.id); if (de != null && (e.drops == null || e.drops.Length == 0)) e.drops = de.drops; }
             for (int i = 0; i < tuning.stages.Count; i++) tuning.stages[i].depthPct = i < d.tuning.stages.Count ? d.tuning.stages[i].depthPct : 100;

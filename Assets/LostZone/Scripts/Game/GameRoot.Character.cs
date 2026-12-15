@@ -9,7 +9,7 @@ namespace LostZone.Game
     /// <summary>캐릭터 목록과 상세. 상세는 왼쪽에 캐릭터, 오른쪽에 고른 항목 하나만 보인다.</summary>
     public partial class GameRoot
     {
-        static readonly string[] CharViews = { "정보", "레벨", "장비", "시작 덱", "카드" };
+        static readonly string[] CharViews = { "정보", "레벨", "장비", "시작 덱", "카드", "승급", "각성" };
 
         /// <summary>플레이스홀더 그림의 번호. 캐릭터 목록에서의 순서다.</summary>
         int Look(CharacterState c) { return Mathf.Max(0, Data.characters.FindIndex(x => x.id == c.id)); }
@@ -41,7 +41,8 @@ namespace LostZone.Game
             for (int i = 0; i < CharViews.Length; i++)
             {
                 int k = i; bool on = View("char") == i;
-                Ui.Button(p, 1120 + i * 154, 125, 144, 68, CharViews[i], () => { views["char"] = k; ShowHub("상세"); }, on ? Ui.Primary : Glass, true, 25).name = "View " + i;
+                Ui.Button(p, 1120 + i * 109, 125, 103, 68, CharViews[i], () => { views["char"] = k; ShowHub("상세"); }, on ? Ui.Primary : Glass, true, 22).name = "View " + i;
+                if (i == 5 && c.coins >= Meta.RankCost(Data, c) && Meta.RankCost(Data, c) > 0 && Meta.accountLevel >= G.unlockRank) Red(p, 1120 + i * 109 + 95, 130);
             }
             Ui.Round(p, 1120, 210, 760, 830, Glass);
             switch (View("char"))
@@ -50,6 +51,8 @@ namespace LostZone.Game
                 case 2: GearView(p, c); break;
                 case 3: DeckView(p, c); break;
                 case 4: CardView(p, c); break;
+                case 5: RankView(p, c); break;
+                case 6: AwakenView(p, c); break;
                 default: InfoView(p, c, who); break;
             }
         }
@@ -61,7 +64,7 @@ namespace LostZone.Game
             Ui.Label(p, 1430, 235, 400, 110, Ui.Tag(Ui.Gold, CpOf(c).ToString("N0")), 64, null, TextAnchor.MiddleRight, true);
             Ui.Label(p, 1170, 345, 660, 60, "레벨, 장비, 시작 덱을 모두 합친 값", 22, Ui.Dim);
             Ui.Box(p, 1170, 410, 660, 2, new Color(1, 1, 1, 0.1f));
-            Stat(495, "승급", c.rank + "단계");
+            Stat(495, "승급", c.rank + "성");
             Ui.Label(p, 1170, 590, 660, 90, who == null ? "" : who.text, 26, null, TextAnchor.MiddleLeft);
         }
 
@@ -127,10 +130,9 @@ namespace LostZone.Game
         {
             bool open = Meta.accountLevel >= G.unlockRank;
             if (!open) { Ui.Label(p, 1120, 210, 760, 830, "계정 레벨 " + G.unlockRank + "에 열린다", 32, Ui.Dim, TextAnchor.MiddleCenter); return; }
-            var cards = Data.CardsFor(c.id); var deck = MetaState.DeckOf(Data, c); var stats = new RunState(Data, c, 0, 1); int cost = Meta.RankCost(Data, c);
+            var cards = Data.CardsFor(c.id); var deck = MetaState.DeckOf(Data, c); var stats = new RunState(Data, c, 0, 1);
             Ui.Label(p, 1160, 225, 380, 80, "별  " + Ui.Tag(Ui.Gold, "<b>" + MetaState.Stars(Data, deck) + "</b>") + " / " + MetaState.Budget(Data, c), 34);
-            Ui.Button(p, 1540, 228, 300, 76, "승급", () => ShowRank(c), Ui.Hex(0x9a4a72), true, 28).name = "Rank";
-            if (cost > 0 && Meta.seals >= cost) Red(p, 1832, 236);
+            Ui.Label(p, 1540, 225, 310, 80, c.rank < G.deckStarFrom ? G.deckStarFrom + "성부터 별이 늘어난다" : "승급할 때마다 별 +" + G.deckStarPerRank, 21, Ui.Dim, TextAnchor.MiddleRight);
             for (int i = 0; i < deck.Count; i++)
             {
                 int k = i; CardButton(p, 1155 + i % 3 * 235, 325 + i / 3 * 295, cards.Find(d => d.id == deck[k]), stats, "Deck " + i, () => { scrolls.Remove("pool"); ShowDeckPick(c, k); });
@@ -138,15 +140,34 @@ namespace LostZone.Game
             Ui.Label(p, 1120, 925, 760, 80, "카드를 눌러 바꾼다", 23, Ui.Dim, TextAnchor.MiddleCenter);
         }
 
-        void ShowRank(CharacterState c)
+        /// <summary>승급: 그 캐릭터의 승급 코인으로 성을 올린다. 성마다 체력, 몇 성마다 카드 내구도와 위력이 오른다.</summary>
+        void RankView(Transform p, CharacterState c)
         {
-            int cost = Meta.RankCost(Data, c); var b = G.rankBudget;
-            var r = Popup("승급", 760, 560);
-            Ui.Label(r, 40, 110, 680, 60, c.rank + "단계" + (cost > 0 ? "  →  " + (c.rank + 1) + "단계" : ""), 34, null, TextAnchor.MiddleCenter, true);
-            Ui.Label(r, 40, 190, 680, 60, cost > 0 ? "시작 덱의 별  " + b[c.rank] + "  →  " + Ui.Tag(Ui.Good, b[c.rank + 1].ToString()) : "최고 단계다", 29, null, TextAnchor.MiddleCenter);
-            if (cost == 0) return;
-            Glyph(r, 310, 320, 64, "seal"); Ui.Label(r, 355, 285, 260, 70, Ui.Tag(Meta.seals >= cost ? Ui.Good : Ui.Bad, Meta.seals.ToString()) + " / " + cost, 34);
-            Ui.Button(r, 180, 410, 400, 100, "승급한다", () => { if (Meta.RankUp(Data, c)) { Save(); ShowHub("상세", "승급 " + c.rank + "단계"); } }, Ui.Hex(0x9a4a72), Meta.seals >= cost, 34).name = "Rank up";
+            if (Meta.accountLevel < G.unlockRank) { Ui.Label(p, 1120, 210, 760, 830, "계정 레벨 " + G.unlockRank + "에 열린다", 32, Ui.Dim, TextAnchor.MiddleCenter); return; }
+            int r = c.rank, cost = Meta.RankCost(Data, c); bool max = cost == 0;
+            Ui.Label(p, 1120, 230, 760, 50, "승급", 26, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Label(p, 1120, 275, 760, 110, Ui.Tag(Ui.Gold, r + "성") + Ui.Tag(Ui.Dim, "<size=40> / " + G.rankMax + "</size>"), 90, null, TextAnchor.MiddleCenter, true);
+            for (int i = 0; i < G.rankMax; i++) Ui.Label(p, 1190 + i % 10 * 62, 395 + i / 10 * 46, 60, 46, i < r ? Ui.Tag(Ui.Gold, "★") : Ui.Tag(Ui.Hex(0x3a4050), "★"), 34, null, TextAnchor.MiddleCenter);
+            string Bonus(int k) { return "체력 +" + G.rankHp * k + "   내구도 +" + k / G.rankPerDurability + "   위력 +" + k / G.rankPerPower + "   시작 덱 별 " + MetaState.BudgetAt(Data, k); }
+            Ui.Label(p, 1170, 500, 660, 40, "지금   " + Bonus(r), 22, null);
+            if (!max)
+            {
+                Ui.Label(p, 1170, 545, 660, 40, "다음   " + Ui.Tag(Ui.Good, Bonus(r + 1)), 22, null);
+                Ui.Label(p, 1170, 600, 660, 70, (r + 1 >= G.awakenRank ? Ui.Tag(Ui.Accent, G.awakenRank + "성: 각성이 열린다") : r + 1 >= G.deckStarFrom ? Ui.Tag(Ui.Accent, "시작 덱 별이 늘어난다") : Ui.Tag(Ui.Dim, G.deckStarFrom + "성부터 시작 덱 별이 늘고, " + G.awakenRank + "성에 각성이 열린다")), 21, null, TextAnchor.UpperLeft);
+            }
+            else Ui.Label(p, 1170, 545, 660, 60, Ui.Tag(Ui.Gold, "최고 단계다"), 28, null);
+            Glyph(p, 1330, 760, 50, "seal");
+            Ui.Label(p, 1370, 730, 460, 60, "승급 코인  " + Ui.Tag(max || c.coins >= cost ? Ui.Good : Ui.Bad, c.coins.ToString()) + (max ? "" : " / " + cost), 30);
+            Ui.Label(p, 1170, 790, 660, 40, "같은 캐릭터를 다시 뽑거나 보스를 쓰러뜨리면 얻는다", 20, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Button(p, 1200, 850, 600, 130, max ? "최고 단계" : "승급한다", () => { if (Meta.RankUp(Data, c)) { Save(); ShowHub("상세", ShortName(c) + " 승급 " + c.rank + "성"); } }, Ui.Hex(0x9a4a72), !max && c.coins >= cost, 40).name = "Rank up";
+        }
+
+        /// <summary>각성: 탭만 있다. 20성에 열린다.</summary>
+        void AwakenView(Transform p, CharacterState c)
+        {
+            bool open = MetaState.Awakened(Data, c);
+            Ui.Label(p, 1120, 300, 760, 120, "각성", 70, open ? Ui.Gold : Ui.Dim, TextAnchor.MiddleCenter, true);
+            Ui.Label(p, 1120, 440, 760, 200, open ? "각성은 준비 중이다." : G.awakenRank + "성에 열린다\n지금 " + c.rank + "성", 32, Ui.Dim, TextAnchor.MiddleCenter);
         }
 
         void ShowDeckPick(CharacterState c, int slot)

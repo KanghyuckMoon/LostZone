@@ -64,9 +64,17 @@ public class SmokeTest
             GameRoot.ForcedSeed = run; fake += 2 * 3600; // 출전 사이에 현실 시간 두 시간
             int ready = g.Meta.characters.FindIndex(c => g.Meta.orbs > 0 && g.Meta.orbs >= g.Meta.OrbsToNext(g.Data, c));
             if (ready >= 0) { Go("캐릭터"); Name("Portrait " + ready); Name("View 1"); yield return Shot("char_level"); int lv = g.Meta.characters[ready].level; Name("Level up"); Assert.Greater(g.Meta.characters[ready].level, lv); }
-            Go("출전"); yield return Shot("stages"); Name("Stage 0");
+            Go("출전"); yield return Shot("stages"); Name("Stage 0"); Name("Prepare");
             for (int i = 0; i < g.Meta.characters.Count && Find("출전 개시") == null; i++) Name("Portrait " + i);
             yield return Shot("squad"); Press("출전 개시");
+            if (run == 8)
+            {
+                // AUTO: 버튼 하나로 지도와 전투를 끝까지 진행한다.
+                Name("Auto"); yield return Shot("auto_map");
+                for (float t = 0; g.Screen != "Result" && t < 3000; t += Time.deltaTime) { if (g.Screen == "Battle" && !taken.Contains("auto_battle")) yield return Shot("auto_battle"); yield return null; }
+                Assert.AreEqual("Result", g.Screen, "AUTO가 끝나지 않음");
+                yield return Shot("result_auto"); if (g.Run.Hp > 0) escapes++; else deaths++; Press("거점으로"); yield return null; continue;
+            }
             // 3판 중 1판은 개구멍을 노리고, 1판은 덱을 키워 보스까지 가고, 나머지는 그대로 싸운다.
             for (int step = 0; g.Screen != "Result"; step += g.Screen == "Battle" ? 0 : 1)
             {
@@ -83,7 +91,7 @@ public class SmokeTest
             if (run == 6)
             {
                 Go("거점", "제작"); yield return Shot("craft_early"); Go("거점", "연구소"); yield return Shot("lab_early");
-                Debugs(0); Press("모든 재료"); Press("연구 자료 +30"); Press("낮은 성급"); Debugs(1); if (g.Meta.Researching) Press("연구 바로");
+                Debugs(0); Press("모든 재료"); Press("연구 자료 +30"); Press("낮은 랭크"); Debugs(1); if (g.Meta.Researching) Press("연구 바로");
                 var b = g.Meta.blueprints.OrderBy(x => g.Data.Equip(x).star).First(x => g.Meta.CanResearch(g.Data, x));
                 Go("거점", "연구소"); yield return Shot("lab"); Name("Research " + b); yield return Shot("lab_study"); Name("Study"); Assert.IsTrue(g.Meta.Researching); yield return Shot("lab_busy");
                 Debugs(1); yield return Shot("debug_time"); Press("연구 바로"); Assert.Contains(b, g.Meta.known);
@@ -94,8 +102,15 @@ public class SmokeTest
                 yield return Growth();
             }
         }
+        // 면제: 보스를 잡은 1-1을 들어가지 않고 끝낸다. 노력이 없으면 출전도 면제도 못 한다.
+        Assert.IsTrue(g.Meta.Cleared(0)); fake += 24 * 3600;
+        Go("출전"); Name("Stage 0"); yield return Shot("stage_select"); Name("Prepare"); yield return Shot("squad_sweep"); int before = g.Meta.stageBoss[0];
+        Name("Sweep"); Assert.AreEqual("Result", g.Screen); yield return Shot("result_sweep"); Assert.AreEqual(before + 1, g.Meta.stageBoss[0]); Press("거점으로");
+        g.Meta.effort = 0; g.Meta.crystals += 100; Go("출전"); Name("Stage 0"); Name("Prepare"); yield return Shot("squad_no_effort"); Assert.IsNull(Find("출전 개시"));
+        Name("Refill common"); Assert.AreEqual(g.Data.tuning.growth.commonEffortMax, g.Meta.effort); Assert.IsNotNull(Find("출전 개시"));
+        Go("출전"); Name("Chapter 1"); yield return Shot("stage_chapter2"); Name("Home");
         Debug.Log("스모크 결과: 탈출 " + escapes + ", 사망 " + deaths);
-        Assert.Greater(altars, 0); Assert.AreEqual(12 - emergency, g.Meta.escapes + g.Meta.deaths); Assert.AreEqual(1, emergency);
+        Assert.Greater(altars, 0); Assert.AreEqual(12 - emergency + 1, g.Meta.escapes + g.Meta.deaths); // 면제 1번은 탈출로 센다 Assert.AreEqual(1, emergency);
         Assert.Greater(escapes, 0); Assert.Greater(g.Meta.bossKills, 0); Assert.Greater(g.Meta.unlockedStage, 0);
         Debug.Log("보스 처치 " + g.Meta.bossKills + ", 개구멍 " + (g.Meta.escapes - g.Meta.bossKills));
         Assert.Greater(g.Meta.gold, 0); Assert.IsTrue(File.ReadAllText(Path.Combine(dir, "lostzone_hublog.csv")).Contains("test_payment"));
@@ -106,7 +121,7 @@ public class SmokeTest
     /// <summary>상점, 충전, 모집, 승급, 시작 덱, 개조, 퀘스트를 버튼으로 한 번씩 쓴다.</summary>
     IEnumerator Growth()
     {
-        Debugs(0); yield return Shot("debug"); while (g.Meta.accountLevel < 6) Press("계정 레벨 +1"); Press("골드 +300"); Press("승급 인장 +5"); Press("모든 카드 수집");
+        Debugs(0); yield return Shot("debug"); while (g.Meta.accountLevel < 6) Press("계정 레벨 +1"); Press("골드 +300"); Press("승급 코인 +5"); Press("모든 카드 수집");
         Go("상점"); yield return Shot("shop_gold"); int total = Mats.Total(g.Meta.mats); Name("Goods 0"); Name("Buy"); Assert.AreEqual(total + 1, Mats.Total(g.Meta.mats)); Name("Goods 0"); Name("Max"); yield return Shot("shop_buy"); Name("Buy"); Assert.AreEqual(0, g.Meta.shop[0].left);
         Name("Side 1"); Name("Pack grade 1"); yield return Shot("shop_pack"); Name("Pack grade 0");
         int cr = g.Meta.crystals; Name("Side 2"); yield return Shot("shop_charge"); Name("Pay 2"); yield return Shot("pay"); Assert.AreEqual(cr, g.Meta.crystals); Name("Pay confirm"); Assert.AreEqual(cr + 5000, g.Meta.crystals);
@@ -114,14 +129,14 @@ public class SmokeTest
         Go("모집"); for (int i = 0; i < 3; i++) { Name("Pull 10"); Name("Skip reveal"); Name("Pulls ok"); } Name("Pull 1"); Name("Reveal"); Name("Banner next"); yield return Shot("gacha_later");
         // 아홉 명이 모두 있을 때의 화면
         foreach (var w in g.Data.characters) if (!g.Meta.characters.Exists(c => c.id == w.id)) g.Meta.characters.Add(new CharacterState { id = w.id, name = w.name });
-        Go("캐릭터"); yield return Shot("roster_full"); Name("Portrait 1"); Name("View 4"); yield return Shot("char_cards"); Name("View 3"); Name("Rank"); yield return Shot("char_rank"); Name("Rank up"); Assert.AreEqual(1, g.Meta.characters[1].rank);
+        Go("캐릭터"); yield return Shot("roster_full"); Name("Portrait 1"); Name("View 4"); yield return Shot("char_cards"); g.Meta.characters[1].rank = 9; Name("View 5"); yield return Shot("char_rank"); Name("Rank up"); Assert.AreEqual(10, g.Meta.characters[1].rank); Name("View 6"); yield return Shot("char_awaken"); Name("View 3");
         yield return Shot("char_deck"); Name("Deck 0"); yield return Shot("deck_pick"); Name("Pool C05"); Assert.AreEqual("C05", g.Meta.characters[1].startDeck[0]);
         Debugs(0); Press("연구 자료 +30"); Go("거점", "연구소"); Name("Side 1"); if (g.Meta.Level(Facility.Lab) < 2) { Name("Facility 0"); Name("Study"); Name("Skip research"); } Assert.AreEqual(2, g.Meta.Level(Facility.Lab));
         Name("Facility 4"); yield return Shot("lab_upgrade"); Name("Study"); Name("Skip research"); Assert.AreEqual(1, g.Meta.Level(Facility.Bench));
         Go("거점"); yield return Shot("base"); Name("Base 개조"); yield return Shot("mod"); Name("Mod item 0"); Name("Mod H"); yield return Shot("mod_after"); Assert.IsTrue(g.Meta.stash.Concat(g.Meta.characters.SelectMany(c => c.equipped)).Any(k => k.EndsWith("+H"))); Name("Close");
                 Go("퀘스트"); yield return Shot("quest"); Name("Side 1"); yield return Shot("quest_week"); Name("Side 2"); yield return Shot("quest_ach"); cr = g.Meta.crystals; Name("Achievement escape"); Assert.AreEqual(cr + 50, g.Meta.crystals);
         Debugs(1); Press("일간 퀘스트 초기화"); Press("주간 퀘스트 초기화"); Press("상점 물건 바꾸기"); Go("상점"); Assert.Greater(g.Meta.shop[0].left, 0);
-        Name("Home"); yield return Shot("lobby_later"); Go("출전"); Name("Stage 0"); yield return Shot("squad_full"); Name("Back"); Name("Back"); Assert.AreEqual("로비", g.Tab);
+        Name("Home"); yield return Shot("lobby_later"); Go("출전"); Name("Stage 0"); Name("Prepare"); yield return Shot("squad_full"); Name("Back"); Name("Back"); Assert.AreEqual("로비", g.Tab);
     }
 
     static IEnumerator Wait(float gameSeconds) { for (float t = 0; t < gameSeconds; t += Time.deltaTime) yield return null; }
@@ -203,7 +218,7 @@ public class SmokeTest
         yield return null;
         g = UnityEngine.Object.FindAnyObjectByType<GameRoot>();
         Assert.IsNotNull(g.config, "씬에 수치 에셋이 연결되어야 한다"); Assert.AreEqual(32, g.Data.cards.Count);
-        Go("출전"); Name("Stage 0"); Press("출전 개시"); yield return null;
+        Go("출전"); Name("Stage 0"); Name("Prepare"); Press("출전 개시"); yield return null;
         PressNode(g.Run.map.Current.next[0]); yield return null;
         Assert.AreEqual("Prep", g.Screen);
         var first = g.Fight.Mine[0]; var third = g.Fight.Mine[2];

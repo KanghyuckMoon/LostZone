@@ -116,10 +116,11 @@ namespace LostZone.Game
         void TopBar(Transform p, string title, bool exit = true)
         {
             Ui.Box(p, 0, 0, 1920, 76, Ui.Panel);
-            Ui.Label(p, 30, 0, 330, 76, title, 28, null, TextAnchor.MiddleLeft, true);
-            Ui.Bar(p, 370, 18, 300, 40, Run.Hp, Run.MaxHp, Ui.Hex(0xa83c3c), "본체");
-            Ui.Label(p, 685, 0, 500, 76, Ui.Tag(Ui.Gold, "골드 " + Run.gold) + "  " + Ui.Tag(Ui.Orb, "구슬 " + Run.orbs) + "  덱 " + Run.Usable.Count() + "/" + Run.T.deckMax
-                + (Run.waiting.Count > 0 ? "  대기 " + Run.waiting.Count : "") + "  " + Ui.Tag(Ui.Good, "울음 " + Run.howls), 22);
+            Ui.Label(p, 30, 0, 310, 76, title, 26, null, TextAnchor.MiddleLeft, true);
+            Ui.Bar(p, 345, 18, 260, 40, Run.Hp, Run.MaxHp, Ui.Hex(0xa83c3c), "본체");
+            AutoButton(p, 1050, 14, 130, 48, 22);
+            Ui.Label(p, 620, 0, 425, 76, Ui.Tag(Ui.Gold, "골드 " + Run.gold) + "  " + Ui.Tag(Ui.Orb, "구슬 " + Run.orbs) + "  덱 " + Run.Usable.Count() + "/" + Run.T.deckMax
+                + (Run.waiting.Count > 0 ? "  대기 " + Run.waiting.Count : "") + "  " + Ui.Tag(Ui.Good, "울음 " + Run.howls), 21);
             Ui.Button(p, 1190, 14, 150, 48, "덱 보기", () => ShowDeckOverlay());
             Ui.Button(p, 1350, 14, 150, 48, "소지품", () => ShowGearOverlay());
             Ui.Button(p, 1510, 14, 140, 48, "규칙", ShowRules);
@@ -198,7 +199,7 @@ namespace LostZone.Game
             Ui.Button(p, 1600, 75, 220, 50, "닫기", CloseOverlay, Ui.Primary);
         }
 
-        static string EquipText(EquipDef e) { return Ui.Stars(e.star) + " <b>" + e.name + "</b>" + (e.unique ? Ui.Tag(Ui.Good, " 조련사 고유") : "") + "\n" + e.Describe(); }
+        static string EquipText(EquipDef e) { return Ui.Rank(e.star) + " <b>" + e.name + "</b>" + (e.unique ? Ui.Tag(Ui.Good, " 조련사 고유") : "") + "\n" + e.Describe(); }
 
         // 장비를 바꾸면 뒤 화면의 수치도 갱신한다. 맵 외 화면은 상단 바만 낡으므로 다시 그릴 필요가 없다.
         void RefreshScreen() { if (Screen == "Map") ShowMap(""); }

@@ -10,7 +10,8 @@ public class RuleTests
     CharacterState ch;
 
     static long now;
-    [SetUp] public void Setup() { d = DefaultContent.Create(); ch = new CharacterState(); now = 1_900_000_000; MetaState.Clock = () => now; }
+    [SetUp] public void Setup() { d = DefaultContent.Create(); var s0 = d.tuning.stages[0]; s0.enemyPowerPct = s0.enemyDurabilityPct = s0.enemyHpPct = 100; ch = new CharacterState(); // 규칙 시험은 첫 스테이지를 기본 세기로 둔다
+        now = 1_900_000_000; MetaState.Clock = () => now; }
     [TearDown] public void Down() { MetaState.Clock = () => System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(); }
     /// <summary>현실 시간이 sec초 흐른다.</summary>
     void Later(MetaState m, long sec) { now += sec; m.Tick(d); }
@@ -287,7 +288,7 @@ public class RuleTests
         var r = Run(1); var e = d.enemies.Find(x => x.id == "D1");
         r.map.current = r.map.nodes.Find(n => n.row == 1).id; var a = new Battle(r, e).Theirs[0];
         r.map.current = r.map.nodes.Find(n => n.row == 9).id;
-        Assert.AreEqual(a.Power + 2, new Battle(r, e).Theirs[0].Power); // 첫 스테이지는 60%: 8 x 0.6 x 0.5 = 2.4
+        d.tuning.stages[0].depthPct = 60; Assert.AreEqual(a.Power + 2, new Battle(r, e).Theirs[0].Power); // 60%면 8 x 0.6 x 0.5 = 2.4
         d.tuning.stages[0].depthPct = 100; var b = new Battle(r, e).Theirs[0];
         Assert.AreEqual(a.Power + 4, b.Power); Assert.AreEqual((a.MaxDurability * 244 + 99) / 100, b.MaxDurability, 1);
     }
@@ -416,7 +417,7 @@ public class RuleTests
         {
             var m = MetaState.New(d); var l = m.Pull(d, 10, new Rng(s)); Assert.AreEqual(0, m.crystals); Assert.IsNull(m.Pull(d, 1, new Rng(1)));
             Assert.IsTrue(l.Any(x => x.who.grade >= Grade.SR)); Assert.AreEqual(3 + l.Count(x => x.isNew), m.characters.Count);
-            Assert.AreEqual(l.Where(x => !x.isNew).Sum(x => d.tuning.growth.duplicateSeals[(int)x.who.grade - 1]), m.seals);
+            Assert.AreEqual(l.Where(x => !x.isNew).Sum(x => d.tuning.growth.duplicateSeals[(int)x.who.grade - 1]), m.characters.Sum(c => c.coins)); // 중복은 그 캐릭터의 승급 코인
             Assert.AreEqual(m.characters.Count, m.characters.Select(c => c.id).Distinct().Count());
             foreach (var x in l.Take(9)) { n++; if (x.who.grade == Grade.SR) sr++; if (x.who.grade == Grade.SSR) ssr++; }
         }
@@ -450,8 +451,9 @@ public class RuleTests
         r.Escape(m, false); Assert.AreEqual(new[] { "C01" }, m.collected.ToArray()); Assert.AreEqual(new[] { "C01" }, r.newCards.ToArray());
         Assert.IsTrue(m.SwapDeck(d, c, 0, "C01")); Assert.IsTrue(m.SwapDeck(d, c, 1, "C01")); Assert.IsFalse(m.SwapDeck(d, c, 2, "C01")); // 같은 카드는 2장
         m.collected.Add("C05"); Assert.IsFalse(m.SwapDeck(d, c, 2, "C05")); // 별 예산 6
-        m.seals = 1; Assert.IsTrue(m.RankUp(d, c)); Assert.AreEqual(0, m.seals); Assert.AreEqual(8, MetaState.Budget(d, c)); Assert.IsTrue(m.SwapDeck(d, c, 2, "C05"));
-        Assert.AreEqual(1, new RunState(d, c, 0, 1, m).deck.Count(x => x.def.id == "C05")); Assert.IsFalse(m.RankUp(d, c));
+        c.coins = 1; Assert.IsTrue(m.RankUp(d, c)); Assert.AreEqual(0, c.coins); Assert.AreEqual(6, MetaState.Budget(d, c)); Assert.IsFalse(m.SwapDeck(d, c, 2, "C05")); // 10성 전에는 별이 그대로
+        c.rank = 9; c.coins = 99; Assert.IsTrue(m.RankUp(d, c)); Assert.AreEqual(10, c.rank); Assert.AreEqual(8, MetaState.Budget(d, c)); Assert.IsTrue(m.SwapDeck(d, c, 2, "C05"));
+        Assert.AreEqual(1, new RunState(d, c, 0, 1, m).deck.Count(x => x.def.id == "C05")); c.coins = 0; Assert.IsFalse(m.RankUp(d, c));
         m.accountLevel = 3; Assert.IsFalse(m.SwapDeck(d, c, 2, "U01"));
     }
 
@@ -485,8 +487,8 @@ public class RuleTests
     [Test] public void 업적은_한_번만_받고_장비_없이_탈출을_구분한다()
     {
         var m = MetaState.New(d); var naked = Achievement.All.Find(a => a.id == "naked"); var boss = Achievement.All.Find(a => a.id == "stage1");
-        Assert.IsTrue(m.Equip(d, m.characters[0], "E05")); new RunState(d, m.characters[0], 0, 1, m).Escape(m, true);
-        Assert.IsFalse(m.CanClaim(naked)); Assert.AreEqual(1, m.seals); int c = m.crystals; Assert.IsTrue(m.Claim(boss)); Assert.IsFalse(m.Claim(boss)); Assert.AreEqual(c + 100, m.crystals);
+        Assert.IsTrue(m.Equip(d, m.characters[0], "E05")); new RunState(d, m.characters[0], 9, 1, m).Escape(m, true); // 1-10 보스: 1챕터 클리어
+        Assert.IsFalse(m.CanClaim(naked)); Assert.AreEqual(1, m.characters[0].coins); int c = m.crystals; Assert.IsTrue(m.Claim(boss)); Assert.IsFalse(m.Claim(boss)); Assert.AreEqual(c + 100, m.crystals);
         new RunState(d, m.characters[1], 0, 1, m).Escape(m, false); Assert.IsTrue(m.CanClaim(naked));
     }
 
@@ -632,5 +634,55 @@ public class RuleTests
         int c = m.crystals; r.Grant(w); Assert.AreEqual(d.tuning.bossFirstCrystals, r.crystals); r.Escape(m, true); Assert.GreaterOrEqual(m.crystals, c + d.tuning.bossFirstCrystals); // 계정 레벨 보상이 더해질 수 있다
         var again = new RunState(d, m.characters[1], 0, 4, m); Assert.IsFalse(again.firstBoss); Assert.AreEqual(0, again.RollReward(boss).crystals);
         Assert.IsTrue(new RunState(d, m.characters[1], 1, 4, m).firstBoss); // 스테이지마다 한 번
+    }
+
+    [Test] public void 챕터는_3개에_10스테이지씩이고_적정_전투력과_적이_함께_오른다()
+    {
+        var st = DefaultContent.Create().tuning.stages; Assert.AreEqual(30, st.Count); Assert.AreEqual("2-1", st[10].name); Assert.AreEqual(2, st[29].chapter); Assert.AreEqual("B3", st[29].boss);
+        for (int k = 1; k < 30; k++) { Assert.Greater(st[k].recommendCp, st[k - 1].recommendCp); Assert.GreaterOrEqual(st[k].enemyHpPct, st[k - 1].enemyHpPct); }
+        Assert.Greater(st[10].recommendCp - st[9].recommendCp, st[9].recommendCp - st[8].recommendCp); // 챕터가 바뀔 때 크게 오른다
+        Assert.Less(st[0].enemyPowerPct, 100); Assert.Greater(st[29].enemyPowerPct, 100);
+        d = DefaultContent.Create(); var e = d.enemies.Find(x => x.id == "D1");
+        int low = new Battle(new RunState(d, ch, 0, 1), e).Theirs[0].Power, high = new Battle(new RunState(d, ch, 29, 1), e).Theirs[0].Power; Assert.Greater(high, low);
+    }
+
+    [Test] public void 노력은_출전마다_공용과_캐릭터에서_하나씩_쓰고_시간이나_크리스탈로_찬다()
+    {
+        var m = MetaState.New(d); var a = m.characters[0]; m.Normalize(d); var g = d.tuning.growth;
+        Assert.AreEqual(10, m.effort); Assert.AreEqual(3, a.effort);
+        for (int i = 0; i < 3; i++) Assert.IsTrue(m.SpendEffort(d, a));
+        Assert.IsFalse(m.CanDeploy(d, a)); Assert.AreEqual(7, m.effort); Assert.IsTrue(m.SpendEffort(d, m.characters[1]));
+        Later(m, g.effortMinutes * 60 - 1); Assert.AreEqual(0, a.effort); Later(m, 1); m.RegenEffort(d); Assert.AreEqual(1, a.effort);
+        Assert.AreEqual(8, m.effort); // 공용은 30분마다: 1시간에 2
+        m.effort = 0; Assert.IsFalse(m.CanDeploy(d, a)); // 공용이 없으면 누구도 못 나간다
+        m.crystals = 100; Assert.IsTrue(m.RefillEffort(d, null)); Assert.AreEqual(10, m.effort); Assert.AreEqual(40, m.crystals);
+        Assert.IsTrue(m.RefillEffort(d, a)); Assert.AreEqual(3, a.effort); Assert.AreEqual(10, m.crystals); Assert.IsFalse(m.RefillEffort(d, a));
+    }
+
+    [Test] public void 보스를_잡은_스테이지만_면제로_보상을_받는다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0]; Assert.IsFalse(m.Cleared(0));
+        new RunState(d, c, 0, 1, m).Escape(m, true); Assert.IsTrue(m.Cleared(0)); Assert.AreEqual(1, c.coins);
+        int stash = m.stash.Count, crystals = m.crystals; var r = new RunState(d, c, 0, 2, m); r.Sweep();
+        Assert.AreEqual(0, r.crystals); Assert.Greater(r.gold, 0); Assert.GreaterOrEqual(r.loot.Count, d.tuning.bossDrops);
+        r.Escape(m, true); Assert.GreaterOrEqual(m.stash.Count, stash + d.tuning.bossDrops); Assert.AreEqual(2, m.stageBoss[0]);
+    }
+
+    [Test] public void 승급은_캐릭터_코인을_쓰고_스탯을_올린다()
+    {
+        var m = MetaState.New(d); m.accountLevel = 10; var c = m.characters[0]; var other = m.characters[1];
+        int hp = new RunState(d, c, 0, 1).MaxHp, cp = new RunState(d, c, 0, 1).Power;
+        other.coins = 5; Assert.IsFalse(m.RankUp(d, c)); // 다른 캐릭터의 코인은 못 쓴다
+        c.coins = 200; for (int i = 0; i < 20; i++) Assert.IsTrue(m.RankUp(d, c)); Assert.IsFalse(m.RankUp(d, c)); Assert.AreEqual(20, c.rank);
+        Assert.AreEqual(200 - d.tuning.growth.rankCost.Sum(), c.coins); Assert.IsTrue(MetaState.Awakened(d, c));
+        var r = new RunState(d, c, 0, 1); Assert.AreEqual(hp + 60, r.MaxHp); Assert.Greater(r.Power, cp + 100); Assert.AreEqual(28, MetaState.Budget(d, c));
+    }
+
+    [Test] public void 예전_세이브의_스테이지와_인장은_새_구조로_옮긴다()
+    {
+        var m = MetaState.New(d); m.version = 2; m.stageBoss = new[] { 1, 1, 0 }; m.unlockedStage = 2; m.seals = 6; m.effort = -1;
+        m.Normalize(d);
+        Assert.AreEqual(30, m.stageBoss.Length); Assert.IsTrue(m.Cleared(0)); Assert.IsTrue(m.Cleared(10)); Assert.IsFalse(m.Cleared(1)); Assert.AreEqual(20, m.unlockedStage);
+        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(3, m.version); Assert.AreEqual(10, m.effort);
     }
 }

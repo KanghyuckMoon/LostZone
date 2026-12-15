@@ -16,6 +16,10 @@ namespace LostZone.Core
         /// <summary>승급 단계와 시작 덱(카드 id). 비어 있으면 기본 시작 카드를 쓴다.</summary>
         public int rank;
         public List<string> startDeck = new List<string>();
+        /// <summary>이 캐릭터만 쓰는 승급 코인. 중복으로 뽑거나 보스를 잡으면 얻는다.</summary>
+        public int coins;
+        /// <summary>출전에 쓰는 이 캐릭터의 노력. -1이면 가득 채운다. effortAt은 다음 회복을 세기 시작한 때.</summary>
+        public int effort = -1; public long effortAt;
 
         public int ExpToNext(GameTuning t) { return t.expPerLevel * level; }
         /// <summary>오른 레벨 수를 돌려준다.</summary>
@@ -35,6 +39,8 @@ namespace LostZone.Core
     public partial class MetaState
     {
         public int version = 1, day = 1, unlockedStage, escapes, bossKills, deaths;
+        /// <summary>모든 캐릭터가 함께 쓰는 노력. -1이면 가득 채운다.</summary>
+        public int effort = -1; public long effortAt;
         /// <summary>경험치 구슬. 탈출해야 반출된다.</summary>
         public int orbs;
         public List<string> stash = new List<string>();
@@ -60,7 +66,7 @@ namespace LostZone.Core
 
         public static MetaState New(GameData d)
         {
-            var m = new MetaState { version = 2, crystals = d.tuning.growth.startCrystals };
+            var m = new MetaState { version = 3, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
             foreach (var c in d.characters) if (c.grade == Grade.Base) m.characters.Add(new CharacterState { id = c.id, name = c.name });
             m.stash.AddRange(d.tuning.startingEquips);
             m.Normalize(d);

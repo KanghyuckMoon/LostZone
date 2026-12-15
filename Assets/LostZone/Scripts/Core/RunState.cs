@@ -71,7 +71,7 @@ namespace LostZone.Core
             foreach (var n in map.nodes) if (MapState.Fights(n)) n.enemy = PickEnemy(n.tier); else if (n.type == NodeType.Boss) n.enemy = BossOf(d, stage);
             owned.UnionWith(meta != null ? meta.OwnedBlueprints : d.tuning.startingEquips);
             if (meta != null) { rerolls = meta.Effect(d, Facility.Reroll); mend = meta.Effect(d, Facility.Camp); }
-            firstBoss = meta == null || meta.stageBoss[Math.Min(stage, meta.stageBoss.Length - 1)] == 0;
+            firstBoss = meta == null || !meta.Cleared(stage);
             Recalc();
         }
 
@@ -87,7 +87,7 @@ namespace LostZone.Core
         {
             get
             {
-                int flat = T.hpPerLevel * (character.level - 1), pct = 0;
+                int flat = T.hpPerLevel * (character.level - 1) + T.growth.rankHp * character.rank, pct = 0;
                 for (int i = 0; i < 6; i++) { var q = Active(i); if (q != null) { flat += q.hpFlat; pct += q.hpPct; } }
                 return Math.Max(5, CardInstance.Scale(T.baseHp, flat, pct));
             }
@@ -111,7 +111,7 @@ namespace LostZone.Core
                 pf += q.powFlat; pp += q.powPct; df += q.durFlat; dp += q.durPct;
             }
             int taunt = EquipValue(EquipEffect.TauntDurability);
-            df += character.level / T.growth.levelsPerDurability; pf += character.level / T.growth.levelsPerPower;
+            df += character.level / T.growth.levelsPerDurability + character.rank / T.growth.rankPerDurability; pf += character.level / T.growth.levelsPerPower + character.rank / T.growth.rankPerPower;
             foreach (var c in AllCards)
             {
                 c.eqPowFlat = pf; c.eqPowPct = pp; c.eqDurPct = dp;
@@ -279,7 +279,7 @@ namespace LostZone.Core
             foreach (var b in blueprints) if (!m.OwnedBlueprints.Contains(b)) m.blueprints.Add(b);
             if (emergency) { Tally(m, T.growth.expDeath); m.day++; return up; } // 긴급 탈출은 다음 스테이지를 열지 않고 탈출로 세지 않는다
             m.unlockedStage = Math.Max(m.unlockedStage, Math.Min(T.stages.Count - 1, stage + 1));
-            m.escapes++; if (boss) { m.bossKills++; m.seals += T.growth.bossSeals; m.stageBoss[Math.Min(stage, 2)]++; }
+            m.escapes++; if (boss) { m.bossKills++; character.coins += T.growth.bossSeals; if (stage < m.stageBoss.Length) m.stageBoss[stage]++; }
             if (naked) m.nakedEscapes++;
             foreach (var id in Usable.Select(c => c.def.id).Distinct()) if (!m.Collected(data, id)) { m.collected.Add(id); newCards.Add(id); }
             m.Count(QuestKind.Escape); if (boss) m.Count(QuestKind.Boss);
@@ -306,6 +306,14 @@ namespace LostZone.Core
         }
 
         /// <summary>긴급 탈출 직전에 가져갈 것을 줄인다. 장비(잠근 것 제외)와 설계도는 하나씩 확률로 남고, 나머지는 절반(내림)만 남는다. 잃은 것의 이름을 돌려준다.</summary>
+        /// <summary>면제: 보스까지 클리어한 스테이지를 들어가지 않고 끝낸다. 전투 몇 번과 보스의 보상을 바로 받는다(첫 처치 크리스탈은 없다).</summary>
+        public void Sweep()
+        {
+            foreach (var t in new[] { EnemyTier.Weak, EnemyTier.Weak, EnemyTier.Weak, EnemyTier.Danger, EnemyTier.Danger })
+            { var w = RollReward(t, PickEnemy(t)); w.cardChoices.Clear(); Grant(w); battlesWon++; }
+            firstBoss = false; Grant(RollReward(BossOf(data, stage)));
+        }
+
         public List<string> Abandon()
         {
             var lost = new List<string>(); int pct = T.emergencyLootPct;

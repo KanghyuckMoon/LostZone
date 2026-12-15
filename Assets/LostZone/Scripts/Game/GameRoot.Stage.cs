@@ -50,7 +50,7 @@ namespace LostZone.Game
         {
             if (message != "") mapMessage = message;
             Fight = null;
-            var p = NewScreen("Map"); var m = Run.map; TopBar(p, Run.Stage.name);
+            var p = NewScreen("Map"); var m = Run.map; TopBar(p, StageName(Run.stage));
             Ui.Box(p, -400, 76, 2720, 1004, Ui.Hex(0x161a24));
             // 본 곳의 한 줄 뒤까지만 넓힌다. 맵의 끝이 어디인지는 알 수 없다.
             int last = m.nodes.Where(n => n.seen).Max(n => n.row); float width = Mathf.Max(1920, 250 + (last + 1) * MapStep);
@@ -174,6 +174,7 @@ namespace LostZone.Game
         /// <summary>전리품 목록. 항목을 누르면 집고, 카드는 선택 화면으로 들어간다.</summary>
         void ShowLoot(LootState s)
         {
+            loot = s;
             var p = NewScreen("Reward");
             TopBar(p, "승리", false);
             Ui.Round(p, 560, 130, 800, 720, Ui.Panel);
@@ -192,13 +193,13 @@ namespace LostZone.Game
             if (s.crystals) Row("crystal", Crystal, true, "크리스탈 " + s.r.crystals + "   " + Ui.Tag(Ui.Gold, "첫 처치 보상"), () => { TakeLoot(s, "crystal"); ShowLoot(s); });
             if (s.gold) Row("gold", Ui.Gold, true, "골드 " + s.r.gold, () => { TakeLoot(s, "gold"); ShowLoot(s); });
             if (s.orbs) Row("orb", Ui.Orb, true, "경험치 구슬 " + s.r.orbs + "개", () => { TakeLoot(s, "orb"); ShowLoot(s); });
-            if (s.blueprint) { var b = Data.Equip(s.r.blueprint); Row("blueprint", Ui.Hex(0x4a7fd0), false, "설계도: " + Ui.Stars(b.star) + " <b>" + b.name + "</b>\n<size=17>" + Ui.Tag(Ui.Dim, "거점으로 가져가 연구하면 만들 수 있다") + "</size>", () => { TakeLoot(s, "blueprint"); ShowLoot(s); }); }
+            if (s.blueprint) { var b = Data.Equip(s.r.blueprint); Row("blueprint", Ui.Hex(0x4a7fd0), false, "설계도: " + Ui.Rank(b.star) + " <b>" + b.name + "</b>\n<size=17>" + Ui.Tag(Ui.Dim, "거점으로 가져가 연구하면 만들 수 있다") + "</size>", () => { TakeLoot(s, "blueprint"); ShowLoot(s); }); }
             if (s.notes) Row("notes", Ui.Hex(0xd8d2b0), false, "연구 자료 " + s.r.notes + "개", () => { TakeLoot(s, "notes"); ShowLoot(s); });
             if (s.mats) Row("mats", Ui.Hex(0x9a7a5a), true, "<size=21>" + MatText(s.r.mats) + "</size>", () => { TakeLoot(s, "mats"); ShowLoot(s); });
             foreach (var e0 in s.equips)
             {
                 var e = e0;
-                Row("equip", Ui.Hex(0x9aa3b5), false, Ui.Stars(e.star) + " <b>" + e.name + "</b>   " + Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "\n<size=17>" + e.Describe().Replace("\n", "   ") + "</size>", () => { Run.loot.Add(e); s.equips.Remove(e); ShowLoot(s); });
+                Row("equip", Ui.Hex(0x9aa3b5), false, Ui.Rank(e.star) + " <b>" + e.name + "</b>   " + Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "\n<size=17>" + e.Describe().Replace("\n", "   ") + "</size>", () => { Run.loot.Add(e); s.equips.Remove(e); ShowLoot(s); });
             }
             if (!s.cardDone) Row("card", Ui.Accent, false, "덱에 추가할 카드 선택", () => ShowCardPick(s));
             bool items = rows > (s.cardDone ? 0 : 1), left = rows > 0;
@@ -315,6 +316,7 @@ namespace LostZone.Game
         // ---------- 이벤트 ----------
         void ShowEvent(GameEvent e)
         {
+            curEvent = e;
             var p = NewScreen("Event");
             TopBar(p, "이벤트");
             Ui.Label(p, 260, 150, 1400, 80, e.title, 44, null, TextAnchor.MiddleCenter, true);

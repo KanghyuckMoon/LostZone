@@ -28,8 +28,14 @@ namespace LostZone.Core
 
         // 레벨과 승급
         public int levelsPerDurability = 2, levelsPerPower = 4, startDeckSize = 6, startDeckCopies = 2;
-        public int[] rankBudget = { 6, 8, 10, 13, 16, 20 }, rankCost = { 1, 2, 3, 5, 8 };
+        /// <summary>승급(성). 성마다 본체 체력 +rankHp, rankPerDurability성마다 카드 내구도 +1, rankPerPower성마다 카드 위력 +1.</summary>
+        public int rankMax = 20, rankHp = 3, rankPerDurability = 2, rankPerPower = 5;
+        public int[] rankCost = { 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10 };
+        /// <summary>시작 덱의 별. deckStarFrom성부터 성마다 deckStarPerRank씩 늘어난다. awakenRank성에 각성이 열린다.</summary>
+        public int deckStars = 6, deckStarFrom = 10, deckStarPerRank = 2, awakenRank = 20;
         public int bossSeals = 1;
+        /// <summary>노력: 캐릭터마다 effortMax, 공용 commonEffortMax. 회복은 분 단위, 크리스탈로 가득 채운다.</summary>
+        public int effortMax = 3, commonEffortMax = 10, effortMinutes = 60, commonEffortMinutes = 30, effortRefill = 30, commonEffortRefill = 60;
 
         // 계정
         public int accountExpBase = 50, accountExpPerLevel = 25, accountMaxLevel = 50, accountLevelCrystals = 100;
@@ -69,12 +75,12 @@ namespace LostZone.Core
         {
             A("escape", "처음으로 탈출한다", 50, m => m.escapes > 0),
             A("boss", "처음으로 보스를 쓰러뜨린다", 100, m => m.bossKills > 0),
-            A("stage1", "폐허 외곽의 보스를 쓰러뜨린다", 100, m => m.stageBoss[0] > 0),
-            A("stage2", "무너진 시가지의 보스를 쓰러뜨린다", 200, m => m.stageBoss[1] > 0),
-            A("stage3", "심층 격리구역의 보스를 쓰러뜨린다", 300, m => m.stageBoss[2] > 0),
+            A("stage1", "1챕터 폐허 외곽을 모두 클리어한다", 100, m => m.Cleared(9)),
+            A("stage2", "2챕터 무너진 시가지를 모두 클리어한다", 200, m => m.Cleared(19)),
+            A("stage3", "3챕터 심층 격리구역을 모두 클리어한다", 300, m => m.Cleared(29)),
             A("study5", "설계도 5종을 연구한다", 100, m => m.studied >= 5),
             A("study15", "설계도 15종을 연구한다", 300, m => m.studied >= 15),
-            A("six", "6성 장비를 제작한다", 300, m => m.bestCraft >= 6),
+            A("six", "6랭크 장비를 제작한다", 300, m => m.bestCraft >= 6),
             A("level10", "캐릭터 한 명이 10레벨이 된다", 100, m => m.characters.Exists(c => c.level >= 10)),
             A("naked", "장비 없이 출전해 탈출한다", 150, m => m.nakedEscapes > 0),
         };
@@ -94,7 +100,9 @@ namespace LostZone.Core
 
     public partial class MetaState
     {
-        public int gold, crystals, seals;
+        public int gold, crystals;
+        /// <summary>예전 세이브의 공용 승급 인장. 읽을 때 캐릭터에게 나눠 준다.</summary>
+        public int seals; int seals0 { get { int s = seals; seals = 0; return s; } }
         public int accountLevel = 1, accountExp;
         public int[] stageBoss = new int[3];
         public int studied, bestCraft, nakedEscapes;
@@ -110,7 +118,21 @@ namespace LostZone.Core
 
         void NormalizeGrowth(GameData d)
         {
-            if (stageBoss == null || stageBoss.Length != 3) Array.Resize(ref stageBoss, 3);
+            int stages = d.tuning.stages.Count;
+            if (stageBoss == null) stageBoss = new int[stages];
+            if (version < 3)
+            {
+                // 스테이지 3개가 챕터 3개(챕터마다 10스테이지)로 바뀌었다. 예전 스테이지는 그 챕터의 첫 스테이지로 친다.
+                var old = stageBoss; stageBoss = new int[stages];
+                for (int i = 0; i < old.Length && i * d.tuning.stagesPerChapter < stages; i++) stageBoss[i * d.tuning.stagesPerChapter] = old[i];
+                unlockedStage = Math.Min(stages - 1, unlockedStage * d.tuning.stagesPerChapter);
+                int oldSeals = seals0; foreach (var c in characters) c.coins += oldSeals / Math.Max(1, characters.Count);
+            }
+            if (stageBoss.Length != stages) Array.Resize(ref stageBoss, stages);
+            unlockedStage = Math.Min(unlockedStage, stages - 1);
+            var gt = d.tuning.growth; long now = Clock();
+            if (effort < 0) { effort = gt.commonEffortMax; effortAt = now; }
+            foreach (var c in characters) if (c.effort < 0) { c.effort = gt.effortMax; c.effortAt = now; }
             if (achievements == null) achievements = new List<string>();
             if (collected == null) collected = new List<string>();
             if (shop == null) shop = new List<ShopSlot>();
@@ -131,10 +153,11 @@ namespace LostZone.Core
                 // 성장 시스템이 없던 세이브: 시작 크리스탈과, 지금까지의 판수만큼 계정 경험치를 준다.
                 version = 2;
                 crystals += d.tuning.growth.startCrystals;
-                if (bossKills > 0) stageBoss[0] = 1;
+                if (bossKills > 0 && stageBoss.Length > 0) stageBoss[0] = 1;
                 studied = Math.Max(0, known.Count - d.tuning.startingEquips.Length);
                 AddAccountExp(d, escapes * d.tuning.growth.expEscape + deaths * d.tuning.growth.expDeath + bossKills * d.tuning.growth.expBoss);
             }
+            if (version < 3) version = 3;
         }
 
         // ---------- 계정 레벨 ----------
@@ -161,7 +184,7 @@ namespace LostZone.Core
             if (accountLevel >= g.unlockWeekly && weeklyKey != week)
             {
                 weeklyKey = week; changed = true;
-                weekly = new List<Quest> { new Quest { kind = QuestKind.Escape, goal = 5, prize = QuestPrize.Seal }, new Quest { kind = QuestKind.Boss, goal = 2, prize = QuestPrize.Core }, new Quest { kind = QuestKind.Daily, goal = 10, prize = QuestPrize.RareMats } };
+                weekly = new List<Quest> { new Quest { kind = QuestKind.Escape, goal = 5, prize = QuestPrize.Orbs }, new Quest { kind = QuestKind.Boss, goal = 2, prize = QuestPrize.Core }, new Quest { kind = QuestKind.Daily, goal = 10, prize = QuestPrize.RareMats } };
             }
             return changed;
         }
@@ -214,20 +237,23 @@ namespace LostZone.Core
                 var who = rng.Pick(d.characters.Where(c => (int)c.grade == grade).ToList());
                 var r = new PullResult { who = who, isNew = !characters.Exists(c => c.id == who.id) };
                 if (r.isNew) characters.Add(new CharacterState { id = who.id, name = who.name });
-                else { r.seals = g.duplicateSeals[grade - 1]; seals += r.seals; }
+                else { r.seals = g.duplicateSeals[grade - 1]; characters.Find(c => c.id == who.id).coins += r.seals; }
                 l.Add(r);
             }
             return l;
         }
 
         // ---------- 승급과 시작 덱 ----------
-        public int RankCost(GameData d, CharacterState c) { var t = d.tuning.growth.rankCost; return c.rank < t.Length ? t[c.rank] : 0; }
+        public int RankCost(GameData d, CharacterState c) { var g = d.tuning.growth; return c.rank < g.rankMax && c.rank < g.rankCost.Length ? g.rankCost[c.rank] : 0; }
+        /// <summary>그 캐릭터의 승급 코인으로 한 성 올린다.</summary>
         public bool RankUp(GameData d, CharacterState c)
         {
-            int n = RankCost(d, c); if (accountLevel < d.tuning.growth.unlockRank || n == 0 || seals < n) return false;
-            seals -= n; c.rank++; return true;
+            int n = RankCost(d, c); if (accountLevel < d.tuning.growth.unlockRank || n == 0 || c.coins < n) return false;
+            c.coins -= n; c.rank++; return true;
         }
-        public static int Budget(GameData d, CharacterState c) { var t = d.tuning.growth.rankBudget; return t[Math.Min(c.rank, t.Length - 1)]; }
+        public static int BudgetAt(GameData d, int rank) { var g = d.tuning.growth; return g.deckStars + Math.Max(0, rank - g.deckStarFrom + 1) * g.deckStarPerRank; }
+        public static int Budget(GameData d, CharacterState c) { return BudgetAt(d, c.rank); }
+        public static bool Awakened(GameData d, CharacterState c) { return c.rank >= d.tuning.growth.awakenRank; }
         public static List<string> DeckOf(GameData d, CharacterState c) { return c.startDeck.Count > 0 ? c.startDeck : d.cards.Where(x => x.starter).Select(x => x.id).ToList(); }
         public static int Stars(GameData d, IEnumerable<string> deck) { return deck.Sum(id => d.Card(id).star); }
         public bool Collected(GameData d, string id) { return d.Card(id).starter || collected.Contains(id); }
@@ -245,6 +271,49 @@ namespace LostZone.Core
             c.startDeck = l; return true;
         }
 
+        // ---------- 노력 ----------
+        /// <summary>지난 시간만큼 하나씩 채운다. 가득 차 있으면 시계를 지금으로 맞춘다.</summary>
+        static void Regen(ref int v, ref long at, int max, int minutes, long now)
+        {
+            long step = Math.Max(1, minutes) * 60L;
+            if (v >= max) { at = now; return; }
+            long n = (now - at) / step; if (n <= 0) return;
+            v = (int)Math.Min(max, v + n); at = v >= max ? now : at + n * step;
+        }
+        public void RegenEffort(GameData d)
+        {
+            var g = d.tuning.growth; long now = Clock();
+            Regen(ref effort, ref effortAt, g.commonEffortMax, g.commonEffortMinutes, now);
+            foreach (var c in characters) Regen(ref c.effort, ref c.effortAt, g.effortMax, g.effortMinutes, now);
+        }
+        /// <summary>다음 하나가 찰 때까지 남은 초. 가득이면 0.</summary>
+        public long EffortLeft(GameData d, CharacterState c)
+        {
+            var g = d.tuning.growth; RegenEffort(d);
+            if (c == null) return effort >= g.commonEffortMax ? 0 : Math.Max(0, effortAt + g.commonEffortMinutes * 60L - Clock());
+            return c.effort >= g.effortMax ? 0 : Math.Max(0, c.effortAt + g.effortMinutes * 60L - Clock());
+        }
+        public bool CanDeploy(GameData d, CharacterState c) { RegenEffort(d); return effort > 0 && c.effort > 0; }
+        /// <summary>출전과 면제는 공용 노력과 그 캐릭터의 노력을 하나씩 쓴다.</summary>
+        public bool SpendEffort(GameData d, CharacterState c)
+        {
+            if (!CanDeploy(d, c)) return false;
+            var g = d.tuning.growth; long now = Clock();
+            if (effort >= g.commonEffortMax) effortAt = now;
+            if (c.effort >= g.effortMax) c.effortAt = now;
+            effort--; c.effort--; return true;
+        }
+        /// <summary>c가 null이면 공용 노력을 크리스탈로 가득 채운다.</summary>
+        public bool RefillEffort(GameData d, CharacterState c)
+        {
+            var g = d.tuning.growth; RegenEffort(d);
+            if (c == null) { if (effort >= g.commonEffortMax || !Spend(g.commonEffortRefill)) return false; effort = g.commonEffortMax; effortAt = Clock(); return true; }
+            if (c.effort >= g.effortMax || !Spend(g.effortRefill)) return false;
+            c.effort = g.effortMax; c.effortAt = Clock(); return true;
+        }
+        /// <summary>보스까지 쓰러뜨린 스테이지</summary>
+        public bool Cleared(int stage) { return stage >= 0 && stage < stageBoss.Length && stageBoss[stage] > 0; }
+
         // ---------- 퀘스트와 업적 ----------
         void RollDaily(GameData d, Rng rng)
         {
@@ -261,7 +330,7 @@ namespace LostZone.Core
         public static string PrizeText(GameData d, Quest q)
         {
             var g = d.tuning.growth;
-            string[] t = { "경험치 구슬 " + g.dailyOrbs, "일반 재료 " + g.dailyMats, "연구 자료 " + g.dailyNotes, "승급 인장 " + g.weeklySeals, "희귀 재료 " + g.weeklyMats, "심층 핵 " + g.weeklyCores };
+            string[] t = { "경험치 구슬 " + g.dailyOrbs, "일반 재료 " + g.dailyMats, "연구 자료 " + g.dailyNotes, "경험치 구슬 " + g.dailyOrbs, "희귀 재료 " + g.weeklyMats, "심층 핵 " + g.weeklyCores };
             return t[(int)q.prize];
         }
         public bool Claim(GameData d, Quest q, Rng rng)
@@ -274,7 +343,7 @@ namespace LostZone.Core
                 case QuestPrize.Orbs: orbs += g.dailyOrbs; break;
                 case QuestPrize.Mats: for (int i = 0; i < g.dailyMats; i++) mats[Mats.Id((MatLine)rng.Next(4), 0)]++; break;
                 case QuestPrize.Notes: notes += g.dailyNotes; break;
-                case QuestPrize.Seal: seals += g.weeklySeals; break;
+                case QuestPrize.Seal: orbs += g.dailyOrbs; break; // 예전 세이브의 공용 승급 인장 보상
                 case QuestPrize.RareMats: for (int i = 0; i < g.weeklyMats; i++) mats[Mats.Id((MatLine)rng.Next(4), 2)]++; break;
                 default: mats[Mats.Core] += g.weeklyCores; break;
             }

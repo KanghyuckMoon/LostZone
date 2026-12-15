@@ -127,7 +127,12 @@ namespace LostZone.Core
             En("S1", "강철 초소", EnemyTier.Despair, 35, "N10 N07 N09 N07 N10 N11", FigureShape.Machine, MatLine.Metal, MatLine.Electronic);
             En("S2", "도살장", EnemyTier.Despair, 35, "N12 N13 N04 N12 N13 N05", FigureShape.Human, MatLine.Fabric, MatLine.Beast);
             En("B1", "폐허의 군주", EnemyTier.Boss, 90, "N16 N15 N09 N14 N15 N13", FigureShape.Lord, MatLine.Metal, MatLine.Electronic, MatLine.Fabric, MatLine.Beast);
-            d.enemies.Find(e => e.id == "B1").drops = new[] { "E03", "E07", "E13", "E17", "E19", "E20" };
+            En("B2", "시가지의 도살왕", EnemyTier.Boss, 95, "N12 N15 N13 N14 N10 N16", FigureShape.Human, MatLine.Fabric, MatLine.Beast, MatLine.Metal);
+            En("B3", "격리구역의 감시자", EnemyTier.Boss, 100, "N11 N15 N14 N16 N10 N14", FigureShape.Machine, MatLine.Electronic, MatLine.Metal);
+            // 보스마다 장비 드롭 테이블. 챕터가 깊을수록 높은 랭크가 나온다.
+            d.enemies.Find(e => e.id == "B1").drops = new[] { "E02", "E06", "E10", "E16", "E18", "E03" };
+            d.enemies.Find(e => e.id == "B2").drops = new[] { "E03", "E07", "E13", "E04", "E08", "E11" };
+            d.enemies.Find(e => e.id == "B3").drops = new[] { "E14", "E20", "E17", "E19", "X04", "X06" };
         }
     }
 }

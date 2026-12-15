@@ -91,6 +91,7 @@ namespace LostZone.Game
         public void ShowPrep()
         {
             var p = BattleFrame("Prep");
+            AutoButton(p, 1690, 958, 200, 70, 26);
             DrawHp(Run.Hp, Fight.enemyHp);
             banner.text = Fight.turn > 1 ? "교착\n보충된 카드로 다시 준비한다" : Meta.escapes + Meta.deaths == 0 && Run.battlesWon == 0 ? "카드는 캐릭터의 기술\n왼쪽부터 차례로 쓴다\n빈 자리를 맞으면\n본체가 다친다" : "카드를 끌어 자리를 바꾼다\n왼쪽부터 기술을 쓴다";
             // 처음 보는 키워드만 짧게 설명한다.
@@ -150,6 +151,7 @@ namespace LostZone.Game
             var before = Fight.Snapshot(new BattleEvent());
             Fight.Fight();
             var p = BattleFrame("Battle");
+            AutoButton(p, 1690, 958, 200, 70, 26);
             DrawState(before);
             SpeedButtons(p);
             StartCoroutine(Replay(Fight.events));
@@ -244,6 +246,66 @@ namespace LostZone.Game
             }
             banner.text = r == BattleResult.Win ? Ui.Tag(Ui.Good, "승리") : r == BattleResult.Lose ? Ui.Tag(Ui.Bad, "패배: " + Fight.endReason) : "교착\n양쪽 모두 공격할 카드가 없다";
             Ui.Button(root, 1210, 958, 460, 100, "계속", AfterFight, Ui.Primary, true, 32);
+        }
+
+        // ---------- AUTO: 지도와 전투를 봇과 같은 규칙으로 진행한다 ----------
+        static bool auto;
+        float autoAt;
+        LootState loot;
+        GameEvent curEvent;
+        void AutoButton(Transform p, float x, float y, float w, float h, int size)
+        {
+            Button b = null;
+            b = Ui.Button(p, x, y, w, h, auto ? "AUTO 켬" : "AUTO", () =>
+            {
+                auto = !auto; autoAt = Time.unscaledTime + 0.3f;
+                b.GetComponentInChildren<Text>().text = auto ? "AUTO 켬" : "AUTO"; b.GetComponent<Image>().color = auto ? Ui.Good : Glass;
+            }, auto ? Ui.Good : Glass, true, size);
+            b.name = "Auto";
+        }
+
+        void Update()
+        {
+            if (!auto || Run == null || overlay.childCount > 0 || Time.unscaledTime < autoAt) return;
+            autoAt = Time.unscaledTime + 0.8f / speed;
+            AutoStep();
+        }
+
+        void AutoStep()
+        {
+            switch (Screen)
+            {
+                case "Map":
+                {
+                    bool aimBoss = Run.Hp * 100 >= Run.MaxHp * 35; // 본체가 많이 다치면 개구멍으로 나간다
+                    if (Run.map.Current.type == NodeType.Burrow && !aimBoss) { FinishRun(true, false, "탈출했다"); return; }
+                    var n = Autoplayer.Choose(Run, aimBoss);
+                    if (n == null) { auto = false; ShowMap("AUTO: 더 갈 곳이 없어 멈췄다."); return; }
+                    MoveTo(n.id); return;
+                }
+                case "Prep": Autoplayer.Prepare(Fight, Run.rng); BeginFight(); return;
+                case "Battle": if (!Replaying) AfterFight(); return;
+                case "Reward": case "CardPick":
+                {
+                    var s = loot; if (s == null) { ShowMap(""); return; }
+                    foreach (var k in new[] { "crystal", "gold", "orb", "mats", "notes", "blueprint" }) TakeLoot(s, k);
+                    Run.loot.AddRange(s.equips); s.equips.Clear();
+                    if (!s.cardDone && s.r.cardChoices.Count > 0) Run.AddCard(Autoplayer.BestCard(s.r.cardChoices));
+                    s.cardDone = true; Autoplayer.EquipBest(Run); loot = null;
+                    if (s.tier == EnemyTier.Boss) FinishRun(true, true, "보스를 쓰러뜨렸다"); else ShowMap("AUTO: 전리품을 모두 챙겼다.");
+                    return;
+                }
+                case "Camp": Run.Rest(); ShowMap("AUTO: 화톳불에서 쉬었다."); return;
+                case "Altar": { var c = Run.Usable.OrderByDescending(x => x.def.star).First(); Run.UseAltar(c); ShowMap("AUTO: 강화 완료 " + c.def.name); return; }
+                case "Event":
+                {
+                    var e = curEvent; var c = e == null ? null : e.choices.Find(x => x.available(Run));
+                    if (c == null) { ShowMap(""); return; }
+                    ShowEventResult(e.title, c.apply(Run)); return;
+                }
+                case "Shop": case "Pick": case "EventResult": ShowMap(""); return;
+                default: auto = false; return;
+            }
         }
 
         void AfterFight()

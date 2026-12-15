@@ -39,7 +39,7 @@ namespace LostZone.Game
         // ---------- 제작 ----------
         void CraftPage(Transform p)
         {
-            Side(p, "craft", "1성", "2성", "3성", "4성", "5성", "6성");
+            Side(p, "craft", "1랭크", "2랭크", "3랭크", "4랭크", "5랭크", "6랭크");
             int star = View("craft") + 1, i = 0;
             var l = Data.equips.Where(e => e.star == star).OrderBy(e => e.slot).ToList(); var t = GearGrid(p, "craft", 335, l.Count);
             foreach (var e0 in l)
@@ -54,7 +54,7 @@ namespace LostZone.Game
         {
             var cost = MetaState.CraftCost(Data, e.id); var r = Popup("제작", 900, 720);
             Item(r, 60, 110, 170, "e" + e.id);
-            Ui.Label(r, 260, 105, 600, 180, Ui.Stars(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 24);
+            Ui.Label(r, 260, 105, 600, 180, Ui.Rank(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 24);
             Cost(r, 450, 330, Enumerable.Range(0, Mats.Count).Where(m => cost[m] > 0).Select(m => (m, cost[m])));
             bool lab = Meta.LabAllows(Data, e.id);
             Ui.Button(r, 250, 570, 400, 100, lab ? "제작한다" : "연구소 단계 부족", () => { if (Meta.CraftEquip(Data, e.id)) { Save(); ShowHub("제작", e.name + " 제작 완료"); } }, Ui.Primary, Meta.CanCraft(Data, e.id), 32).name = "Craft";
@@ -80,14 +80,14 @@ namespace LostZone.Game
         {
             var e = Data.Equip(key); int done = Mods.Of(key).Length, bench = Meta.Level(Facility.Bench); var r = Popup("개조  " + done + " / " + bench, 900, 720);
             Item(r, 60, 110, 170, "e" + key);
-            Ui.Label(r, 260, 105, 600, 180, Ui.Stars(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 24);
+            Ui.Label(r, 260, 105, 600, 180, Ui.Rank(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 24);
             MetaState.ModCost(Data, key, out int mat, out int count);
             if (done < bench) Cost(r, 450, 310, new[] { (mat, count) });
             else Ui.Label(r, 60, 330, 780, 120, done >= Mods.All.Length ? "모든 개조를 마쳤다" : "작업대를 더 연구하면 또 개조할 수 있다", 25, Ui.Dim, TextAnchor.MiddleCenter);
             for (int i = 0; i < Mods.All.Length; i++)
             {
                 char m = Mods.All[i]; bool has = Mods.Of(key).IndexOf(m) >= 0, star = m == 'P' && e.star < G.modPowerStar;
-                Ui.Button(r, 55 + i * 268, 540, 254, 125, Mods.Name(Data.tuning, m) + (has ? "\n<size=20>적용됨</size>" : star ? "\n<size=20>" + G.modPowerStar + "성부터</size>" : ""), () =>
+                Ui.Button(r, 55 + i * 268, 540, 254, 125, Mods.Name(Data.tuning, m) + (has ? "\n<size=20>적용됨</size>" : star ? "\n<size=20>" + G.modPowerStar + "랭크부터</size>" : ""), () =>
                 {
                     if (!Meta.Mod(Data, owner, key, m)) return;
                     Save(); string to = Mods.Add(key, m); ShowHub("개조", Data.Equip(to).name + " 개조 완료"); ShowMod(owner, to);
@@ -111,7 +111,7 @@ namespace LostZone.Game
         {
             bool can = Meta.CanRecycle(m); var r = Popup(Mats.Name(m), 700, can ? 620 : 420);
             Item(r, 60, 110, 170, "m" + m, Meta.mats[m]);
-            string use = Mats.Legend(m) ? "4성 이상 장비 제작" : Enumerable.Range(0, 6).Where(s => Mats.Line((EquipSlot)s) == (MatLine)(m / Mats.Grades)).Select(s => Names.Slots[s]).Aggregate((a, b) => a + ", " + b) + " 장비 제작";
+            string use = Mats.Legend(m) ? "4랭크 이상 장비 제작" : Enumerable.Range(0, 6).Where(s => Mats.Line((EquipSlot)s) == (MatLine)(m / Mats.Grades)).Select(s => Names.Slots[s]).Aggregate((a, b) => a + ", " + b) + " 장비 제작";
             Ui.Label(r, 260, 110, 400, 170, Ui.Tag(GradeColors[Mats.Grade(m)], Mats.GradeName(m)) + " 재료\n" + use, 26);
             if (!can) return;
             Ui.Label(r, 40, 330, 620, 60, "1개를 분해하면 " + MatName(m - 1) + " " + Data.tuning.recycleCount + "개", 25, null, TextAnchor.MiddleCenter);
@@ -128,7 +128,7 @@ namespace LostZone.Game
                 foreach (var id0 in l)
                 {
                     var id = id0; var e = Data.Equip(id);
-                    GearTile(t, i++, "e" + id, e.name, Meta.LabAllows(Data, id) ? Ui.Stars(e.star) : Ui.Tag(Ui.Bad, "연구소 " + Data.tuning.craft[e.star - 1].lab + "단계"), () => ShowStudy(id)).name = "Research " + id;
+                    GearTile(t, i++, "e" + id, e.name, Meta.LabAllows(Data, id) ? Ui.Rank(e.star) : Ui.Tag(Ui.Bad, "연구소 " + Data.tuning.craft[e.star - 1].lab + "단계"), () => ShowStudy(id)).name = "Research " + id;
                 }
                 if (i == 0) Ui.Label(p, 340, 300, 1500, 300, "가져온 설계도가 없다", 34, Ui.Dim, TextAnchor.MiddleCenter);
             }
@@ -159,14 +159,14 @@ namespace LostZone.Game
         void ShowStudy(string id)
         {
             var e = Data.Equip(id); var t = Data.tuning.craft[e.star - 1]; var r = Popup("설계도 연구", 800, 600);
-            Item(r, 50, 110, 170, "e" + id); Ui.Label(r, 250, 105, 520, 180, Ui.Stars(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 23);
+            Item(r, 50, 110, 170, "e" + id); Ui.Label(r, 250, 105, 520, 180, Ui.Rank(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 23);
             StudyFooter(r, t.notes, t.minutes * 60L, Meta.CanResearch(Data, id), () => { if (Meta.StartResearch(Data, id)) { Save(); ShowHub("연구소", e.name + " 연구 시작"); } });
         }
         void ShowFacility(Facility f)
         {
             var t = Data.tuning.facilities[(int)f]; int lv = Meta.Level(f), cost = Meta.UpgradeCost(Data, f); var r = Popup(t.name + "  " + lv + " / " + t.cost.Length, 800, 600);
             string text = t.text.Replace("{v}", (Math.Min(t.cost.Length, lv + 1) * t.perLevel).ToString());
-            if (f == Facility.Lab) text += "\n지금 " + Data.tuning.craft.Count(c => c.lab <= lv) + "성까지";
+            if (f == Facility.Lab) text += "\n지금 " + Data.tuning.craft.Count(c => c.lab <= lv) + "랭크까지";
             Ui.Label(r, 60, 110, 680, 60, cost > 0 ? "다음 단계" : "최고 단계", 24, Ui.Dim, TextAnchor.MiddleCenter);
             Ui.Label(r, 60, 170, 680, 150, text + (Meta.Level(Facility.Lab) < t.lab ? "\n" + Ui.Tag(Ui.Bad, "연구소 " + t.lab + "단계 필요") : ""), 29, null, TextAnchor.MiddleCenter);
             if (cost > 0) StudyFooter(r, cost, Meta.UpgradeSeconds(Data, f), Meta.CanUpgrade(Data, f), () => { if (Meta.StartUpgrade(Data, f)) { Save(); ShowHub("연구소", t.name + " 연구 시작"); } });

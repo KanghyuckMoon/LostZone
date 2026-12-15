@@ -157,7 +157,7 @@ namespace LostZone.Game
             StartCoroutine(PopIn(art));
             Ui.Label(overlay, 110, 700, 500, 90, GradeText(r.who.grade), 76, null, TextAnchor.MiddleLeft, true);
             Ui.Label(overlay, 110, 790, 700, 120, r.who.name.Substring(r.who.name.LastIndexOf(' ') + 1), 92, Color.white, TextAnchor.MiddleLeft, true);
-            Ui.Label(overlay, 115, 915, 700, 60, r.isNew ? Ui.Tag(Ui.Good, "새 캐릭터") : Ui.Tag(Seal, "승급 인장 +" + r.seals), 32);
+            Ui.Label(overlay, 115, 915, 700, 60, r.isNew ? Ui.Tag(Ui.Good, "새 캐릭터") : Ui.Tag(Seal, "승급 코인 +" + r.seals), 32);
             if (l.Count > 1) Ui.Button(overlay, 1660, 40, 220, 76, "건너뛰기", () => Reveal(l, l.Count), Glass, true, 26).name = "Skip reveal";
         }
 
@@ -235,7 +235,7 @@ namespace LostZone.Game
                 case QuestPrize.Orbs: return ("orb", G.dailyOrbs);
                 case QuestPrize.Mats: return ("m0", G.dailyMats);
                 case QuestPrize.Notes: return ("notes", G.dailyNotes);
-                case QuestPrize.Seal: return ("seal", G.weeklySeals);
+                case QuestPrize.Seal: return ("orb", G.dailyOrbs);
                 case QuestPrize.RareMats: return ("m2", G.weeklyMats);
                 default: return ("m" + Mats.Core, G.weeklyCores);
             }

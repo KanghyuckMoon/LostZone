@@ -36,7 +36,7 @@ namespace LostZone.Core
                     rec.fights.Add(new BattleRecord { tier = n.tier, enemy = b.enemy.name, win = b.result == BattleResult.Win, turns = b.turn, attacks = b.attacksTotal, hpLost = hp - r.Hp, cardsLost = cards - r.Usable.Count(), row = n.row });
                     if (b.result == BattleResult.Lose) { rec.outcome = "사망"; break; }
                     var w = r.RollReward(n.enemy); r.Grant(w);
-                    if (w.cardChoices.Count > 0) r.AddCard(w.cardChoices.OrderByDescending(c => c.star * 2 + (c.unique ? 1 : 0)).First());
+                    if (w.cardChoices.Count > 0) r.AddCard(BestCard(w.cardChoices));
                     EquipBest(r);
                     if (n.type == NodeType.Boss) { rec.outcome = "보스"; break; }
                 }
@@ -55,12 +55,14 @@ namespace LostZone.Core
             return rec;
         }
 
-        static void EquipBest(RunState r)
+        public static CardDef BestCard(List<CardDef> l) { return l.OrderByDescending(c => c.star * 2 + (c.unique ? 1 : 0)).First(); }
+
+        public static void EquipBest(RunState r)
         {
             foreach (var e in r.loot.ToList()) { var cur = r.equipped[(int)e.slot]; if (cur == null || cur.star < e.star) r.EquipFromLoot(e); }
         }
 
-        static MapNode Choose(RunState r, bool aimBoss)
+        public static MapNode Choose(RunState r, bool aimBoss)
         {
             var m = r.map;
             float Score(MapNode n)
@@ -92,7 +94,7 @@ namespace LostZone.Core
         }
 
         /// <summary>약한 카드 멀리건 + 무작위 배치 200개 중 인접 시너지 점수가 가장 높은 것.</summary>
-        static void Prepare(Battle b, Rng rng)
+        public static void Prepare(Battle b, Rng rng)
         {
             if (b.mulliganAvailable)
             {

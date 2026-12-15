@@ -80,7 +80,7 @@ namespace LostZone.Core
             if (string.IsNullOrEmpty(enemy.cards[slot])) return;
             var def = run.data.EnemyCard(enemy.cards[slot]);
             var c = new CardInstance(def) { eqDurPct = run.Stage.enemyDurabilityPct - 100 + T.DepthDurabilityPct(Depth) };
-            if (def.power > 0) c.eqPowFlat = run.Stage.enemyPowerAdd + T.DepthPower(Depth);
+            if (def.power > 0) { c.eqPowFlat = run.Stage.enemyPowerAdd + T.DepthPower(Depth); c.eqPowPct = run.Stage.enemyPowerPct - 100; }
             c.shield = c.Has(Keyword.Shield);
             Theirs[slot] = c;
         }
