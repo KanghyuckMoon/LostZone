@@ -251,8 +251,12 @@ namespace LostZone.Game
                 Ui.Button(p, x, y, 170, 210, "", () => { selStage = k; views["chapter"] = k / per; ShowHub("출전"); }, sel ? Ui.Hex(0x3a5a8a) : open ? Glass : Ui.Panel, open).name = "Stage " + k;
                 if (sel) Ui.Box(p, x, y + 202, 170, 8, Ui.Gold);
                 Ui.Label(p, x, y + 15, 170, 70, st.name, 40, open ? Color.white : Ui.Dim, TextAnchor.MiddleCenter, true);
-                Ui.Label(p, x, y + 90, 170, 30, "적정 전투력", 17, Ui.Dim, TextAnchor.MiddleCenter);
-                Ui.Label(p, x, y + 118, 170, 40, st.recommendCp.ToString("N0"), 28, open ? (cp >= st.recommendCp ? Ui.Good : Ui.Bad) : Ui.Dim, TextAnchor.MiddleCenter, true);
+                // 아직 들어갈 수 없는 스테이지의 적정 전투력은 보여 주지 않는다.
+                if (open)
+                {
+                    Ui.Label(p, x, y + 90, 170, 30, "적정 전투력", 17, Ui.Dim, TextAnchor.MiddleCenter);
+                    Ui.Label(p, x, y + 118, 170, 40, st.recommendCp.ToString("N0"), 28, cp >= st.recommendCp ? Ui.Good : Ui.Bad, TextAnchor.MiddleCenter, true);
+                }
                 Ui.Label(p, x, y + 160, 170, 36, clear ? Ui.Tag(Ui.Gold, "★ 클리어") : open ? "도전 가능" : "잠김", 19, Ui.Dim, TextAnchor.MiddleCenter);
             }
             CommonEffort(p, 340, 590);
@@ -263,9 +267,9 @@ namespace LostZone.Game
             Ui.Round(p, 1270, 120, 620, 930, Glass);
             Ui.Label(p, 1300, 135, 560, 70, StageName(s0), 40, null, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 1300, 210, 260, 50, "적정 전투력", 24, Ui.Dim);
-            Ui.Label(p, 1560, 200, 300, 70, Ui.Tag(Ui.Gold, cur.recommendCp.ToString("N0")), 46, null, TextAnchor.MiddleRight, true);
+            Ui.Label(p, 1560, 200, 300, 70, s0 <= Meta.unlockedStage ? Ui.Tag(Ui.Gold, cur.recommendCp.ToString("N0")) : Ui.Tag(Ui.Dim, "잠김"), 46, null, TextAnchor.MiddleRight, true);
             Ui.Label(p, 1300, 270, 260, 50, "장비 드롭 " + Ui.Rank(cur.gearRank) + "까지", 22, Ui.Dim);
-            Ui.Label(p, 1560, 270, 300, 50, ShortName(Sel) + " 전투력 " + Ui.Tag(cp >= cur.recommendCp ? Ui.Good : Ui.Bad, cp.ToString("N0")), 22, null, TextAnchor.MiddleRight);
+            Ui.Label(p, 1560, 270, 300, 50, ShortName(Sel) + " 전투력 " + Ui.Tag(s0 > Meta.unlockedStage ? Ui.Dim : cp >= cur.recommendCp ? Ui.Good : Ui.Bad, cp.ToString("N0")), 22, null, TextAnchor.MiddleRight);
             BossPrize(p, 1270, 340, s0);
             Ui.Button(p, 1300, 900, 560, 120, "출전 준비", () => ShowHub("편성"), Deployed, s0 <= Meta.unlockedStage, 38).name = "Prepare";
         }
@@ -276,7 +280,7 @@ namespace LostZone.Game
             var boss = RunState.BossOf(Data, stage);
             Ui.Round(p, x + 30, y, 560, 360, new Color(0, 0, 0, 0.45f));
             var ids = RunState.BossTable(Data, boss, stage).OrderByDescending(id => Data.Equip(id).star).ToList(); int top = Data.tuning.stages[stage].gearRank;
-            Ui.Label(p, x + 55, y + 12, 520, 44, "보스 보상  " + Ui.Tag(Ui.Dim, "<size=20>" + boss.name + ", " + Math.Max(1, top - 1) + "~" + top + "랭크 장비 " + Data.tuning.bossDrops + "개</size>"), 25, Ui.Gold, TextAnchor.MiddleLeft, true);
+            Ui.Label(p, x + 55, y + 12, 520, 44, "보스 보상  " + Ui.Tag(Ui.Dim, "<size=20>" + boss.name + ", " + (top > 1 ? (top - 1) + "~" : "") + top + "랭크 장비 " + Data.tuning.bossDrops + "개</size>"), 25, Ui.Gold, TextAnchor.MiddleLeft, true);
             for (int k = 0; k < ids.Count && k < 6; k++)
             {
                 var e = Data.Equip(ids[k]); if (e == null) continue;
