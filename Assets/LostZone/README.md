@@ -112,7 +112,14 @@
 
 ### 에셋 (유니티에서 바로 고친다)
 - `Resources/LostZoneSkin.asset`: 그래픽 설정 한 곳. 색(배경, 패널, 글자, 카드 바탕, 고유 테두리), 글꼴, 기본 스프라이트, 아래 프리팹 연결.
-- `Scenes/LostZone.unity`: `LostZone/Canvas` 아래에 `Background`(배경), `BattleStage`(전투 무대, 전투 때만 켜짐), `Screen`(화면 내용), `Overlay`(팝업)가 미리 놓여 있다. 카메라도 씬에 있다.
+- `Scenes/LostZone.unity`: `LostZone/Canvas` 아래에 `Background`(배경), `BattleStage`(전투 무대, 전투 때만 켜짐), `Screen`(화면들), `Overlay`(팝업들)가 놓여 있다. 카메라도 씬에 있다.
+- `Art/Screens/*.prefab`: 화면 68개. 씬의 `Screen`, `Overlay` 아래에 꺼진 채 놓여 있고, 그 화면을 열 때 켜진다.
+  - 이름: 로비 탭은 `Hub <탭>`(예: `Hub 로비`, `Hub 상세 장비`, `Hub 연회 1`), 스테이지 화면은 `Map`, `Prep`, `Battle`, `CardShop`, `Reward`, `Result` 등, 팝업은 `Popup <여는 함수>`(예: `Popup ShowCraft`), 큰 창은 `Overlay <여는 함수>`.
+  - 고치는 법: 씬에서 화면을 켜고(또는 프리팹을 열고) 요소를 옮기거나, 크기, 색, 글꼴 크기, 정렬, 스프라이트를 바꾼다. 글자 내용과 버튼 동작은 코드가 넣는다.
+  - 고친 값이 언제 남는지: 코드가 굽던 때와 같은 자리, 색을 요구하면 고친 값을 쓴다. 상태에 따라 코드가 다른 값을 요구하면(선택된 탭 색, 체력바 길이, 남은 시간에 따라 바뀌는 색) 그때는 코드 값이 쓰인다.
+  - 목록처럼 개수가 바뀌는 화면은 구울 때 그려진 칸만 씬에 있고, 그보다 많아지거나 자리가 다르면 코드의 기본 모양으로 새로 만든다. 지도는 판마다 모양이 달라서 대부분 새로 만든다.
+  - 요소마다 붙은 `UiNode`는 코드가 그 요소를 찾는 표식이다. 건드리지 않는다.
+- `Art/Fonts/NotoSansKR-Regular.ttf`: 기본 글꼴(OFL). 스킨 에셋의 `font`를 바꾸면 전체 글꼴이 바뀐다.
 - `Art/Prefabs/UI/Button.prefab`: 모든 버튼. 색과 글자는 코드가 넣는다.
 - `Art/Prefabs/UI/Card.prefab`: 카드 한 장(`CardView`). 칸 배치, 스프라이트, 글꼴, 상태 색(선택, 보호막, 도발)을 고친다.
 - `Art/Prefabs/UI/BattleStage.prefab`: 전투 무대 바닥과 빈 슬롯 12칸.
@@ -123,10 +130,14 @@
 
 메뉴 `LostZone/그래픽 프리팹과 씬 틀 만들기 (빠진 것만)`은 빠진 프리팹과 씬 오브젝트만 새로 만든다. 고친 파일은 덮어쓰지 않는다. 캐릭터나 적을 새로 추가했을 때 실행한다.
 
+화면을 새로 굽기: 화면 코드를 크게 바꿨거나 새 화면을 만들었으면, 그 화면 프리팹(`Art/Screens/<이름>.prefab`)을 지우고 환경 변수 `LOSTZONE_BAKE=1`을 켠 채 PlayMode 테스트를 돌린 뒤 위 메뉴를 실행한다. 테스트가 지나간 화면만 구워지고, 이미 있는 화면 프리팹은 덮어쓰지 않는다. 테스트가 지나가지 않는 화면(카드 고르기 `Pick`, 덱 보기 등)은 아직 실행 중에 만들어진다.
+
 ### 스크립트 (그래픽만 담당)
 - `Scripts/Game/UiSkin.cs`: 스킨 에셋의 항목.
-- `Scripts/Game/Ui.cs`: 버튼, 라벨, 패널, 막대 같은 기본 부품과 배치 도구.
+- `Scripts/Game/Ui.cs`: 버튼, 라벨, 패널, 막대 같은 기본 부품과 배치 도구. 씬에 놓인 요소를 찾아 다시 쓰는 규칙(`Begin`, `Claim`)도 여기 있다.
+- `Scripts/Game/UiNode.cs`: 씬 요소의 표식과, 씬에서 고친 값을 지키는 규칙.
+- `Editor/ScreenBaker.cs`: 화면을 `Art/Screens` 프리팹으로 굽는 도구.
 - `Scripts/Game/CardView.cs`: 카드에 무엇을 어떤 색으로 보여 줄지.
 - `Scripts/Game/Figure.cs`, `FigureView.cs`: 캐릭터와 적 모습을 찍는 곳, 프리팹이 없을 때의 기본 모습.
 - `Scripts/Game/GameRoot.Battle.cs`: 전투 화면 배치(맨 위 상수 `RowX`, `EnemyY`, `MyY`, `StepX`, `FloorY`, `FigureX`)와 전투 연출(`Replay`, `Aim`, `Slash`, `Shield`, `PoseMotion`, `FloatAt`).
-- `Scripts/Game/GameRoot.Hub.cs`, `GameRoot.Character.cs`, `GameRoot.Stage.cs`, `GameRoot.Base.cs`, `GameRoot.Facility.cs`, `GameRoot.Banquet.cs`, `GameRoot.Growth.cs`, `GameRoot.Widgets.cs`: 화면별 배치. 각 화면은 열릴 때 `Screen` 층 아래에 다시 그려진다.
+- `Scripts/Game/GameRoot.Hub.cs`, `GameRoot.Character.cs`, `GameRoot.Stage.cs`, `GameRoot.Base.cs`, `GameRoot.Facility.cs`, `GameRoot.Banquet.cs`, `GameRoot.Growth.cs`, `GameRoot.Widgets.cs`: 화면별 배치와 내용. 화면을 열면 씬의 같은 이름 화면을 켜고, 이 코드가 요구하는 요소를 씬에서 찾아 쓴다.

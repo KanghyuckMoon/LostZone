@@ -16,15 +16,7 @@ namespace LostZone.Game
 
         static RectTransform FromPrefab(GameObject prefab, Transform p, float x, float footY, float height, string name)
         {
-            var g = Object.Instantiate(prefab, p, false);
-            g.name = name; g.SetActive(true);
-            var rt = (RectTransform)g.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0, 1); rt.sizeDelta = Vector2.zero;
-            rt.anchoredPosition = new Vector2(x, -footY);
-            float s = height / 200f; var b = prefab.transform.localScale;
-            rt.localScale = new Vector3(b.x * s, b.y * s, 1);
-            Ui.ApplyFont(g);
-            return rt;
+            return Ui.PlaceFigure(prefab, p, name, x, footY, height);
         }
 
         /// <summary>야수 조련사와 작은 짐승 동료. index는 도감 순서.</summary>
@@ -100,7 +92,7 @@ namespace LostZone.Game
             if (index >= 3) { Part(r, -22, 182, 14, 30, Dark(a), false, 18); Part(r, 20, 182, 14, 30, Dark(a), false, -18); } // 짐승 귀 머리장식
             if (index >= 3) Part(r, 2, 122, 50, 14, a);                            // 목도리
             Part(r, 10, 150, 6, 9, Ui.Bg, true); Part(r, 22, 150, 6, 9, Ui.Bg, true);
-            var v = r.gameObject.AddComponent<FigureView>(); v.arm = arm; v.companion = companion ? r.Find("Companion").gameObject : null;
+            var v = Ui.Get<FigureView>(r.gameObject); v.arm = arm; v.companion = companion ? r.Find("Companion").gameObject : null;
             return r;
         }
 
@@ -132,7 +124,7 @@ namespace LostZone.Game
                     if (lord) for (int i = -1; i <= 1; i++) Part(r, 2 + i * 18, 174, 14, 32 - Mathf.Abs(i) * 8, Ui.Gold, false, -i * 12);
                     break;
             }
-            r.gameObject.AddComponent<FigureView>().arm = (RectTransform)r.Find("Arm");
+            Ui.Get<FigureView>(r.gameObject).arm = (RectTransform)r.Find("Arm");
             return r;
         }
 

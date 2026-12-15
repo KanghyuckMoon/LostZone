@@ -35,7 +35,7 @@ namespace LostZone.Game
         /// <summary>스크롤 영역. 돌려준 곳에 왼쪽 위 기준으로 size까지 내용을 놓는다. across면 가로로 움직인다. 내용이 다 들어가면 막대가 없다.</summary>
         RectTransform Scroll(Transform p, string key, float x, float y, float w, float h, float size, bool across = false)
         {
-            var view = Ui.Box(p, x, y, w, h, new Color(0, 0, 0, 0), "Scroll " + key, true).rectTransform; view.gameObject.AddComponent<RectMask2D>();
+            var view = Ui.Box(p, x, y, w, h, new Color(0, 0, 0, 0), "Scroll " + key, true).rectTransform; Ui.Get<RectMask2D>(view);
             float max = Mathf.Max(0, size - (across ? w : h));
             var c = Ui.Rect(view, "Content", 0, 0, across ? w + max : w, across ? h : h + max); c.pivot = new Vector2(0, 1);
             scrolls.TryGetValue(key, out float at); ScrollTo(c, key, Mathf.Clamp(at, 0, max), across);
@@ -43,9 +43,9 @@ namespace LostZone.Game
             var track = across ? Ui.Round(p, x, y + h + 4, w, 12, Ui.Hex(0x0c0e14), true) : Ui.Round(p, x + w + 4, y, 12, h, Ui.Hex(0x0c0e14), true);
             var handle = Ui.Round(track.transform, 0, 0, 12, 12, Ui.Hex(0x7a849c), true);
             handle.rectTransform.anchorMin = Vector2.zero; handle.rectTransform.anchorMax = Vector2.one; handle.rectTransform.sizeDelta = handle.rectTransform.anchoredPosition = Vector2.zero;
-            var bar = track.gameObject.AddComponent<Scrollbar>(); bar.targetGraphic = handle; bar.handleRect = handle.rectTransform; bar.navigation = new Navigation { mode = Navigation.Mode.None };
+            var bar = Ui.Get<Scrollbar>(track); bar.targetGraphic = handle; bar.handleRect = handle.rectTransform; bar.navigation = new Navigation { mode = Navigation.Mode.None };
             bar.direction = across ? Scrollbar.Direction.LeftToRight : Scrollbar.Direction.BottomToTop;
-            var s = view.gameObject.AddComponent<ScrollRect>();
+            var s = Ui.Get<ScrollRect>(view); s.onValueChanged.RemoveAllListeners();
             s.viewport = view; s.content = c; s.horizontal = across; s.vertical = !across; s.movementType = ScrollRect.MovementType.Clamped; s.scrollSensitivity = across ? -70 : 70; // 가로는 휠을 내리면 앞으로 간다
             if (across) s.horizontalScrollbar = bar; else s.verticalScrollbar = bar;
             s.onValueChanged.AddListener(_ => scrolls[key] = across ? -c.anchoredPosition.x : c.anchoredPosition.y);
@@ -65,9 +65,9 @@ namespace LostZone.Game
 
         // ---------- 팝업 ----------
         /// <summary>가운데 뜨는 창. 바깥을 누르면 닫힌다. 좌표는 창의 왼쪽 위 기준.</summary>
-        Transform Popup(string title, float w, float h)
+        Transform Popup(string title, float w, float h, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
         {
-            Wipe(overlay);
+            OverlayPanel("Popup " + caller);
             Ui.Button(overlay, -400, -400, 2720, 1880, "", CloseOverlay, new Color(0, 0, 0, 0.72f)).name = "Shade";
             var r = Ui.Round(overlay, (1920 - w) / 2, (1080 - h) / 2, w, h, Ui.Hex(0x222836), true).transform;
             Ui.Label(r, 40, 18, w - 160, 64, title, 32, null, TextAnchor.MiddleLeft, true);
@@ -169,7 +169,7 @@ namespace LostZone.Game
         {
             if (selected) Ui.Round(p, x - 7, y - 7, w + 14, h + 14, Ui.Gold);
             var b = Ui.Button(p, x, y, w, h, "", onClick, GradeTint[(int)g]);
-            var m = Ui.Rect(b.transform, "Mask", 4, 4, w - 8, h - 8); m.gameObject.AddComponent<RectMask2D>();
+            var m = Ui.Rect(b.transform, "Mask", 4, 4, w - 8, h - 8); Ui.Get<RectMask2D>(m);
             float iw = w - 8, ih = h - 8, bar = Mathf.Clamp(h * 0.2f, 44, 84);
             var a = Figure.Accent(look);
             Ui.Box(m, 0, 0, iw, ih, Color.Lerp(Ui.Hex(0x1a1f2b), a, 0.28f));

@@ -26,10 +26,25 @@ public class SmokeTest
         dir = Path.Combine(Application.temporaryCachePath, "LostZoneSmoke");
         if (Directory.Exists(dir)) Directory.Delete(dir, true);
         GameRoot.SaveDir = dir; MetaState.Clock = () => fake;
-        g = new GameObject("LostZone").AddComponent<GameRoot>();
+        Ui.Baking = Environment.GetEnvironmentVariable("LOSTZONE_BAKE") == "1";
+        if (Ui.Baking) g = new GameObject("LostZone").AddComponent<GameRoot>(); // 굽기: 빈 화면에서 새로 그린다
+        else
+        {
+            // 실제 게임처럼 씬에 배치된 화면 틀을 다시 쓰며 진행한다.
+            yield return SceneManager.LoadSceneAsync("LostZone");
+            g = UnityEngine.Object.FindAnyObjectByType<GameRoot>();
+        }
         yield return null;
     }
-    [TearDown] public void Down() { MetaState.Clock = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds(); GameRoot.SaveDir = null; GameRoot.ForcedSeed = null; Time.timeScale = 1; UnityEngine.Object.Destroy(g.gameObject); }
+    /// <summary>LOSTZONE_BAKE=1이면 이 테스트가 그린 화면 틀을 Art/Screens 프리팹으로 굽는다.</summary>
+    static void Bake(GameRoot root)
+    {
+        if (!Ui.Baking || root == null) return;
+        var t = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("LostZone.EditorTools.ScreenBaker")).FirstOrDefault(x => x != null);
+        Assert.IsNotNull(t, "ScreenBaker가 없다");
+        t.GetMethod("Save").Invoke(null, new object[] { root });
+    }
+    [TearDown] public void Down() { Bake(g); Ui.Baking = false; MetaState.Clock = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds(); GameRoot.SaveDir = null; GameRoot.ForcedSeed = null; Time.timeScale = 1; UnityEngine.Object.Destroy(g.gameObject); }
 
     Button Find(string text) { return g.GetComponentsInChildren<Button>().FirstOrDefault(b => b.interactable && b.GetComponentsInChildren<Text>().Any(t => t.text.Contains(text))); }
     void Press(string text) { var b = Find(text); Assert.IsNotNull(b, g.Screen + " 화면에 버튼이 없음: " + text); b.onClick.Invoke(); }
@@ -265,13 +280,24 @@ public class SmokeTest
     }
     [UnityTest] public IEnumerator 저장된_씬에서_마우스_이벤트로_카드를_끌어_바꾸고_고른다()
     {
+        if (Ui.Baking) { Assert.Ignore("굽는 중에는 씬 확인을 건너뛴다"); yield break; }
         UnityEngine.Object.Destroy(g.gameObject); yield return null;
         GameRoot.ForcedSeed = 3;
         yield return SceneManager.LoadSceneAsync("LostZone");
         yield return null;
         g = UnityEngine.Object.FindAnyObjectByType<GameRoot>();
         Assert.IsNotNull(g.config, "씬에 수치 에셋이 연결되어야 한다"); Assert.AreEqual(66, g.Data.cards.Count);
+        // 로비는 씬에 배치된 요소를 다시 쓰고 새로 만들지 않는다.
+        var lobby = g.ScreenLayer.Find("Hub 로비");
+        Assert.IsNotNull(lobby, "씬에 로비 화면 틀이 있어야 한다");
+        var shown = lobby.GetComponentsInChildren<UiNode>().Where(n => !n.transient).ToList();
+        Assert.IsNotEmpty(shown);
+        Debug.Log("로비 요소 " + shown.Count + "개 중 씬에 배치된 것 " + shown.Count(n => n.baked));
+        // 굽던 때와 상태가 다른 요소(알림 표시 등)만 새로 만든다.
+        Assert.GreaterOrEqual(shown.Count(n => n.baked), shown.Count * 9 / 10, "로비에 실행 중 새로 만든 요소: " + string.Join(", ", shown.Where(n => !n.baked).Select(n => n.name)));
         Go("출전"); Name("Stage 0"); Name("Prepare"); Press("출전 개시"); yield return null;
+        var map = g.ScreenLayer.Find("Map").GetComponentsInChildren<UiNode>().Where(n => !n.transient).ToList();
+        Debug.Log("지도 요소 " + map.Count + "개 중 씬에 배치된 것 " + map.Count(n => n.baked));
         PressNode(g.Run.map.Current.next[0]); yield return null;
         Assert.AreEqual("Prep", g.Screen);
         var first = g.Fight.Mine[0]; var third = g.Fight.Mine[2];

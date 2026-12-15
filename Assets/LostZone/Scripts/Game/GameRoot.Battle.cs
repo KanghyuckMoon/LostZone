@@ -133,7 +133,7 @@ namespace LostZone.Game
                 if (Fight.Mine[i] == null) continue;
                 int slot = i; var pos = SlotPos(0, i);
                 var v = Ui.Card(cardLayer, pos.x, pos.y, Battle.Snap(Fight.Mine[i]), false, mulligan.Contains(i));
-                var sc = v.gameObject.AddComponent<SlotCard>();
+                var sc = Ui.Get<SlotCard>(v);
                 sc.onClick = () => ToggleMulligan(slot);
                 sc.onDrop = at => DropCard(slot, at);
             }
@@ -211,6 +211,7 @@ namespace LostZone.Game
                 if (!e.cards[i].HasValue) continue;
                 var s = SlotPos(i / 6, i % 6);
                 cardViews[i] = Ui.Card(cardLayer, s.x, s.y, e.cards[i].Value, i >= 6);
+                Ui.Transient(cardViews[i]); // 재생 중에 계속 바뀌는 카드: 모양은 Card 프리팹에서 고친다
             }
             DrawHp(e.playerHp, e.enemyHp);
         }
@@ -293,7 +294,7 @@ namespace LostZone.Game
 
         void Update()
         {
-            if (!auto || Run == null || overlay.childCount > 0 || Time.unscaledTime < autoAt) return;
+            if (!auto || Run == null || OverlayOpen || Time.unscaledTime < autoAt) return;
             autoAt = Time.unscaledTime + 0.8f / speed;
             AutoStep();
         }
@@ -374,7 +375,7 @@ namespace LostZone.Game
         /// <summary>누가 누구를 치는지: 공격 카드는 금색 테두리, 맞는 자리는 붉은 테두리, 둘 사이에 화살표. 다음 공격 때까지 남는다.</summary>
         RectTransform Aim(int side, int slot, int tSide, int tSlot, bool card)
         {
-            var g = Ui.Rect(root, "Aim", 0, 0, 1920, 1080);
+            var g = Ui.Rect(root, "Aim", 0, 0, 1920, 1080); Ui.Transient(g);
             void Frame(Vector2 s, Color c, float w)
             {
                 Ui.Box(g, s.x - w, s.y - w, Ui.CardW + w * 2, w, c); Ui.Box(g, s.x - w, s.y + Ui.CardH, Ui.CardW + w * 2, w, c);
@@ -382,7 +383,7 @@ namespace LostZone.Game
             }
             Vector2 a = SlotPos(side, slot), b = SlotPos(tSide, tSlot);
             Frame(a, Ui.Gold, 8); Frame(b, Ui.Bad, 10);
-            if (!card) Ui.Label(g, b.x, b.y + Ui.CardH / 2 - 40, Ui.CardW, 80, "본체로!", 34, Ui.Bad, TextAnchor.MiddleCenter, true).gameObject.AddComponent<Outline>().effectDistance = new Vector2(2, -2);
+            if (!card) Ui.Get<Outline>(Ui.Label(g, b.x, b.y + Ui.CardH / 2 - 40, Ui.CardW, 80, "본체로!", 34, Ui.Bad, TextAnchor.MiddleCenter, true)).effectDistance = new Vector2(2, -2);
             // 공격 카드의 안쪽 가장자리에서 맞는 카드의 안쪽 가장자리까지
             var from = new Vector2(a.x + Ui.CardW / 2, side == 0 ? a.y - 12 : a.y + Ui.CardH + 12);
             var to = new Vector2(b.x + Ui.CardW / 2, tSide == 0 ? b.y - 22 : b.y + Ui.CardH + 22);
@@ -410,6 +411,7 @@ namespace LostZone.Game
                 lines = g.GetComponentsInChildren<Image>().ToList();
             }
             else { g = Ui.Rect(root, "Slash", c.x, c.y, 0, 0); lines = BuildSlash(g); }
+            Ui.Transient(g);
             col = col == Color.white && lines.Count > 0 ? lines[0].color : col; // 카드를 벤 자국은 프리팹 색을 따른다
             for (float s = 0; s < 1; s += Time.deltaTime * speed / 0.3f)
             {
@@ -435,7 +437,7 @@ namespace LostZone.Game
         IEnumerator Shield(int side, bool broken)
         {
             float dir = side == 0 ? 1 : -1, h = figureH[side] * 0.95f, cx = FigureX[side] + dir * 95, top = FloorY - 8 - h;
-            var g = Ui.Rect(root, "Guard", cx - 20, top, 40, h); var col = new Color(0.62f, 0.86f, 1f, 0.8f);
+            var g = Ui.Rect(root, "Guard", cx - 20, top, 40, h); Ui.Transient(g); var col = new Color(0.62f, 0.86f, 1f, 0.8f);
             var parts = new List<Image>();
             for (int i = 0; i < 4; i++)
             {
@@ -516,8 +518,9 @@ namespace LostZone.Game
             else
             {
                 t = Ui.Label(root, cx - 130, cy - 45, 260, 90, s, size, c, TextAnchor.MiddleCenter, true);
-                t.gameObject.AddComponent<Outline>().effectDistance = new Vector2(3, -3);
+                Ui.Get<Outline>(t).effectDistance = new Vector2(3, -3);
             }
+            Ui.Transient(t);
             StartCoroutine(FloatUp(t));
         }
         IEnumerator FloatUp(Text t)

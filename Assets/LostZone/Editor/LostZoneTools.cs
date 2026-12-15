@@ -94,6 +94,7 @@ namespace LostZone.EditorTools
         }
 
         // ---------- 그래픽: 프리팹, 스킨, 씬 틀 ----------
+        const string ScreensDir = "Assets/LostZone/Art/Screens";
         const string ArtDir = "Assets/LostZone/Art", SkinPath = "Assets/LostZone/Resources/LostZoneSkin.asset";
 
         /// <summary>
@@ -104,13 +105,14 @@ namespace LostZone.EditorTools
         [MenuItem("LostZone/그래픽 프리팹과 씬 틀 만들기 (빠진 것만)")]
         public static void BuildGraphics()
         {
-            foreach (var d in new[] { ArtDir, ArtDir + "/Sprites", ArtDir + "/Prefabs", ArtDir + "/Prefabs/UI", ArtDir + "/Prefabs/Effects", ArtDir + "/Prefabs/Characters", ArtDir + "/Prefabs/Enemies" })
+            foreach (var d in new[] { ArtDir, ArtDir + "/Sprites", ArtDir + "/Prefabs", ArtDir + "/Prefabs/UI", ArtDir + "/Prefabs/Effects", ArtDir + "/Prefabs/Characters", ArtDir + "/Prefabs/Enemies", ScreensDir, ArtDir + "/Fonts" })
                 if (!AssetDatabase.IsValidFolder(d)) AssetDatabase.CreateFolder(Path.GetDirectoryName(d).Replace('\\', '/'), Path.GetFileName(d));
 
             var skin = AssetDatabase.LoadAssetAtPath<UiSkin>(SkinPath);
             if (skin == null) { skin = ScriptableObject.CreateInstance<UiSkin>(); AssetDatabase.CreateAsset(skin, SkinPath); }
             if (skin.rounded == null) skin.rounded = SpriteFile("Rounded", 48, 14, 16);
             if (skin.circle == null) skin.circle = SpriteFile("Circle", 512, 256, 0);
+            if (skin.font == null) skin.font = AssetDatabase.LoadAssetAtPath<Font>(ArtDir + "/Fonts/NotoSansKR-Regular.ttf");
             Ui.Skin = skin; // 아래에서 굽는 모양이 스킨의 스프라이트를 쓰게 한다
 
             var data = AssetDatabase.LoadAssetAtPath<LostZoneConfig>(ConfigPath).data;
@@ -158,6 +160,7 @@ namespace LostZone.EditorTools
             if (old != null) return old;
             var g = make();
             g.transform.SetParent(null, false);
+            foreach (var n in g.GetComponentsInChildren<UiNode>(true)) Object.DestroyImmediate(n); // 프리팹 안쪽은 프리팹이 책임진다
             var prefab = PrefabUtility.SaveAsPrefabAsset(g, path);
             Object.DestroyImmediate(g);
             return prefab;
@@ -210,6 +213,17 @@ namespace LostZone.EditorTools
             }
             if (gr.screenLayer == null) gr.screenLayer = GameRoot.Layer(gr.canvas.transform, "Screen");
             if (gr.overlayLayer == null) gr.overlayLayer = GameRoot.Layer(gr.canvas.transform, "Overlay");
+            if (gr.battleStage != null) gr.battleStage.transform.SetSiblingIndex(gr.screenLayer.GetSiblingIndex()); // 무대는 화면 층 뒤
+            // 구워 둔 화면 틀을 층 아래에 놓는다(이미 있는 것은 그대로).
+            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { ScreensDir }))
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+                bool pop = prefab.name.StartsWith("Popup ") || prefab.name.StartsWith("Overlay ");
+                var parent = pop ? gr.overlayLayer : gr.screenLayer;
+                if (parent.Find(prefab.name) != null) continue;
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+                inst.name = prefab.name; inst.SetActive(false);
+            }
             // 그리는 순서: 배경, 전투 무대, 화면, 팝업
             if (gr.battleStage != null) gr.battleStage.transform.SetSiblingIndex(gr.screenLayer.GetSiblingIndex());
             gr.overlayLayer.SetAsLastSibling();

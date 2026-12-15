@@ -51,6 +51,19 @@ namespace LostZone.Game
             switch (tab) { case "상세": return "캐릭터"; case "본부": return "거점 본부"; case "제작": return "제작소"; case "개조": return "개조소"; case "탐사": return "탐사소"; default: return tab; }
         }
         public void ShowHub() { ShowHub("로비"); }
+        /// <summary>로비 화면 틀 이름: 탭과, 탭 안의 하위 분류</summary>
+        string HubVariant(string tab)
+        {
+            switch (tab)
+            {
+                case "상세": return tab + " " + CharViews[View("char")];
+                case "연회": return tab + " " + View("banquet");
+                case "상점": return tab + " " + View("shop");
+                case "퀘스트": return tab + " " + View("quest");
+                case "디버그": return tab + " " + View("debug");
+                default: return tab;
+            }
+        }
         public void ShowHub(string tab, string message = "")
         {
             Run = null; Fight = null;
@@ -61,7 +74,7 @@ namespace LostZone.Game
             var done = Meta.Tick(Data);
             if (done.Count > 0) { Save(); if (message == "") message = string.Join(", ", done); }
             if (Meta.Refresh(Data, DateTime.Now, hubRng)) Save();
-            var p = NewScreen("Hub"); clocks.Clear();
+            var p = NewScreen("Hub", HubVariant(tab)); clocks.Clear();
             Backdrop(p, tab == "모집" ? Ui.Hex(0x6a4a9a) : Figure.Accent(Look(Sel)));
             switch (tab)
             {
@@ -102,7 +115,7 @@ namespace LostZone.Game
             }
             if (message != "")
             {
-                var toast = Ui.Rect(p, "Toast", 620, 24, 620, 62); toast.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+                var toast = Ui.Rect(p, "Toast", 620, 24, 620, 62); Ui.Transient(toast); Ui.Get<CanvasGroup>(toast).blocksRaycasts = false;
                 Ui.Round(toast, 0, 0, 620, 62, new Color(0.05f, 0.07f, 0.1f, 0.94f)); Ui.Label(toast, 15, 0, 590, 62, message, 24, Ui.Good, TextAnchor.MiddleCenter);
                 StartCoroutine(FadeToast(toast.GetComponent<CanvasGroup>()));
             }
@@ -122,7 +135,7 @@ namespace LostZone.Game
             {
                 yield return new WaitForSecondsRealtime(1);
                 long now = MetaState.Clock();
-                if (due > 0 && due <= now) { if (overlay.childCount == 0) ShowHub(Tab); yield break; }
+                if (due > 0 && due <= now) { if (!OverlayOpen) ShowHub(Tab); yield break; }
                 foreach (var (t, f) in clocks) if (t != null) t.text = f();
             }
         }

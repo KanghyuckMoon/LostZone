@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using LostZone.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -32,7 +33,12 @@ namespace LostZone.Game
         public string Screen { get; private set; } = "";
         public Canvas Canvas { get; private set; }
 
+        /// <summary>화면 층과 팝업 층. 그 아래에 화면마다 틀(컨테이너)이 하나씩 있다.</summary>
+        Transform layer, overlayRoot;
+        /// <summary>지금 그리는 화면 틀과 팝업 틀</summary>
         Transform root, overlay;
+        public Transform ScreenLayer { get { return layer; } }
+        public Transform OverlayLayer { get { return overlayRoot; } }
         float runStart;
 
         static string Dir { get { return SaveDir ?? Application.persistentDataPath; } }
@@ -57,17 +63,23 @@ namespace LostZone.Game
             if (canvas != null && screenLayer != null && overlayLayer != null)
             {
                 // 씬에 배치해 둔 틀을 그대로 쓴다.
-                Canvas = canvas; root = screenLayer; overlay = overlayLayer;
+                Canvas = canvas; layer = screenLayer; overlayRoot = overlayLayer;
                 EnsureEventSystem();
             }
             else CreateCanvas();
             if (battleStage == null && Ui.S.battleStage != null)
             {
-                battleStage = Instantiate(Ui.S.battleStage, root.parent, false);
+                battleStage = Instantiate(Ui.S.battleStage, layer.parent, false);
                 battleStage.name = "BattleStage"; Ui.ApplyFont(battleStage);
-                battleStage.transform.SetSiblingIndex(root.GetSiblingIndex());
+                battleStage.transform.SetSiblingIndex(layer.GetSiblingIndex());
             }
-            if (battleStage != null) battleStage.SetActive(false);
+            if (battleStage != null)
+            {
+                // 전투 무대는 화면 층 바로 뒤에 그린다(카드와 캐릭터가 무대 위에 보이도록).
+                if (battleStage.transform.parent == layer.parent && battleStage.transform.GetSiblingIndex() > layer.GetSiblingIndex())
+                    battleStage.transform.SetSiblingIndex(layer.GetSiblingIndex());
+                battleStage.SetActive(false);
+            }
         }
 
         void EnsureEventSystem()
@@ -95,31 +107,56 @@ namespace LostZone.Game
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080);
             sc.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             EnsureEventSystem();
-            root = Layer("Screen"); overlay = Layer("Overlay");
+            layer = Layer("Screen"); overlayRoot = Layer("Overlay");
         }
 
         // 화면비가 16:9가 아니어도 1920x1080 영역을 가운데에 둔다.
         Transform Layer(string n) { return Layer(Canvas.transform, n); }
         public static RectTransform Layer(Transform parent, string n)
         {
-            var rt = Ui.Rect(parent, n, 0, 0, 1920, 1080);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.anchoredPosition = Vector2.zero;
+            var rt = Ui.Raw(parent, n);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(1920, 1080); rt.anchoredPosition = Vector2.zero;
             return rt;
         }
 
-        static void Wipe(Transform t)
+        /// <summary>t 아래를 다시 그린다. 씬에 배치된 요소는 숨겼다가 다시 쓰고, 실행 중에 만든 것만 지운다.</summary>
+        static void Wipe(Transform t) { Ui.Begin(t); }
+
+        /// <summary>층 아래의 화면 틀. 씬에 있으면 그것, 없으면 빈 틀을 만든다.</summary>
+        static Transform Container(Transform parent, string name)
         {
-            for (int i = t.childCount - 1; i >= 0; i--) { var c = t.GetChild(i).gameObject; c.SetActive(false); c.transform.SetParent(null); Destroy(c); }
+            var c = parent.Find(name);
+            return c != null ? c : Layer(parent, name);
         }
 
-        Transform NewScreen(string n)
+        /// <summary>
+        /// 화면 하나를 연다. 씬의 Screen 층 아래 같은 이름의 틀(예: "Hub 캐릭터", "Map", "Battle")을 켜고 나머지는 끈다.
+        /// 틀 안의 요소는 코드가 다시 요구할 때 켜진다.
+        /// </summary>
+        Transform NewScreen(string n, string variant = null)
         {
             StopAllCoroutines();
-            Wipe(root); Wipe(overlay);
+            CloseOverlay();
+            string key = variant == null ? n : n + " " + variant;
+            for (int i = 0; i < layer.childCount; i++) layer.GetChild(i).gameObject.SetActive(false);
+            root = Container(layer, key);
+            root.gameObject.SetActive(true);
+            Ui.Begin(root);
             if (battleStage != null) battleStage.SetActive(false);
             Screen = n;
             return root;
         }
+
+        /// <summary>팝업 하나를 연다. 씬의 Overlay 층 아래 같은 이름의 틀을 쓴다.</summary>
+        Transform OverlayPanel(string name)
+        {
+            for (int i = 0; i < overlayRoot.childCount; i++) overlayRoot.GetChild(i).gameObject.SetActive(false);
+            overlay = Container(overlayRoot, name);
+            overlay.gameObject.SetActive(true);
+            Ui.Begin(overlay);
+            return overlay;
+        }
+        bool OverlayOpen { get { for (int i = 0; i < overlayRoot.childCount; i++) if (overlayRoot.GetChild(i).gameObject.activeSelf) return true; return false; } }
 
         // ---------- 저장 ----------
         void Load()
@@ -160,15 +197,15 @@ namespace LostZone.Game
             if (exit) Ui.Button(p, 1660, 14, 230, 48, "긴급 탈출", ShowEmergency, Ui.Enemy).name = "Emergency";
         }
 
-        Transform OpenOverlay(string title)
+        Transform OpenOverlay(string title, [CallerMemberName] string caller = "")
         {
-            Wipe(overlay);
+            OverlayPanel("Overlay " + caller);
             Ui.Box(overlay, -400, -400, 2720, 1880, new Color(0, 0, 0, 0.75f), "Shade", true);
             Ui.Box(overlay, 60, 60, 1800, 960, Ui.Bg);
             Ui.Label(overlay, 100, 80, 1300, 60, title, 34, null, TextAnchor.MiddleLeft, true);
             return overlay;
         }
-        void CloseOverlay() { Wipe(overlay); }
+        void CloseOverlay() { for (int i = 0; i < overlayRoot.childCount; i++) overlayRoot.GetChild(i).gameObject.SetActive(false); }
 
         static string CardLine(CardInstance c)
         {

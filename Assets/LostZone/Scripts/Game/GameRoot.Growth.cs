@@ -148,7 +148,7 @@ namespace LostZone.Game
         {
             if (i >= l.Count) { if (l.Count == 1) CloseOverlay(); else ShowPulls(l); return; }
             var r = l[i]; var tint = GradeTint[(int)r.who.grade];
-            Wipe(overlay);
+            OverlayPanel("Popup Reveal");
             Ui.Button(overlay, -400, -400, 2720, 1880, "", () => Reveal(l, i + 1), Color.Lerp(Ui.Bg, tint, 0.16f)).name = "Reveal";
             for (int k = 0; k < (int)r.who.grade * 2 + 2; k++) Ui.Box(overlay, 900, -300, 120, 1700, new Color(tint.r, tint.g, tint.b, 0.07f), "Ray").rectTransform.localRotation = Quaternion.Euler(0, 0, k * 180f / ((int)r.who.grade * 2 + 2) + 15);
             var art = Ui.Rect(overlay, "Art", 460, 40, 1000, 1000);

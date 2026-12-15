@@ -45,19 +45,170 @@ namespace LostZone.Game
             foreach (var t in g.GetComponentsInChildren<UnityEngine.UI.Text>(true)) if (t.font == null) t.font = Font;
         }
 
-        /// <summary>프리팹을 부모 아래에 찍고 Rect와 같은 방식(왼쪽 위 기준)으로 놓는다.</summary>
-        public static RectTransform Place(GameObject prefab, Transform parent, string name, float x, float y, float w, float h)
+        // ---------- 씬에 배치된 요소 다시 쓰기 ----------
+        /// <summary>구울 때: 화면을 다시 그려도 지우지 않고 모아 둔다(탭, 상태별 요소를 모두 씬에 남기기 위해).</summary>
+        public static bool Baking;
+        static readonly System.Collections.Generic.Dictionary<int, int> epochs = new System.Collections.Generic.Dictionary<int, int>();
+        static int Epoch(Transform t) { return epochs.TryGetValue(t.GetInstanceID(), out int e) ? e : 0; }
+
+        /// <summary>
+        /// t 아래를 다시 그리기 시작한다. 씬에 배치된 요소는 숨겨 두었다가 코드가 다시 요구하면 켠다.
+        /// 실행 중에 새로 만든 요소는 지운다. 프리팹 안쪽(표식이 없는 자식)은 건드리지 않는다.
+        /// </summary>
+        public static void Begin(Transform t)
         {
-            var g = UnityEngine.Object.Instantiate(prefab, parent, false);
-            g.name = name; g.SetActive(true);
-            var rt = (RectTransform)g.transform;
+            if (t == null) return;
+            epochs[t.GetInstanceID()] = Epoch(t) + 1;
+            for (int i = t.childCount - 1; i >= 0; i--)
+            {
+                var c = t.GetChild(i); var n = c.GetComponent<UiNode>();
+                if (n == null) continue;
+                c.gameObject.SetActive(false);
+                if (n.transient || !n.baked && !Baking) { c.SetParent(null, false); UnityEngine.Object.Destroy(c.gameObject); }
+            }
+        }
+
+        /// <summary>
+        /// parent 아래에서 쓸 요소를 고른다: 같은 종류이면서 굽던 때 같은 자리였던 것, 없으면 같은 이름, 없으면 새로 만든다.
+        /// </summary>
+        static UiNode Claim(Transform parent, string kind, string key, Vector4 code, out bool fresh)
+        {
+            int e = Epoch(parent);
+            UiNode byKey = null, byRect = null;
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var n = parent.GetChild(i).GetComponent<UiNode>();
+                if (n == null || n.claimed == e || n.kind != kind || n.transient) continue;
+                bool r = n.SameRect(code), k = n.key == key;
+                if (r && k) { byRect = n; byKey = null; break; }
+                if (r && byRect == null) byRect = n;
+                if (k && byKey == null && !n.baked) byKey = n; // 씬에 배치된 요소는 자리가 같을 때만 쓴다
+            }
+            var hit = byRect != null ? byRect : byKey;
+            fresh = hit == null;
+            if (hit == null) return null;
+            hit.claimed = e;
+            hit.gameObject.SetActive(true);
+            hit.transform.SetAsLastSibling(); // 그리는 순서는 코드 순서를 따른다
+            Begin(hit.transform);
+            return hit;
+        }
+
+        static UiNode Fresh(GameObject g, Transform parent, string kind, string key)
+        {
+            var n = g.AddComponent<UiNode>();
+            n.kind = kind; n.key = key; n.claimed = Epoch(parent);
+            return n;
+        }
+
+        /// <summary>표식이 없는 빈 RectTransform. 화면 층과 화면 틀에 쓴다.</summary>
+        public static RectTransform Raw(Transform parent, string name)
+        {
+            var rt = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rt.SetParent(parent, false);
+            return rt;
+        }
+
+        static void Place(RectTransform rt, float x, float y, float w, float h)
+        {
             rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(w, h);
             rt.anchoredPosition = new Vector2(x + w / 2, -y - h / 2);
-            ApplyFont(g);
+        }
+
+        /// <summary>요소 하나. kind가 같고 굽던 때 같은 자리였던 씬 요소가 있으면 그것을 쓴다.</summary>
+        static UiNode Node(Transform parent, string kind, string name, float x, float y, float w, float h, out bool fresh)
+        {
+            var code = new Vector4(x, y, w, h);
+            var n = Claim(parent, kind, name, code, out fresh);
+            if (fresh)
+            {
+                var rt = Raw(parent, name);
+                n = Fresh(rt.gameObject, parent, kind, name);
+            }
+            if (!n.KeepRect(code)) Place(n, x, y, w, h);
+            return n;
+        }
+
+        static void Place(UiNode n, float x, float y, float w, float h)
+        {
+            var rt = (RectTransform)n.transform;
+            Place(rt, x, y, w, h);
+            if (!n.baked) { rt.localScale = Vector3.one; rt.localRotation = Quaternion.identity; }
+        }
+
+        /// <summary>캐릭터, 적 모습. 발 중앙이 (x, footY), 키 height. 프리팹은 키 200 기준.</summary>
+        public static RectTransform PlaceFigure(GameObject prefab, Transform parent, string name, float x, float footY, float height)
+        {
+            var code = new Vector4(x, footY, height, -1);
+            var n = Claim(parent, "Figure", name, code, out bool fresh);
+            if (!fresh && n.source != prefab) n = Swap(n, prefab);
+            if (fresh)
+            {
+                var g = UnityEngine.Object.Instantiate(prefab, parent, false);
+                g.SetActive(true);
+                n = Fresh(g, parent, "Figure", name); n.source = prefab;
+            }
+            n.gameObject.name = name;
+            var rt = (RectTransform)n.transform;
+            if (!n.KeepRect(code))
+            {
+                rt.anchorMin = rt.anchorMax = new Vector2(0, 1); rt.sizeDelta = Vector2.zero;
+                rt.anchoredPosition = new Vector2(x, -footY); rt.localRotation = Quaternion.identity;
+                float s = height / 200f; var b = prefab.transform.localScale;
+                rt.localScale = new Vector3(b.x * s, b.y * s, 1);
+            }
+            ApplyFont(n.gameObject);
             return rt;
         }
+
+        /// <summary>프리팹을 부모 아래에 놓는다(왼쪽 위 기준). 같은 자리에 다른 프리팹이 있으면 그 자리에 바꿔 끼운다.</summary>
+        public static RectTransform Place(GameObject prefab, Transform parent, string name, float x, float y, float w, float h)
+        {
+            var code = new Vector4(x, y, w, h);
+            var n = Claim(parent, "Prefab", name, code, out bool fresh);
+            if (!fresh && n.source != prefab) n = Swap(n, prefab);
+            if (fresh)
+            {
+                var g = UnityEngine.Object.Instantiate(prefab, parent, false);
+                g.name = name; g.SetActive(true);
+                n = Fresh(g, parent, "Prefab", name); n.source = prefab;
+            }
+            n.gameObject.name = name;
+            if (!n.KeepRect(code)) Place(n, x, y, w, h);
+            ApplyFont(n.gameObject);
+            return (RectTransform)n.transform;
+        }
+
+        /// <summary>씬에 놓인 자리는 그대로 두고 안의 프리팹만 바꾼다(다른 캐릭터를 보여 줄 때 등).</summary>
+        public static UiNode Swap(UiNode old, GameObject prefab)
+        {
+            var g = UnityEngine.Object.Instantiate(prefab, old.transform.parent, false);
+            g.SetActive(true);
+            var ort = (RectTransform)old.transform; var rt = (RectTransform)g.transform;
+            rt.anchorMin = ort.anchorMin; rt.anchorMax = ort.anchorMax; rt.pivot = ort.pivot; rt.sizeDelta = ort.sizeDelta; rt.anchoredPosition = ort.anchoredPosition;
+            rt.localRotation = ort.localRotation; rt.localScale = ort.localScale;
+            rt.SetSiblingIndex(ort.GetSiblingIndex());
+            var n = g.AddComponent<UiNode>();
+            n.kind = old.kind; n.key = old.key; n.baked = old.baked; n.source = prefab; n.claimed = old.claimed;
+            n.codeRect = old.codeRect; n.hasRect = old.hasRect;
+            if (old.baked) n.Capture();
+            old.transform.SetParent(null, false); UnityEngine.Object.Destroy(old.gameObject);
+            return n;
+        }
+
+        /// <summary>프리팹 안쪽 요소의 표식을 지운다. 안쪽은 프리팹 모양 그대로 두고 다시 쓰지 않는다.</summary>
+        public static void Seal(GameObject g)
+        {
+            foreach (var n in g.GetComponentsInChildren<UiNode>(true)) if (n.gameObject != g) UnityEngine.Object.DestroyImmediate(n);
+        }
+
+        public static T Get<T>(GameObject g) where T : Component { var c = g.GetComponent<T>(); return c != null ? c : g.AddComponent<T>(); }
+        public static T Get<T>(Component c) where T : Component { return Get<T>(c.gameObject); }
+
+        /// <summary>잠깐 보였다 사라지는 연출 요소. 씬에 굽지 않는다.</summary>
+        public static void Transient(Component c) { var n = c.GetComponent<UiNode>(); if (n != null) n.transient = true; }
 
         /// <summary>카드 바탕색: 고유, 폭력 사상, 신앙 사상, 공용</summary>
         public static Color UniqueEdge { get { return S.uniqueEdge; } }
@@ -71,19 +222,14 @@ namespace LostZone.Game
 
         public static RectTransform Rect(Transform parent, string name, float x, float y, float w, float h)
         {
-            var rt = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
-            rt.SetParent(parent, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(w, h);
-            rt.anchoredPosition = new Vector2(x + w / 2, -y - h / 2);
-            return rt;
+            return (RectTransform)Node(parent, "Rect", name, x, y, w, h, out _).transform;
         }
 
         public static Image Box(Transform parent, float x, float y, float w, float h, Color c, string name = "Box", bool raycast = false)
         {
-            var i = Rect(parent, name, x, y, w, h).gameObject.AddComponent<Image>();
-            i.color = c; i.raycastTarget = raycast;
+            var n = Node(parent, "Box", name, x, y, w, h, out bool fresh);
+            var i = Get<Image>(n);
+            n.SetColor(i, c); i.raycastTarget = raycast;
             return i;
         }
 
@@ -112,44 +258,49 @@ namespace LostZone.Game
         }
         public static Image Round(Transform parent, float x, float y, float w, float h, Color c, bool raycast = false)
         {
-            var i = Box(parent, x, y, w, h, c, "Round", raycast);
-            i.sprite = Rounded; i.type = Image.Type.Sliced;
+            var n = Node(parent, "Round", "Round", x, y, w, h, out bool fresh);
+            var i = Get<Image>(n);
+            if (fresh) { i.sprite = Rounded; i.type = Image.Type.Sliced; }
+            n.SetColor(i, c); i.raycastTarget = raycast;
             return i;
         }
         public static Image Disc(Transform parent, float cx, float cy, float size, Color c)
         {
-            var i = Box(parent, cx - size / 2, cy - size / 2, size, size, c, "Disc");
-            i.sprite = Circle;
+            var n = Node(parent, "Disc", "Disc", cx - size / 2, cy - size / 2, size, size, out bool fresh);
+            var i = Get<Image>(n);
+            if (fresh) i.sprite = Circle;
+            n.SetColor(i, c); i.raycastTarget = false;
             return i;
         }
 
         public static Text Label(Transform parent, float x, float y, float w, float h, string s, int size = 24, Color? c = null, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false)
         {
-            var t = Rect(parent, "Text", x, y, w, h).gameObject.AddComponent<Text>();
-            t.font = Font; t.text = s; t.fontSize = size; t.color = c ?? Text; t.alignment = a;
-            t.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-            t.supportRichText = true; t.raycastTarget = false;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Truncate;
+            var n = Node(parent, "Label", "Text", x, y, w, h, out bool fresh);
+            var t = Get<UnityEngine.UI.Text>(n);
+            if (fresh) { t.font = Font; t.supportRichText = true; t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Truncate; }
+            t.text = s; t.raycastTarget = false;
+            n.SetText(t, size, c ?? Text, a, bold);
             return t;
         }
 
         /// <summary>버튼. 모양은 스킨의 button 프리팹(Image + Button + 자식 Text)을 따르고, 색과 글자는 코드가 넣는다.</summary>
         public static Button Button(Transform parent, float x, float y, float w, float h, string s, Action onClick, Color? c = null, bool enabled = true, int size = 24, TextAnchor a = TextAnchor.MiddleCenter)
         {
-            Button b;
-            if (S.button != null) b = Place(S.button, parent, "Button", x, y, w, h).GetComponent<Button>();
+            UiNode n;
+            if (S.button != null) n = Place(S.button, parent, "Button", x, y, w, h).GetComponent<UiNode>();
             else
             {
-                var r = Rect(parent, "Button", x, y, w, h);
-                BuildButton(r.gameObject);
-                b = r.GetComponent<Button>();
+                n = Node(parent, "Button", "Button", x, y, w, h, out bool fresh);
+                if (fresh) { BuildButton(n.gameObject); Seal(n.gameObject); }
             }
-            var img = (Image)b.targetGraphic;
-            img.color = c ?? PanelHi;
+            n.gameObject.name = "Button";
+            var b = n.GetComponent<Button>();
+            n.SetColor(b.targetGraphic, c ?? PanelHi);
             b.interactable = enabled;
+            b.onClick.RemoveAllListeners();
             if (onClick != null) b.onClick.AddListener(() => onClick());
-            var t = b.GetComponentInChildren<UnityEngine.UI.Text>(true);
-            if (t != null) { t.text = s; t.fontSize = size; t.color = enabled ? Text : Dim; t.alignment = a; }
+            var t = n.Txt;
+            if (t != null) { t.text = s; n.SetText(t, size, enabled ? Text : Dim, a, false); }
             return b;
         }
 
@@ -171,7 +322,7 @@ namespace LostZone.Game
 
         public static void Line(Transform parent, Vector2 a, Vector2 b, float width, Color c)
         {
-            var i = Box(parent, 0, 0, (b - a).magnitude, width, c, "Line");
+            var i = Box(parent, a.x, a.y, (b - a).magnitude, width, c, "Line"); // 자리 비교용으로 시작점을 넣고, 아래에서 다시 놓는다
             var mid = (a + b) / 2;
             i.rectTransform.anchoredPosition = new Vector2(mid.x, -mid.y);
             i.rectTransform.localRotation = Quaternion.Euler(0, 0, -Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg);
@@ -191,8 +342,14 @@ namespace LostZone.Game
         public static RectTransform Card(Transform parent, float x, float y, CardSnap s, bool enemy = false, bool selected = false)
         {
             CardView v;
-            if (S.card != null) v = Place(S.card, parent, "Card " + s.def.id, x, y, CardW, CardH).GetComponent<CardView>();
-            else v = CardView.Build(Rect(parent, "Card " + s.def.id, x, y, CardW, CardH).gameObject);
+            if (S.card != null) v = Place(S.card, parent, "Card", x, y, CardW, CardH).GetComponent<CardView>();
+            else
+            {
+                var n = Node(parent, "Card", "Card", x, y, CardW, CardH, out bool fresh);
+                v = fresh ? CardView.Build(n.gameObject) : n.GetComponent<CardView>();
+                if (fresh) Seal(n.gameObject);
+            }
+            v.gameObject.name = "Card " + s.def.id;
             v.Set(s, enemy, selected);
             return (RectTransform)v.transform;
         }
