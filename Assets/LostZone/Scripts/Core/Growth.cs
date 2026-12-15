@@ -162,7 +162,7 @@ namespace LostZone.Core
                 studied = Math.Max(0, known.Count - d.tuning.startingEquips.Length);
                 AddAccountExp(d, escapes * d.tuning.growth.expEscape + deaths * d.tuning.growth.expDeath + bossKills * d.tuning.growth.expBoss);
             }
-            if (version < 6) version = 6;
+            if (version < 7) version = 7;
         }
 
         // ---------- 계정 레벨 ----------
@@ -216,8 +216,6 @@ namespace LostZone.Core
 
         // ---------- 크리스탈 ----------
         public bool Spend(int n) { if (n <= 0 || crystals < n) return false; crystals -= n; return true; }
-        public int ResearchSkipCost(GameData d) { return Researching ? Halves(researchEnd) * d.tuning.growth.researchSkip : 0; }
-        public bool SkipResearch(GameData d) { if (!Spend(ResearchSkipCost(d))) return false; FinishResearch(); return true; }
         public bool BuyCrystalMats(GameData d, MatLine line, int grade)
         {
             var g = d.tuning.growth;
@@ -299,7 +297,7 @@ namespace LostZone.Core
             if (c == null) return effort >= g.commonEffortMax ? 0 : Math.Max(0, effortAt + g.commonEffortMinutes * 60L - Clock());
             return c.effort >= g.effortMax ? 0 : Math.Max(0, c.effortAt + g.effortMinutes * 60L - Clock());
         }
-        public bool CanDeploy(GameData d, CharacterState c) { RegenEffort(d); return effort > 0 && c.effort > 0; }
+        public bool CanDeploy(GameData d, CharacterState c) { RegenEffort(d); return effort > 0 && c.effort > 0 && !Exploring(c); }
         /// <summary>출전과 면제는 공용 노력과 그 캐릭터의 노력을 하나씩 쓴다.</summary>
         public bool SpendEffort(GameData d, CharacterState c)
         {
@@ -368,17 +366,23 @@ namespace LostZone.Core
             var g = d.tuning.growth; int n = Math.Min(Mods.Of(key).Length, g.modGrade.Length - 1);
             mat = Mats.Id(Mats.Line(d.Equip(key).slot), g.modGrade[n]); count = g.modCount[n];
         }
+        /// <summary>개조소 레벨로 줄인 실제 개조 재료.</summary>
+        public void ModPrice(GameData d, string key, out int mat, out int count)
+        {
+            ModCost(d, key, out mat, out count); count = Math.Max(1, count - Buildings.ModCut(d.tuning.buildings, Level(Facility.ModShop)));
+        }
+        public int ModSlots(GameData d) { return Buildings.ModSlots(d.tuning.buildings, Level(Facility.ModShop)); }
         public bool CanMod(GameData d, string key, char mod)
         {
-            ModCost(d, key, out int mat, out int count);
-            return accountLevel >= d.tuning.growth.unlockMod && Mods.Of(key).Length < Level(Facility.Bench) && Mods.Fits(d.tuning, d.Equip(key), mod) && mats[mat] >= count;
+            ModPrice(d, key, out int mat, out int count);
+            return accountLevel >= d.tuning.growth.unlockMod && Mods.Of(key).Length < ModSlots(d) && Mods.Fits(d.tuning, d.Equip(key), mod) && mats[mat] >= count;
         }
         /// <summary>보관함(c가 null)이나 캐릭터가 장착한 장비를 개조한다.</summary>
         public bool Mod(GameData d, CharacterState c, string key, char mod)
         {
             if (!CanMod(d, key, mod)) return false;
             int i = c == null ? stash.IndexOf(key) : Array.IndexOf(c.equipped, key); if (i < 0) return false;
-            ModCost(d, key, out int mat, out int count); mats[mat] -= count;
+            ModPrice(d, key, out int mat, out int count); mats[mat] -= count;
             string to = Mods.Add(key, mod);
             if (c == null) stash[i] = to; else c.equipped[i] = to;
             return true;

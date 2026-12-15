@@ -36,54 +36,85 @@ namespace LostZone.Game
             }
         }
 
+        // ---------- 시설 공통: 업그레이드 버튼과 진행 중인 일 ----------
+        /// <summary>왼쪽 아래 업그레이드 버튼</summary>
+        void UpgradeButton(Transform p, Facility f)
+        {
+            Ui.Button(p, 40, 930, 260, 120, Buildings.Names[(int)f] + "  Lv." + Meta.Level(f) + "\n<size=21>업그레이드</size>", () => ShowBuild(f), Glass, true, 27).name = "Upgrade";
+            if (Meta.CanBuild(Data, f)) Red(p, 282, 945);
+        }
+        /// <summary>아래쪽 띠: 진행 중인 연구나 제작과 빈 자리</summary>
+        void JobBar(Transform p, List<Job> jobs, int slots, bool lab)
+        {
+            float w = 1520f / Mathf.Max(1, slots);
+            for (int i = 0; i < slots; i++)
+            {
+                float x = 340 + i * w;
+                if (i >= jobs.Count) { Ui.Round(p, x, 955, w - 10, 100, new Color(1, 1, 1, 0.04f)); Ui.Label(p, x, 955, w - 10, 100, lab ? "연구 자리 비어 있음" : "제작 자리 비어 있음", 21, Ui.Dim, TextAnchor.MiddleCenter); continue; }
+                var j = jobs[i]; string name = Data.Equip(j.id).name; int cost = lab ? Meta.ResearchSkipCost(Data, j) : Meta.CraftSkipCost(Data, j);
+                Ui.Round(p, x, 955, w - 10, 100, Ui.Hex(lab ? 0x24405a : 0x4a3a24));
+                Item(p, x + 10, 967, 76, "e" + j.id);
+                Clock(p, x + 96, 958, w - 275, 94, () => name + "\n" + Ui.Tag(Ui.Accent, Names.Time(MetaState.Left(j.end)) + " 남음"), 19, null, TextAnchor.MiddleLeft);
+                Ui.Button(p, x + w - 175, 972, 155, 66, "즉시 " + Ui.Tag(Crystal, cost.ToString()), () =>
+                {
+                    if (!(lab ? Meta.SkipResearch(Data, j) : Meta.SkipCraft(Data, j))) return;
+                    Save(); HubLog(lab ? "skip_research" : "skip_craft", name, cost); ShowHub(Tab, name + (lab ? " 연구 완료" : " 제작 완료"));
+                }, Ui.Hex(0x2f7f8a), Meta.crystals >= cost, 21).name = (lab ? "Skip research " : "Skip craft ") + i;
+            }
+        }
+        string NeedLevel(Facility f, int star) { return Buildings.Names[(int)f] + " Lv." + Data.tuning.buildings.rankLevel[star - 1] + " 필요"; }
+
         // ---------- 제작 ----------
         void CraftPage(Transform p)
         {
             Side(p, "craft", "1랭크", "2랭크", "3랭크", "4랭크", "5랭크", "6랭크");
             int star = View("craft") + 1, i = 0;
-            var l = Data.equips.Where(e => e.star == star).OrderBy(e => e.slot).ToList(); var t = GearGrid(p, "craft", 335, l.Count);
+            var l = Data.equips.Where(e => e.star == star).OrderBy(e => e.slot).ToList(); var t = GearGrid(p, "craft", 335, l.Count, 810);
             foreach (var e0 in l)
             {
-                var e = e0; bool known = Meta.known.Contains(e.id), held = Meta.OwnedBlueprints.Contains(e.id), ready = Meta.CanCraft(Data, e.id);
-                string state = known ? ready ? Ui.Tag(Ui.Good, "제작 가능") : "재료 부족" : held ? Ui.Tag(Ui.Accent, "연구 필요") : "설계도 없음";
+                var e = e0; bool known = Meta.known.Contains(e.id), held = Meta.OwnedBlueprints.Contains(e.id), mats = Mats.Covers(Meta.mats, MetaState.CraftCost(Data, e.id));
+                string state = !known ? held ? Ui.Tag(Ui.Accent, "연구 필요") : "설계도 없음" : !Meta.CraftAllows(Data, e.id) ? Ui.Tag(Ui.Bad, NeedLevel(Facility.Workshop, e.star)) : mats ? Ui.Tag(Ui.Good, "제작 가능") : "재료 부족";
                 GearTile(t, i++, held ? "e" + e.id : "", held ? e.name : "???", state, () => ShowCraft(e), known).name = "Recipe " + e.id;
             }
+            JobBar(p, Meta.craftJobs, Meta.CraftSlots(Data), false);
+            UpgradeButton(p, Facility.Workshop);
         }
 
         void ShowCraft(EquipDef e)
         {
-            var cost = MetaState.CraftCost(Data, e.id); var r = Popup("제작", 900, 720);
+            var cost = MetaState.CraftCost(Data, e.id); var r = Popup("제작", 900, 760);
             Item(r, 60, 110, 170, "e" + e.id);
             Ui.Label(r, 260, 105, 600, 180, Ui.Rank(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 24);
-            Cost(r, 450, 330, Enumerable.Range(0, Mats.Count).Where(m => cost[m] > 0).Select(m => (m, cost[m])));
-            bool lab = Meta.LabAllows(Data, e.id);
-            Ui.Button(r, 250, 570, 400, 100, lab ? "제작한다" : "연구소 단계 부족", () => { if (Meta.CraftEquip(Data, e.id)) { Save(); ShowHub("제작", e.name + " 제작 완료"); } }, Ui.Primary, Meta.CanCraft(Data, e.id), 32).name = "Craft";
+            Cost(r, 450, 320, Enumerable.Range(0, Mats.Count).Where(m => cost[m] > 0).Select(m => (m, cost[m])));
+            Ui.Label(r, 60, 520, 780, 50, "제작 시간 " + Ui.Tag(Ui.Accent, Names.Time(Meta.CraftSeconds(Data, e.id))), 26, null, TextAnchor.MiddleCenter);
+            string label = !Meta.CraftAllows(Data, e.id) ? NeedLevel(Facility.Workshop, e.star) : !Meta.CraftFree(Data) ? "제작 자리가 없다" : "제작한다";
+            Ui.Button(r, 250, 610, 400, 100, label, () => { if (Meta.CraftEquip(Data, e.id)) { Save(); ShowHub("제작", e.name + " 제작 시작"); } }, Ui.Primary, Meta.CanCraft(Data, e.id), 30).name = "Craft";
         }
 
         // ---------- 개조 ----------
         void ModPage(Transform p)
         {
-            int bench = Meta.Level(Facility.Bench);
-            if (bench == 0) { Ui.Label(p, 360, 300, 1200, 300, "연구소에서 개조 작업대를 먼저 연구한다", 34, Ui.Dim, TextAnchor.MiddleCenter); return; }
+            Side(p, "mod", "장비");
             // 보관함(null)과 캐릭터가 장착한 장비. 같은 것은 묶는다.
             var all = Meta.stash.Select(k => (owner: (CharacterState)null, key: k)).Concat(Meta.characters.SelectMany(c => c.equipped.Where(k => k != "").Select(k => (owner: c, key: k)))).GroupBy(x => x).OrderByDescending(g => Data.Equip(g.Key.key).star).ToList();
-            int i = 0; var t = GearGrid(p, "mod", 190, all.Count);
+            int i = 0; var t = GearGrid(p, "mod", 335, all.Count);
             foreach (var g in all)
             {
                 var it = g.Key; var e = Data.Equip(it.key);
                 GearTile(t, i, "e" + it.key, e.name, it.owner == null ? "보관함" + (g.Count() > 1 ? " " + g.Count() + "개" : "") : ShortName(it.owner) + " 장착 중", () => ShowMod(it.owner, it.key)).name = "Mod item " + i; i++;
             }
-            if (i == 0) Ui.Label(p, 360, 300, 1200, 300, "개조할 장비가 없다", 34, Ui.Dim, TextAnchor.MiddleCenter);
+            if (i == 0) Ui.Label(p, 360, 300, 1500, 300, "개조할 장비가 없다", 34, Ui.Dim, TextAnchor.MiddleCenter);
+            UpgradeButton(p, Facility.ModShop);
         }
 
         void ShowMod(CharacterState owner, string key)
         {
-            var e = Data.Equip(key); int done = Mods.Of(key).Length, bench = Meta.Level(Facility.Bench); var r = Popup("개조  " + done + " / " + bench, 900, 720);
+            var e = Data.Equip(key); int done = Mods.Of(key).Length, bench = Meta.ModSlots(Data); var r = Popup("개조  " + done + " / " + bench, 900, 720);
             Item(r, 60, 110, 170, "e" + key);
             Ui.Label(r, 260, 105, 600, 180, Ui.Rank(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 24);
-            MetaState.ModCost(Data, key, out int mat, out int count);
+            Meta.ModPrice(Data, key, out int mat, out int count);
             if (done < bench) Cost(r, 450, 310, new[] { (mat, count) });
-            else Ui.Label(r, 60, 330, 780, 120, done >= Mods.All.Length ? "모든 개조를 마쳤다" : "작업대를 더 연구하면 또 개조할 수 있다", 25, Ui.Dim, TextAnchor.MiddleCenter);
+            else Ui.Label(r, 60, 330, 780, 120, done >= Mods.All.Length ? "모든 개조를 마쳤다" : "개조소를 올리면 또 개조할 수 있다", 25, Ui.Dim, TextAnchor.MiddleCenter);
             for (int i = 0; i < Mods.All.Length; i++)
             {
                 char m = Mods.All[i]; bool has = Mods.Of(key).IndexOf(m) >= 0, star = m == 'P' && e.star < G.modPowerStar;
@@ -121,56 +152,26 @@ namespace LostZone.Game
         // ---------- 연구소 ----------
         void LabPage(Transform p)
         {
-            Side(p, "lab", "설계도", "시설");
-            if (View("lab") == 0)
+            Side(p, "lab", "설계도");
+            var l = Meta.blueprints.OrderBy(b => Data.Equip(b).star).ToList(); int i = 0; var t = GearGrid(p, "bp", 335, l.Count, 810);
+            foreach (var id0 in l)
             {
-                var l = Meta.blueprints.OrderBy(b => Data.Equip(b).star).ToList(); int i = 0; var t = GearGrid(p, "bp", 335, l.Count, Meta.Researching ? 810 : 920);
-                foreach (var id0 in l)
-                {
-                    var id = id0; var e = Data.Equip(id);
-                    GearTile(t, i++, "e" + id, e.name, Meta.LabAllows(Data, id) ? Ui.Rank(e.star) : Ui.Tag(Ui.Bad, "연구소 " + Data.tuning.craft[e.star - 1].lab + "단계"), () => ShowStudy(id)).name = "Research " + id;
-                }
-                if (i == 0) Ui.Label(p, 340, 300, 1500, 300, "가져온 설계도가 없다", 34, Ui.Dim, TextAnchor.MiddleCenter);
+                var id = id0; var e = Data.Equip(id);
+                GearTile(t, i++, "e" + id, e.name, Meta.LabAllows(Data, id) ? Ui.Rank(e.star) : Ui.Tag(Ui.Bad, NeedLevel(Facility.Lab, e.star)), () => ShowStudy(id)).name = "Research " + id;
             }
-            else
-                for (int f = 0, col = 0; f < Data.tuning.facilities.Length; f++)
-                {
-                    if (f == (int)Facility.Clinic) continue; // 결손이 없어 치료 기술은 쓰지 않는다
-                    var fac = (Facility)f; var t = Data.tuning.facilities[f]; float x = 340 + col++ * 385; int lv = Meta.Level(fac);
-                    Ui.Button(p, x, 200, 365, 600, "", () => ShowFacility(fac), Glass).name = "Facility " + f;
-                    Ui.Disc(p, x + 146, 400, 180, new Color(1, 1, 1, 0.02f)); Ui.Label(p, x, 310, 292, 180, lv.ToString(), 90, lv > 0 ? Ui.Gold : Ui.Dim, TextAnchor.MiddleCenter, true);
-                    Ui.Label(p, x + 8, 540, 276, 70, t.name, 29, null, TextAnchor.MiddleCenter, true);
-                    Ui.Label(p, x, 620, 292, 60, lv >= t.cost.Length ? "최고 단계" : string.Concat(Enumerable.Range(0, t.cost.Length).Select(i => i < lv ? "●" : "○")), 25, Ui.Dim, TextAnchor.MiddleCenter);
-                    if (Meta.CanUpgrade(Data, fac)) Red(p, x + 272, 218);
-                }
-            if (!Meta.Researching) return;
-            int cost = Meta.ResearchSkipCost(Data); string name = Meta.ResearchName(Data);
-            Ui.Round(p, 340, 955, 1520, 100, Ui.Hex(0x24405a));
-            Clock(p, 380, 955, 950, 100, () => "연구 중   <b>" + name + "</b>   " + Ui.Tag(Ui.Accent, Names.Time(MetaState.Left(Meta.researchEnd)) + " 남음"), 28, null, TextAnchor.MiddleLeft);
-            Ui.Button(p, 1500, 967, 340, 76, "즉시 완료  " + Ui.Tag(Crystal, cost.ToString()), () => { if (Meta.SkipResearch(Data)) { Save(); HubLog("skip_research", name, cost); ShowHub("연구소", name + " 연구 완료"); } }, Ui.Hex(0x2f7f8a), Meta.crystals >= cost, 26).name = "Skip research";
+            if (i == 0) Ui.Label(p, 340, 300, 1500, 300, "가져온 설계도가 없다", 34, Ui.Dim, TextAnchor.MiddleCenter);
+            JobBar(p, Meta.labJobs, Meta.LabSlots(Data), true);
+            UpgradeButton(p, Facility.Lab);
         }
 
-        void StudyFooter(Transform r, int notes, long seconds, bool can, Action start)
-        {
-            Glyph(r, 250, 385, 56, "notes"); Ui.Label(r, 290, 350, 200, 70, Ui.Tag(Meta.notes >= notes ? Ui.Good : Ui.Bad, Meta.notes.ToString()) + " / " + notes, 30);
-            Ui.Label(r, 500, 350, 260, 70, Names.Time(seconds), 30);
-            Ui.Button(r, 200, 460, 400, 100, Meta.Researching ? "다른 연구 중" : "연구한다", start, Ui.Primary, can, 32).name = "Study";
-        }
         void ShowStudy(string id)
         {
             var e = Data.Equip(id); var t = Data.tuning.craft[e.star - 1]; var r = Popup("설계도 연구", 800, 600);
             Item(r, 50, 110, 170, "e" + id); Ui.Label(r, 250, 105, 520, 180, Ui.Rank(e.star) + "\n<b><size=36>" + e.name + "</size></b>\n" + e.Describe(), 23);
-            StudyFooter(r, t.notes, t.minutes * 60L, Meta.CanResearch(Data, id), () => { if (Meta.StartResearch(Data, id)) { Save(); ShowHub("연구소", e.name + " 연구 시작"); } });
+            Glyph(r, 250, 385, 56, "notes"); Ui.Label(r, 290, 350, 200, 70, Ui.Tag(Meta.notes >= t.notes ? Ui.Good : Ui.Bad, Meta.notes.ToString()) + " / " + t.notes, 30);
+            Ui.Label(r, 500, 350, 260, 70, Names.Time(Meta.ResearchSeconds(Data, id)), 30);
+            string label = !Meta.LabAllows(Data, id) ? NeedLevel(Facility.Lab, e.star) : !Meta.LabFree(Data) ? "연구 자리가 없다" : "연구한다";
+            Ui.Button(r, 200, 460, 400, 100, label, () => { if (Meta.StartResearch(Data, id)) { Save(); ShowHub("연구소", e.name + " 연구 시작"); } }, Ui.Primary, Meta.CanResearch(Data, id), 30).name = "Study";
         }
-        void ShowFacility(Facility f)
-        {
-            var t = Data.tuning.facilities[(int)f]; int lv = Meta.Level(f), cost = Meta.UpgradeCost(Data, f); var r = Popup(t.name + "  " + lv + " / " + t.cost.Length, 800, 600);
-            string text = t.text.Replace("{v}", (Math.Min(t.cost.Length, lv + 1) * t.perLevel).ToString());
-            if (f == Facility.Lab) text += "\n지금 " + Data.tuning.craft.Count(c => c.lab <= lv) + "랭크까지";
-            Ui.Label(r, 60, 110, 680, 60, cost > 0 ? "다음 단계" : "최고 단계", 24, Ui.Dim, TextAnchor.MiddleCenter);
-            Ui.Label(r, 60, 170, 680, 150, text + (Meta.Level(Facility.Lab) < t.lab ? "\n" + Ui.Tag(Ui.Bad, "연구소 " + t.lab + "단계 필요") : ""), 29, null, TextAnchor.MiddleCenter);
-            if (cost > 0) StudyFooter(r, cost, Meta.UpgradeSeconds(Data, f), Meta.CanUpgrade(Data, f), () => { if (Meta.StartUpgrade(Data, f)) { Save(); ShowHub("연구소", t.name + " 연구 시작"); } });
-        }
-
     }
 }

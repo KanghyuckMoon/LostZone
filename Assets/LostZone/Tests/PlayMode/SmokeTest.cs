@@ -98,9 +98,14 @@ public class SmokeTest
                 Go("거점", "연구소"); yield return Shot("lab"); Name("Research " + b); yield return Shot("lab_study"); Name("Study"); Assert.IsTrue(g.Meta.Researching); yield return Shot("lab_busy");
                 Debugs(1); yield return Shot("debug_time"); Press("연구 바로"); Assert.Contains(b, g.Meta.known);
                 Go("거점", "제작"); Name("Side " + (g.Data.Equip(b).star - 1)); Name("Recipe " + b); yield return Shot("craft");
-                int have = g.Meta.stash.Count; Name("Craft"); Assert.AreEqual(have + 1, g.Meta.stash.Count);
+                int have = g.Meta.stash.Count; Name("Craft"); Assert.AreEqual(have, g.Meta.stash.Count); Assert.AreEqual(1, g.Meta.craftJobs.Count); yield return Shot("craft_busy");
+                Name("Skip craft 0"); Assert.AreEqual(have + 1, g.Meta.stash.Count);
                 Go("거점", "창고"); yield return Shot("store"); Name("Mat 2"); yield return Shot("store_mat"); int low = g.Meta.mats[1]; Name("Recycle"); Assert.AreEqual(low + 3, g.Meta.mats[1]);
-                Go("거점", "연구소"); Name("Side 1"); yield return Shot("lab_facility"); Name("Facility 1"); Name("Study"); Debugs(1); Press("연구 바로"); Assert.AreEqual(1, g.Meta.Level(Facility.Reroll));
+                // 거점 본부: 거점을 올려야 다른 시설을 올린다
+                g.Meta.accountLevel = Mathf.Max(g.Meta.accountLevel, 6); g.Meta.gold += 3000; Debugs(0); Press("모든 재료");
+                Go("거점", "본부"); yield return Shot("hq"); Name("Facility 1"); Assert.IsFalse(g.Meta.CanBuild(g.Data, Facility.Lab)); Name("Close");
+                Name("Facility 0"); yield return Shot("build"); Name("Build"); Assert.AreEqual(2, g.Meta.Level(Facility.Base));
+                Go("거점", "연구소"); Name("Upgrade"); Name("Build"); Assert.AreEqual(2, g.Meta.Level(Facility.Lab)); yield return Shot("lab_facility");
                 yield return Growth();
             }
         }
@@ -149,8 +154,11 @@ public class SmokeTest
         Go("캐릭터"); Name("Portrait 1"); Name("View 8"); yield return Shot("char_affinity");
         Go("캐릭터"); Name("Portrait 0"); Name("View 9"); yield return Shot("char_save"); Go("캐릭터"); Name("Portrait 1"); Name("View 3");
         yield return Shot("char_deck"); Name("Deck 0"); yield return Shot("deck_pick"); Name("Pool C05"); Assert.AreEqual("C05", g.Meta.characters[1].startDeck[0]);
-        Debugs(0); Press("연구 자료 +30"); Go("거점", "연구소"); Name("Side 1"); if (g.Meta.Level(Facility.Lab) < 2) { Name("Facility 0"); Name("Study"); Name("Skip research"); } Assert.AreEqual(2, g.Meta.Level(Facility.Lab));
-        Name("Facility 4"); yield return Shot("lab_upgrade"); Name("Study"); Name("Skip research"); Assert.AreEqual(1, g.Meta.Level(Facility.Bench));
+        // 탐사소: 5시간 보내고 돌아오면 보상을 받는다
+        var ex = g.Meta.characters[0]; Go("거점", "탐사"); yield return Shot("explore"); Name("Explorer 0"); yield return Shot("explore_send"); Name("Send 5");
+        Assert.IsTrue(g.Meta.Exploring(ex)); yield return Shot("explore_busy"); int xh = ex.exploreHours;
+        Debugs(1); Press("연구 바로"); Go("거점", "탐사"); Name("Collect 0"); Assert.IsFalse(g.Meta.Exploring(ex)); Assert.AreEqual(xh + 5, ex.exploreHours); yield return Shot("explore_loot"); Name("OK");
+        Go("거점", "개조"); Name("Upgrade"); yield return Shot("mod_upgrade"); Name("Close");
         Go("거점"); yield return Shot("base"); Name("Base 개조"); yield return Shot("mod"); Name("Mod item 0"); Name("Mod H"); yield return Shot("mod_after"); Assert.IsTrue(g.Meta.stash.Concat(g.Meta.characters.SelectMany(c => c.equipped)).Any(k => k.EndsWith("+H"))); Name("Close");
                 Go("퀘스트"); yield return Shot("quest"); Name("Side 1"); yield return Shot("quest_week"); Name("Side 2"); yield return Shot("quest_ach"); cr = g.Meta.crystals; Name("Achievement escape"); Assert.AreEqual(cr + 50, g.Meta.crystals);
         Debugs(1); Press("일간 퀘스트 초기화"); Press("주간 퀘스트 초기화"); Press("상점 물건 바꾸기"); Go("상점"); Assert.Greater(g.Meta.shop[0].left, 0);

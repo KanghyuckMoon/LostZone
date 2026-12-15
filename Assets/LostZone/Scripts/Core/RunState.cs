@@ -72,7 +72,7 @@ namespace LostZone.Core
             map = MapState.Generate(T, rng);
             foreach (var n in map.nodes) if (MapState.Fights(n)) n.enemy = PickEnemy(n.tier); else if (n.type == NodeType.Boss) n.enemy = BossOf(d, stage);
             owned.UnionWith(meta != null ? meta.OwnedBlueprints : d.tuning.startingEquips);
-            if (meta != null) { rerolls = meta.Effect(d, Facility.Reroll); mend = meta.Effect(d, Facility.Camp); }
+            if (meta != null) { int hq = meta.Level(Facility.Base); rerolls = Buildings.Rerolls(d.tuning.buildings, hq); mend = Buildings.Mend(d.tuning.buildings, hq); }
             firstBoss = meta == null || !meta.Cleared(stage);
             Recalc();
         }

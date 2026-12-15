@@ -308,27 +308,55 @@ public class RuleTests
         Loot().Escape(m, false); Assert.AreEqual(3, m.mats[5]); Assert.AreEqual(4, m.notes); CollectionAssert.AreEqual(new[] { "E02" }, m.blueprints);
     }
 
-    [Test] public void 설계도는_연구를_마쳐야_제작할_수_있고_재료를_쓴다()
+    [Test] public void 설계도는_연구를_마쳐야_제작할_수_있고_제작에는_시간이_든다()
     {
         var m = MetaState.New(d); m.blueprints.Add("E06"); m.notes = 5;
         m.mats[Mats.Id(MatLine.Metal, 0)] = 12; m.mats[Mats.Id(MatLine.Metal, 1)] = 4;
+        Assert.IsFalse(m.StartResearch(d, "E06"), "2랭크는 연구소 Lv.2"); m.facilities = new[] { 2, 2, 2, 1, 1 };
         Assert.IsFalse(m.CraftEquip(d, "E06")); Assert.IsTrue(m.StartResearch(d, "E06")); Assert.AreEqual(1, m.notes);
-        Assert.IsFalse(m.CraftEquip(d, "E06")); Assert.IsFalse(m.CanUpgrade(d, Facility.Lab));
-        Later(m, 3599); Assert.IsTrue(m.Researching); Later(m, 1); Assert.IsFalse(m.Researching); Assert.IsTrue(m.CraftEquip(d, "E06"));
-        Assert.Contains("E06", m.stash); Assert.AreEqual(1, Mats.Total(m.mats)); Assert.IsFalse(m.CraftEquip(d, "E06"));
+        Assert.IsFalse(m.CraftEquip(d, "E06"));
+        Later(m, 3419); Assert.IsTrue(m.Researching, "연구소 Lv.2는 5% 빠르다"); Later(m, 1); Assert.IsFalse(m.Researching);
+        Assert.AreEqual(171, m.CraftSeconds(d, "E06")); Assert.AreEqual(28, m.CraftSeconds(d, "E01"));
+        Assert.IsTrue(m.CraftEquip(d, "E06")); Assert.AreEqual(1, Mats.Total(m.mats)); Assert.IsFalse(m.stash.Contains("E06"));
+        Later(m, 170); Assert.IsFalse(m.stash.Contains("E06")); Later(m, 1); Assert.Contains("E06", m.stash); Assert.IsEmpty(m.craftJobs);
     }
 
-    [Test] public void 높은_성급은_연구소_단계가_올라야_연구하고_제작한다()
+    [Test] public void 시설은_골드와_재료로_올리고_거점_레벨을_넘지_못한다()
     {
-        var m = MetaState.New(d); m.blueprints.Add("E07"); m.notes = 100;
-        Assert.IsFalse(m.StartResearch(d, "E07")); Assert.IsTrue(m.StartUpgrade(d, Facility.Lab)); Assert.AreEqual(94, m.notes);
-        Later(m, 1800); Assert.IsTrue(m.Researching); Later(m, 1800); Assert.AreEqual(2, m.Level(Facility.Lab));
-        Assert.IsTrue(m.StartResearch(d, "E07"));
+        var m = MetaState.New(d); m.blueprints.Add("E07"); m.notes = 100; m.gold = 100000; for (int i = 0; i < Mats.Count; i++) m.mats[i] = 999;
+        Assert.AreEqual(3, d.Equip("E07").star); Assert.IsFalse(m.StartResearch(d, "E07"));
+        Assert.IsFalse(m.CanBuild(d, Facility.Lab)); Assert.AreEqual("거점 레벨 2 필요", m.BuildBlock(d, Facility.Lab));
+        Assert.AreEqual("계정 레벨 3 필요", m.BuildBlock(d, Facility.Base)); m.accountLevel = 6;
+        int gold = m.gold, metal = m.mats[Mats.Id(MatLine.Metal, 0)];
+        Assert.IsTrue(m.Build(d, Facility.Base)); Assert.AreEqual(2, m.Level(Facility.Base)); Assert.AreEqual(gold - 300, m.gold); Assert.AreEqual(metal - 5, m.mats[Mats.Id(MatLine.Metal, 0)]);
+        Assert.IsTrue(m.Build(d, Facility.Lab)); Assert.IsFalse(m.Build(d, Facility.Lab)); Assert.IsFalse(m.StartResearch(d, "E07"));
+        Assert.IsTrue(m.Build(d, Facility.Base)); Assert.IsTrue(m.Build(d, Facility.Lab)); Assert.AreEqual(3, m.Level(Facility.Lab)); Assert.IsTrue(m.StartResearch(d, "E07"));
+        Assert.IsFalse(m.Build(d, Facility.Base), "거점 Lv.4는 계정 레벨 10");
+        // 9레벨부터 심층 핵이 든다
+        m.facilities = new[] { 10, 8, 1, 1, 1 }; var cost = m.BuildMats(d, Facility.Lab); Assert.AreEqual(1, cost[Mats.Core]); Assert.AreEqual(12, cost[Mats.Id(MatLine.Electronic, 3)]);
+        Assert.AreEqual(100 * (8 * 8 + 1), m.BuildGold(d, Facility.Lab));
+    }
+
+    [Test] public void 시설_레벨은_대기열_시간_개조를_바꾼다()
+    {
+        var m = MetaState.New(d); m.notes = 100; m.gold = 1000000; for (int i = 0; i < Mats.Count; i++) m.mats[i] = 9999;
+        Assert.AreEqual(1, m.LabSlots(d)); Assert.AreEqual(1, m.CraftSlots(d)); Assert.AreEqual(1, m.ModSlots(d)); Assert.AreEqual(1, m.ExploreSlots(d));
+        m.known.Add("E01"); m.known.Add("E05");
+        Assert.IsTrue(m.CraftEquip(d, "E01")); Assert.IsFalse(m.CraftEquip(d, "E05"), "제작 자리 1개");
+        m.facilities = new[] { 10, 10, 10, 10, 10 };
+        Assert.AreEqual(3, m.LabSlots(d)); Assert.AreEqual(4, m.CraftSlots(d)); Assert.AreEqual(3, m.ModSlots(d)); Assert.AreEqual(5, m.ExploreSlots(d));
+        Assert.IsTrue(m.CraftEquip(d, "E05")); Assert.AreEqual(2, m.craftJobs.Count);
+        Assert.AreEqual(30 * 55 / 100, m.CraftSeconds(d, "E01")); Assert.AreEqual(d.tuning.craft[2].minutes * 60L * 55 / 100, m.ResearchSeconds(d, "E07"));
+        m.blueprints.AddRange(new[] { "E07", "E13", "E19" }); m.blueprints.Add(d.equips.First(e => e.star == 6).id);
+        Assert.IsTrue(m.StartResearch(d, "E07")); Assert.IsTrue(m.StartResearch(d, "E13")); Assert.IsTrue(m.StartResearch(d, "E19")); Assert.IsFalse(m.LabFree(d));
+        MetaState.ModCost(d, "E05", out _, out int full); m.ModPrice(d, "E05", out _, out int cut); Assert.AreEqual(System.Math.Max(1, full - 5), cut);
+        var r = new RunState(d, m.characters[0], 0, 1, m); Assert.AreEqual(3, r.rerolls); Assert.AreEqual(3, r.mend);
+        m.crystals = 100; var j = m.craftJobs[0]; Assert.AreEqual(5, m.CraftSkipCost(d, j)); Assert.IsTrue(m.SkipCraft(d, j)); Assert.AreEqual(95, m.crystals); Assert.Contains("E01", m.stash);
     }
 
     [Test] public void 시설은_카드_정비와_다시_뽑기에_적용된다()
     {
-        var m = MetaState.New(d); ch = m.characters[0]; m.facilities = new[] { 1, 2, 1, 1 };
+        var m = MetaState.New(d); ch = m.characters[0]; m.facilities = new[] { 5, 1, 1, 1, 1 };
         var r = new RunState(d, ch, 0, 1, m); Assert.AreEqual(1, r.mend);
         var w = r.RollReward(EnemyTier.Weak); Assert.IsTrue(r.Reroll(w, EnemyTier.Weak)); Assert.IsTrue(r.Reroll(w, EnemyTier.Weak)); Assert.IsFalse(r.Reroll(w, EnemyTier.Weak));
     }
@@ -366,7 +394,7 @@ public class RuleTests
     {
         var m = new MetaState { mats = null, facilities = null, blueprints = null, known = null, research = null, orbs = 7 }; m.stash.Add("E20"); m.characters.Add(new CharacterState());
         m.Normalize(d); m.Normalize(d);
-        Assert.AreEqual(7, m.orbs); Assert.Contains("E20", m.stash); Assert.AreEqual(Mats.Count, m.mats.Length); Assert.AreEqual(1, m.Level(Facility.Lab)); CollectionAssert.AreEquivalent(d.tuning.startingEquips, m.known);
+        Assert.AreEqual(7, m.orbs); Assert.Contains("E20", m.stash); Assert.AreEqual(Mats.Count, m.mats.Length); Assert.AreEqual(1, m.Level(Facility.Lab)); Assert.AreEqual(5, m.facilities.Length); CollectionAssert.AreEquivalent(d.tuning.startingEquips, m.known);
     }
 
     [Test] public void 맵에는_항상_도달_가능한_개구멍과_보스가_있다()
@@ -468,7 +496,7 @@ public class RuleTests
     [Test] public void 크리스탈로_연구를_바로_끝내고_재료를_산다()
     {
         var m = MetaState.New(d); m.crystals = 40;
-        Assert.IsFalse(m.SkipResearch(d)); m.blueprints.Add("E01"); m.notes = 2; m.StartResearch(d, "E01"); Assert.IsTrue(m.SkipResearch(d)); Assert.AreEqual(20, m.crystals); Assert.Contains("E01", m.known);
+        m.blueprints.Add("E01"); m.notes = 2; m.StartResearch(d, "E01"); Assert.IsTrue(m.SkipResearch(d, m.labJobs[0])); Assert.AreEqual(20, m.crystals); Assert.Contains("E01", m.known);
         Assert.IsFalse(m.BuyCrystalMats(d, MatLine.Beast, 2)); m.crystals = 120; Assert.IsTrue(m.BuyCrystalMats(d, MatLine.Beast, 2)); Assert.AreEqual(2, m.mats[Mats.Id(MatLine.Beast, 2)]); m.crystals = 9999; Assert.IsFalse(m.BuyCrystalMats(d, MatLine.Beast, 3));
     }
 
@@ -496,7 +524,7 @@ public class RuleTests
     [Test] public void 개조는_조건을_지키고_저장된_id로_수치를_더한다()
     {
         var m = MetaState.New(d); var c = m.characters[0]; m.mats[Mats.Id(MatLine.Metal, 1)] = 5; m.mats[Mats.Id(MatLine.Metal, 2)] = 3;
-        Assert.IsFalse(m.Mod(d, null, "E05", 'H')); m.accountLevel = 6; Assert.IsFalse(m.Mod(d, null, "E05", 'H')); m.facilities[(int)Facility.Bench] = 2;
+        Assert.IsFalse(m.Mod(d, null, "E05", 'H')); m.accountLevel = 6; m.facilities[(int)Facility.ModShop] = 3;
         Assert.IsFalse(m.Mod(d, null, "E05", 'P')); Assert.IsTrue(m.Mod(d, null, "E05", 'H')); Assert.IsFalse(m.CanMod(d, "E05+H", 'H'));
         Assert.IsTrue(m.Equip(d, c, "E05+H")); Assert.IsTrue(m.Mod(d, c, "E05+H", 'D')); Assert.AreEqual("E05+HD", c.equipped[1]);
         var e = d.Equip("E05+HD"); Assert.AreEqual(18, e.hpFlat); Assert.AreEqual(2, e.durFlat); Assert.AreEqual(10, d.Equip("E05").hpFlat);
@@ -505,17 +533,38 @@ public class RuleTests
         new RunState(d, c, 0, 1, m).Die(m); Assert.AreEqual("", c.equipped[1]);
     }
 
-    [Test] public void 개조_작업대는_연구소_2단계가_필요하다()
+    [Test] public void 예전_시설_단계는_새_시설_레벨로_옮긴다()
     {
-        var m = MetaState.New(d); m.notes = 100; Assert.IsFalse(m.CanUpgrade(d, Facility.Bench)); m.facilities[0] = 2; Assert.IsTrue(m.StartUpgrade(d, Facility.Bench));
+        var m = MetaState.New(d); m.version = 6; m.facilities = new[] { 3, 2, 0, 1, 2 }; m.research = "E07"; m.researchEnd = MetaState.Clock() + 600;
+        m.Normalize(d);
+        CollectionAssert.AreEqual(new[] { 5, 5, 5, 3, 1 }, m.facilities); Assert.AreEqual(1, m.labJobs.Count); Assert.AreEqual("", m.research); Assert.AreEqual(7, m.version);
+        m.version = 6; m.facilities = new[] { 2, 0, 0, 0, 0 }; m.research = "F4"; m.Normalize(d); CollectionAssert.AreEqual(new[] { 3, 3, 3, 1, 1 }, m.facilities); Assert.AreEqual(1, m.labJobs.Count);
+    }
+
+    [Test] public void 탐사는_시간에_따라_보상을_주고_스킬을_익힌다()
+    {
+        var m = MetaState.New(d); var a = m.characters[0]; var rng = new Rng(3);
+        foreach (var w in d.characters) if (m.Owned(w.id) == null) m.characters.Add(new CharacterState { id = w.id, name = w.name });
+        Assert.AreEqual(2, Buildings.SkillsOf(d, a).Count); Assert.AreEqual(1, Buildings.SkillsOf(d, m.Owned("H4")).Count); Assert.AreEqual(0, Buildings.SkillsOf(d, m.Owned("H8")).Count);
+        var e1 = Buildings.Expect(d, m, m.Owned("H8"), 1); var e10 = Buildings.Expect(d, m, m.Owned("H8"), 10);
+        Assert.Greater(e10.gold, e1.gold * 10); Assert.Greater(e10.mats, e1.mats * 10); Assert.AreEqual(0, e1.notes); Assert.AreEqual(2, e10.notes);
+        Assert.AreEqual(Buildings.Expect(d, m, m.Owned("H8"), 5).gold * 3 / 2, Buildings.Expect(d, m, m.Owned("H1"), 5).gold, "아린은 수색");
+        Assert.IsFalse(m.Send(d, a, 3)); Assert.IsTrue(m.Send(d, a, 10)); Assert.IsFalse(m.Send(d, m.Owned("H2"), 1), "자리 1개");
+        Assert.IsTrue(m.Exploring(a)); Assert.IsFalse(m.CanDeploy(d, a)); m.ToggleGuest(a.id); Assert.IsEmpty(m.guests);
+        var e = m.expeditions[0]; Assert.IsNull(m.Collect(d, e, rng)); Later(m, 36000);
+        int gold = m.gold; var o = m.Collect(d, e, rng); Assert.IsNotNull(o); Assert.AreEqual(gold + o.gold, m.gold); Assert.AreEqual(Buildings.Expect(d, m, m.Owned("H8"), 10).gold * 3 / 2, o.gold);
+        Assert.AreEqual(e10.mats * 3 / 2, Mats.Total(o.mats)); Assert.AreEqual(10, a.exploreHours); Assert.AreEqual("X3", o.learned); Assert.AreEqual(3, Buildings.SkillsOf(d, a).Count);
+        Assert.IsFalse(m.Exploring(a)); Assert.IsTrue(m.CanDeploy(d, a)); Assert.IsEmpty(m.expeditions);
+        var h8 = m.Owned("H8"); h8.exploreHours = 29; Assert.AreEqual(1, Buildings.SkillsOf(d, h8).Count); Assert.AreEqual(30, Buildings.NextLearn(d, h8));
+        m.facilities[(int)Facility.Explore] = 5; Assert.AreEqual(3, m.ExploreSlots(d)); Assert.Greater(Buildings.Expect(d, m, h8, 1).gold, e1.gold);
     }
 
     [Test] public void 첫_성장_이전_세이브와_설정은_캐릭터와_크리스탈을_받는다()
     {
-        var m = new MetaState { escapes = 3, deaths = 2, bossKills = 1, facilities = new[] { 2, 1, 0, 0 } };
+        var m = new MetaState { escapes = 3, deaths = 2, bossKills = 1, facilities = new[] { 2, 1, 0, 0 } }; // 예전 순서: 연구소, 다시 뽑기, 치료, 야전 정비
         foreach (var n in new[] { "조련사 아린", "조련사 도윤", "조련사 세라" }) m.characters.Add(new CharacterState { name = n, level = 3 });
         m.Normalize(d); Assert.AreEqual(new[] { "H1", "H2", "H3" }, m.characters.Select(c => c.id).ToArray());
-        Assert.Greater(m.accountLevel, 2); Assert.AreEqual(1500 + 100 * (m.accountLevel - 1), m.crystals); Assert.AreEqual(2, m.Level(Facility.Lab)); Assert.AreEqual(0, m.Level(Facility.Bench));
+        Assert.Greater(m.accountLevel, 2); Assert.AreEqual(1500 + 100 * (m.accountLevel - 1), m.crystals); Assert.AreEqual(3, m.Level(Facility.Lab)); Assert.AreEqual(1, m.Level(Facility.ModShop));
         int cr = m.crystals; m.Normalize(d); Assert.AreEqual(cr, m.crystals);
         d.version = 4; d.characters.Clear(); d.tuning.weak.goldMin = 99; System.Array.Resize(ref d.tuning.facilities, 4);
         Assert.IsTrue(d.Migrate()); Assert.AreEqual(9, d.characters.Count); Assert.AreEqual(5, d.tuning.facilities.Length); Assert.AreEqual(99, d.tuning.weak.goldMin);
@@ -555,7 +604,7 @@ public class RuleTests
     {
         d.version = 5; d.tuning.enemyPowerPerRow = 0.25f; d.tuning.enemyHpPctPerRow = 0; d.enemies.Find(e => e.id == "W1").hp = 8; d.enemies.Find(e => e.id == "D1").hp = 77; d.EnemyCard("N03").power = 1; d.tuning.facilities[3].name = "화톳불 정비"; d.tuning.weak.goldMin = 99;
         Assert.IsTrue(d.Migrate()); Assert.AreEqual(0.5f, d.tuning.enemyPowerPerRow); Assert.AreEqual(12, d.tuning.enemyHpPctPerRow); Assert.AreEqual(12, d.enemies.Find(e => e.id == "W1").hp);
-        Assert.AreEqual(77, d.enemies.Find(e => e.id == "D1").hp); Assert.AreEqual(2, d.EnemyCard("N03").power); Assert.AreEqual("야전 정비", d.tuning.facilities[3].name); Assert.AreEqual(99, d.tuning.weak.goldMin); Assert.IsFalse(d.Migrate());
+        Assert.AreEqual(77, d.enemies.Find(e => e.id == "D1").hp); Assert.AreEqual(2, d.EnemyCard("N03").power); Assert.AreEqual("개조소", d.tuning.facilities[3].name); Assert.AreEqual(99, d.tuning.weak.goldMin); Assert.IsFalse(d.Migrate());
     }
 
     [Test] public void 공용_카드는_같은_성급_고유_카드보다_기초_수치가_높다()
@@ -591,9 +640,9 @@ public class RuleTests
 
     [Test] public void 예전_세이브의_남은_연구_날은_30분_단위로_바뀐다()
     {
-        var m = MetaState.New(d); m.research = "E01"; m.researchDaysLeft = 3;
+        var m = MetaState.New(d); m.version = 6; m.research = "E01"; m.researchDaysLeft = 3;
         m.Normalize(d);
-        Assert.AreEqual(5400, MetaState.Left(m.researchEnd)); Assert.IsTrue(m.Researching); Later(m, 5400); Assert.IsFalse(m.Researching);
+        Assert.AreEqual(5400, MetaState.Left(m.labJobs[0].end)); Assert.IsTrue(m.Researching); Later(m, 5400); Assert.IsFalse(m.Researching);
     }
 
     [Test] public void 긴급_탈출은_절반만_챙기고_장비와_설계도는_하나씩_확률로_남는다()
@@ -684,7 +733,7 @@ public class RuleTests
         var m = MetaState.New(d); m.version = 2; m.stageBoss = new[] { 1, 1, 0 }; m.unlockedStage = 2; m.seals = 6; m.effort = -1;
         m.Normalize(d);
         Assert.AreEqual(30, m.stageBoss.Length); Assert.IsTrue(m.Cleared(0)); Assert.IsTrue(m.Cleared(10)); Assert.IsFalse(m.Cleared(1)); Assert.AreEqual(20, m.unlockedStage);
-        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(6, m.version); Assert.AreEqual(10, m.effort);
+        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(7, m.version); Assert.AreEqual(10, m.effort);
     }
 
     [Test] public void 장비는_캐릭터의_랭크만_끼고_6칸을_채우면_랭크업한다()

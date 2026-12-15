@@ -292,12 +292,14 @@ namespace LostZone.Core
         /// <summary>순서는 Facility와 같다.</summary>
         public FacilityTuning[] facilities =
         {
-            new FacilityTuning { name = "연구소", text = "연구하고 제작할 수 있는 장비 등급이 오른다", cost = new[] { 0, 6, 12, 20, 30 } },
-            new FacilityTuning { name = "보상 다시 뽑기", text = "출전마다 보상 카드를 {v}번 다시 뽑는다", cost = new[] { 5, 10, 18 } },
-            new FacilityTuning { name = "치료 기술", text = "쓰지 않는다 (결손 제거)", cost = new[] { 6, 14 }, perLevel = 25 },
-            new FacilityTuning { name = "야전 정비", text = "전투에서 이길 때마다 살아 있는 카드의 내구도를 {v} 회복한다", cost = new[] { 6, 12 } },
-            new FacilityTuning { name = "개조 작업대", text = "장비마다 개조를 {v}번까지 할 수 있다", cost = new[] { 8, 14, 22 }, lab = 2 },
+            new FacilityTuning { name = "거점", text = "다른 시설의 최대 레벨. 보상 다시 뽑기와 야전 정비", gold = 150, lineA = MatLine.Metal, lineB = MatLine.Fabric },
+            new FacilityTuning { name = "연구소", text = "연구할 수 있는 랭크, 동시 연구, 연구 시간", gold = 100, lineA = MatLine.Electronic, lineB = MatLine.Metal },
+            new FacilityTuning { name = "제작소", text = "제작할 수 있는 랭크, 동시 제작, 제작 시간", gold = 100, lineA = MatLine.Metal, lineB = MatLine.Beast },
+            new FacilityTuning { name = "개조소", text = "장비마다 개조 횟수, 개조 재료", gold = 100, lineA = MatLine.Electronic, lineB = MatLine.Fabric },
+            new FacilityTuning { name = "탐사소", text = "동시 탐사, 탐사 보상", gold = 100, lineA = MatLine.Beast, lineB = MatLine.Fabric },
         };
+        /// <summary>시설 레벨 효과</summary>
+        public BaseTuning buildings = new BaseTuning();
         /// <summary>재료 하나를 분해해 얻는 한 단계 낮은 재료 개수</summary>
         public int recycleCount = 3;
 
@@ -315,7 +317,7 @@ namespace LostZone.Core
     {
         /// <summary>데이터 형식 버전. 값이 없던 예전 에셋은 0으로 읽힌다.</summary>
         public int version;
-        public const int CurrentVersion = 12;
+        public const int CurrentVersion = 13;
         public GameTuning tuning = new GameTuning();
         public List<CardDef> cards = new List<CardDef>();
         public List<EquipDef> equips = new List<EquipDef>();
@@ -328,6 +330,8 @@ namespace LostZone.Core
         {
             if (version >= CurrentVersion) return false;
             var d = DefaultContent.Create();
+            // 13: 거점 시설 업그레이드, 제작 시간, 탐사
+            tuning.buildings = d.tuning.buildings; tuning.facilities = d.tuning.facilities;
             // 5: 캐릭터와 개조 작업대
             if (characters == null || characters.Count == 0) characters = d.characters;
             // 6: 깊이에 따른 강화, 약한 적, 본체 회복 대신 카드 회복
@@ -335,7 +339,6 @@ namespace LostZone.Core
             tuning.enemyHpPctPerRow = d.tuning.enemyHpPctPerRow; tuning.bossDepthPct = d.tuning.bossDepthPct;
             foreach (var e in enemies) { var b = d.enemies.Find(x => x.id == e.id); if (b != null && b.tier == EnemyTier.Weak) { e.hp = b.hp; e.cards = b.cards; } }
             foreach (var id in new[] { "N01", "N03", "N04" }) { var c = enemyCards.Find(x => x.id == id); var b = d.EnemyCard(id); if (c != null) { c.power = b.power; c.durability = b.durability; } }
-            if (tuning.facilities.Length > (int)Facility.Camp) tuning.facilities[(int)Facility.Camp] = d.tuning.facilities[(int)Facility.Camp];
             // 7: 성장 체감. 카드, 장비, 캐릭터 수치와 레벨 보정을 통째로 바꾸고 대기 시간을 현실 시간으로 바꾼다.
             cards = d.cards; equips = d.equips; characters = d.characters;
             tuning.enemyPowerPerRow = d.tuning.enemyPowerPerRow; tuning.enemyDurabilityPctPerRow = d.tuning.enemyDurabilityPctPerRow; tuning.enemyHpPctPerRow = d.tuning.enemyHpPctPerRow;

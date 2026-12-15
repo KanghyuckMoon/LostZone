@@ -14,7 +14,7 @@ namespace LostZone.Game
         int banner0;
         GrowthTuning G { get { return Data.tuning.growth; } }
 
-        int UnlockLevel(string tab) { return tab == "제작" || tab == "연구소" ? G.unlockCraft : tab == "개조" ? G.unlockMod : 1; }
+        int UnlockLevel(string tab) { return tab == "제작" || tab == "연구소" || tab == "탐사" ? G.unlockCraft : tab == "개조" ? G.unlockMod : 1; }
         bool TabOpen(string tab) { return Meta.accountLevel >= UnlockLevel(tab); }
 
         /// <summary>출전과 상관없는 거점 기록. 시험용 결제와 뽑기, 구매를 남긴다.</summary>

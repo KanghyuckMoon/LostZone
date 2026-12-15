@@ -23,7 +23,7 @@ namespace LostZone.Game
             {
                 case "상세": return "캐릭터";
                 case "편성": return "출전";
-                case "제작": case "개조": case "연구소": case "창고": return "거점";
+                case "제작": case "개조": case "연구소": case "창고": case "본부": case "탐사": return "거점";
                 default: return "로비";
             }
         }
@@ -35,7 +35,9 @@ namespace LostZone.Game
                 case "로비": return new[] { "gold", "crystal" };
                 case "상점": return View("shop") == 0 ? new[] { "gold" } : new[] { "crystal" };
                 case "모집": return new[] { "crystal" };
-                case "연구소": return new[] { "notes", "crystal" };
+                case "연구소": return new[] { "notes", "gold", "crystal" };
+                case "제작": case "개조": case "탐사": return new[] { "gold", "crystal" };
+                case "본부": return new[] { "gold" };
                 case "상세": return View("char") == 1 ? new[] { "orb" } : View("char") == 5 ? new[] { "seal" } : new string[0];
                 case "출전": case "편성": return new[] { "crystal" };
                 case "연회": return new[] { "gold" };
@@ -44,6 +46,10 @@ namespace LostZone.Game
         }
         int Have(string kind) { return kind == "gold" ? Meta.gold : kind == "crystal" ? Meta.crystals : kind == "notes" ? Meta.notes : kind == "orb" ? Meta.orbs : Sel.coins; } // seal: 고른 캐릭터의 승급 코인
 
+        static string Title(string tab)
+        {
+            switch (tab) { case "상세": return "캐릭터"; case "본부": return "거점 본부"; case "제작": return "제작소"; case "개조": return "개조소"; case "탐사": return "탐사소"; default: return tab; }
+        }
         public void ShowHub() { ShowHub("로비"); }
         public void ShowHub(string tab, string message = "")
         {
@@ -66,6 +72,8 @@ namespace LostZone.Game
                 case "개조": ModPage(p); break;
                 case "창고": StorePage(p); break;
                 case "연구소": LabPage(p); break;
+                case "본부": HQPage(p); break;
+                case "탐사": ExplorePage(p); break;
                 case "상점": ShopPage(p); break;
                 case "모집": GachaPage(p); break;
                 case "퀘스트": QuestPage(p); break;
@@ -79,7 +87,7 @@ namespace LostZone.Game
             if (tab != "로비")
             {
                 Ui.Button(p, 30, 22, 100, 66, "<", () => ShowHub(Parent(tab)), Glass, true, 34).name = "Back";
-                Ui.Label(p, 155, 22, 500, 66, tab == "상세" ? "캐릭터" : tab, 34, null, TextAnchor.MiddleLeft, true);
+                Ui.Label(p, 155, 22, 500, 66, Title(tab), 34, null, TextAnchor.MiddleLeft, true);
                 Ui.Button(p, 1780, 22, 110, 66, "홈", () => ShowHub(), Glass, true, 25).name = "Home";
             }
             else Ui.Button(p, 1780, 22, 110, 66, "메뉴", ShowMenu, Glass, true, 25).name = "Menu";
@@ -109,11 +117,12 @@ namespace LostZone.Game
         }
         IEnumerator HubClock()
         {
+            long due = Meta.NextDone();
             while (true)
             {
                 yield return new WaitForSecondsRealtime(1);
                 long now = MetaState.Clock();
-                if (Meta.Researching && Meta.researchEnd <= now) { ShowHub(Tab); yield break; }
+                if (due > 0 && due <= now) { if (overlay.childCount == 0) ShowHub(Tab); yield break; }
                 foreach (var (t, f) in clocks) if (t != null) t.text = f();
             }
         }
@@ -133,8 +142,10 @@ namespace LostZone.Game
             {
                 case "캐릭터": return Meta.characters.Exists(c => Meta.OrbsToNext(Data, c) > 0 && Meta.orbs >= Meta.OrbsToNext(Data, c));
                 case "제작": return TabOpen(tab) && Meta.known.Any(id => Data.Equip(id).star > 1 && Meta.CanCraft(Data, id));
-                case "연구소": return TabOpen(tab) && !Meta.Researching && (Meta.blueprints.Any(id => Meta.CanResearch(Data, id)) || Meta.CanUpgrade(Data, Facility.Lab));
-                case "거점": return Alert("제작") || Alert("연구소");
+                case "연구소": return TabOpen(tab) && Meta.blueprints.Any(id => Meta.CanResearch(Data, id));
+                case "탐사": return TabOpen(tab) && Meta.expeditions.Any(MetaState.Back);
+                case "본부": return Enumerable.Range(0, 5).Any(i => Meta.CanBuild(Data, (Facility)i));
+                case "거점": return Alert("제작") || Alert("연구소") || Alert("탐사") || Alert("본부");
                 case "모집": return Meta.crystals >= G.pullCost * 10;
                 case "퀘스트": return Meta.AnyClaim;
                 default: return false;
@@ -182,6 +193,8 @@ namespace LostZone.Game
                 case "제작": Ui.Round(p, cx - s * 0.44f, cy - s * 0.44f, s * 0.88f, s * 0.36f, Ui.Hex(0xa9afbb)); Ui.Round(p, cx - s * 0.1f, cy - s * 0.2f, s * 0.2f, s * 0.72f, Ui.Hex(0x9a6a40)); break;
                 case "개조": Ui.Disc(p, cx, cy, s * 0.9f, Ui.Hex(0xb07ae0)); for (int i = 0; i < 4; i++) Gem(p, cx, cy, s * 0.72f, Ui.Hex(0xb07ae0), i * 22.5f); Ui.Disc(p, cx, cy, s * 0.4f, Ui.Hex(0x1a1f2b)); break;
                 case "연구소": Ui.Box(p, cx - s * 0.12f, cy - s * 0.48f, s * 0.24f, s * 0.4f, Ui.Hex(0xbfe6ee)); Ui.Disc(p, cx, cy + s * 0.14f, s * 0.74f, Ui.Hex(0xbfe6ee)); Ui.Disc(p, cx, cy + s * 0.2f, s * 0.56f, Ui.Hex(0x3fa8b8)); break;
+                case "본부": DockIcon(p, cx, cy, s, "거점"); break;
+                case "탐사": Ui.Disc(p, cx, cy, s * 0.9f, Ui.Hex(0x5a9a6a)); Ui.Disc(p, cx, cy, s * 0.72f, Ui.Hex(0x1a2b22)); Gem(p, cx, cy - s * 0.12f, s * 0.36f, Ui.Bad); Gem(p, cx, cy + s * 0.12f, s * 0.36f, Ui.Hex(0xe8eef0)); break;
                 case "치료시설": Ui.Round(p, cx - s * 0.46f, cy - s * 0.46f, s * 0.92f, s * 0.92f, Ui.Hex(0xe8eef0)); Ui.Box(p, cx - s * 0.1f, cy - s * 0.32f, s * 0.2f, s * 0.64f, Ui.Bad); Ui.Box(p, cx - s * 0.32f, cy - s * 0.1f, s * 0.64f, s * 0.2f, Ui.Bad); break;
                 default: Ui.Round(p, cx - s * 0.46f, cy - s * 0.36f, s * 0.92f, s * 0.76f, Ui.Hex(0x9a7a5a)); Ui.Box(p, cx - s * 0.46f, cy - s * 0.1f, s * 0.92f, s * 0.08f, Ui.Hex(0x4a3828)); Ui.Box(p, cx - s * 0.08f, cy - s * 0.16f, s * 0.16f, s * 0.22f, Ui.Gold); break;
             }
@@ -203,19 +216,20 @@ namespace LostZone.Game
         // ---------- 거점 ----------
         void BasePage(Transform p)
         {
-            string[] names = { "제작", "개조", "연구소", "창고" };
-            string[] state = { "장비를 만든다", "장비를 강하게", "", "모은 재료" };
-            for (int i = 0; i < names.Length; i++)
+            string[] keys = { "본부", "연구소", "제작", "개조", "탐사", "창고" };
+            for (int i = 0; i < keys.Length; i++)
             {
-                var t = names[i]; float x = 150 + i * 410; bool open = TabOpen(t);
-                Ui.Button(p, x, 190, 344, 700, "", () => ShowHub(t), Glass, open).name = "Base " + t;
-                Ui.Disc(p, x + 172, 430, 250, new Color(1, 1, 1, 0.02f));
-                DockIcon(p, x + 172, 430, 150, t);
-                if (!open) Ui.Round(p, x, 190, 344, 700, new Color(0, 0, 0, 0.55f));
-                Ui.Label(p, x, 640, 344, 80, t, 40, open ? Ui.Text : Ui.Dim, TextAnchor.MiddleCenter, true);
-                if (open && i == 2) Clock(p, x, 720, 344, 60, () => Meta.Researching ? "연구 중, " + Names.Time(MetaState.Left(Meta.researchEnd)) + " 남음" : "비어 있음", 23, Ui.Dim);
-                else Ui.Label(p, x, 720, 344, 60, open ? state[i] : "계정 레벨 " + UnlockLevel(t), 23, Ui.Dim, TextAnchor.MiddleCenter);
-                if (open && Alert(t)) Red(p, x + 322, 210);
+                var t = keys[i]; float x = 60 + i * 305; bool open = TabOpen(t); int f = System.Array.IndexOf(FacilityTabs, t);
+                Ui.Button(p, x, 190, 285, 700, "", () => ShowHub(t), Glass, open).name = "Base " + t;
+                Ui.Disc(p, x + 142, 430, 220, new Color(1, 1, 1, 0.02f));
+                DockIcon(p, x + 142, 430, 130, t);
+                if (!open) Ui.Round(p, x, 190, 285, 700, new Color(0, 0, 0, 0.55f));
+                Ui.Label(p, x, 610, 285, 70, f >= 0 ? Buildings.Names[f] : t, 38, open ? Ui.Text : Ui.Dim, TextAnchor.MiddleCenter, true);
+                if (f >= 0) Ui.Label(p, x, 675, 285, 50, "Lv." + Meta.Level((Facility)f), 28, Ui.Gold, TextAnchor.MiddleCenter, true);
+                string state = !open ? "계정 레벨 " + UnlockLevel(t) : t == "연구소" ? "연구 " + Meta.labJobs.Count + " / " + Meta.LabSlots(Data) : t == "제작" ? "제작 " + Meta.craftJobs.Count + " / " + Meta.CraftSlots(Data)
+                    : t == "탐사" ? "탐사 " + Meta.expeditions.Count + " / " + Meta.ExploreSlots(Data) : t == "개조" ? "장비마다 " + Meta.ModSlots(Data) + "번" : t == "본부" ? "시설 업그레이드" : "모은 재료";
+                Ui.Label(p, x, 735, 285, 60, state, 22, Ui.Dim, TextAnchor.MiddleCenter);
+                if (open && Alert(t)) Red(p, x + 263, 210);
             }
         }
 
@@ -319,12 +333,12 @@ namespace LostZone.Game
                 Ui.Label(p, 1180, 488, 500, 40, "공용 노력이 없어 출전할 수 없다", 21, Ui.Bad, TextAnchor.MiddleRight);
                 Ui.Button(p, 1690, 484, 190, 44, "공용 충전 " + Ui.Tag(Crystal, G.commonEffortRefill.ToString()), () => { if (Meta.RefillEffort(Data, null)) { Save(); ShowHub("편성", "공용 노력을 채웠다"); } }, Glass, Meta.crystals >= G.commonEffortRefill, 19).name = "Refill common";
             }
-            Ui.Button(p, 1430, 605, 450, 155, can ? "출전 개시" : "노력 부족", Deploy, Deployed, can, 46).name = "Deploy";
+            Ui.Button(p, 1430, 605, 450, 155, can ? "출전 개시" : Meta.Exploring(c) ? "탐사 중" : "노력 부족", Deploy, Deployed, can, 46).name = "Deploy";
             int n = Meta.characters.Count; const float w = 210; var row = Scroll(p, "squad", 30, 795, 1860, 250, n * (w + 14) + 20, true);
             for (int i = 0; i < n; i++)
             {
                 int k = i; var m = Meta.characters[i];
-                Bust(row, 12 + i * (w + 14), 12, w, 226, Look(m), GradeOf(m), ShortName(m), Ui.Tag(Ui.Gold, "전투력 " + CpOf(m)) + "  노력 " + m.effort, () => { selChar = k; ShowHub("편성"); }, i == selChar, m.effort > 0).name = "Portrait " + i;
+                Bust(row, 12 + i * (w + 14), 12, w, 226, Look(m), GradeOf(m), ShortName(m), (Meta.Exploring(m) ? Ui.Tag(Ui.Accent, "탐사 중") : Ui.Tag(Ui.Gold, "전투력 " + CpOf(m)) + "  노력 " + m.effort), () => { selChar = k; ShowHub("편성"); }, i == selChar, m.effort > 0 && !Meta.Exploring(m)).name = "Portrait " + i;
             }
         }
 
@@ -360,7 +374,7 @@ namespace LostZone.Game
             {
                 Cheat("30분 보내기", () => Meta.Hurry(1800));
                 Cheat("3시간 보내기", () => Meta.Hurry(3 * 3600));
-                Cheat("연구 바로 끝내기", Meta.FinishResearch, Meta.Researching);
+                Cheat("연구 바로 끝내기 (제작, 탐사 포함)", Meta.FinishAll, Meta.Researching || Meta.craftJobs.Count > 0 || Meta.expeditions.Count > 0);
                 Cheat("상점 물건 바꾸기", () => Meta.shopKey = "");
                 Cheat("일간 퀘스트 초기화", () => Meta.dailyKey = "", Meta.accountLevel >= G.unlockDaily);
                 Cheat("주간 퀘스트 초기화", () => Meta.weeklyKey = "", Meta.accountLevel >= G.unlockWeekly);
@@ -391,7 +405,7 @@ namespace LostZone.Game
                 Ui.Label(r, 60, y + 12, 700, 44, "<b>" + ShortName(c) + "</b>   세이브 가치 " + Ui.Tag(Ui.Gold, s.value.ToString()) + "   카드 " + s.cards.Count + "장", 25, null);
                 Ui.Label(r, 60, y + 62, 700, 44, "노력 " + Ui.Tag(c.effort > 0 ? Ui.Gold : Ui.Bad, c.effort + " / " + G.effortMax) + "   공용 " + Ui.Tag(Meta.effort > 0 ? Ui.Gold : Ui.Bad, Meta.effort + " / " + G.commonEffortMax), 22, null);
                 int k = Meta.characters.IndexOf(c);
-                Ui.Button(r, 800, y + 25, 240, 85, can ? "면제한다" : "노력 부족", () => { CloseOverlay(); Sweep(k, stage); }, Ui.Hex(0x4a6a9a), can, 26).name = "Sweep " + i;
+                Ui.Button(r, 800, y + 25, 240, 85, can ? "면제한다" : Meta.Exploring(c) ? "탐사 중" : "노력 부족", () => { CloseOverlay(); Sweep(k, stage); }, Ui.Hex(0x4a6a9a), can, 26).name = "Sweep " + i;
             }
         }
 
@@ -426,7 +440,7 @@ namespace LostZone.Game
             var snapshot = sweep || !boss ? null : Run.Snapshot(); var runner = Run.character; int stageNo = Run.stage; // 세이브 데이터는 보스를 잡았을 때만
             var dropped = emergency ? Run.Abandon() : new List<string>();
             PlayLog("run", boss ? "boss" : emergency ? "emergency" : escaped ? "burrow" : "death", escaped ? "escape" : "death");
-            string studying = Meta.ResearchName(Data); int coinsBefore = Run.character.coins; auto = false;
+            int coinsBefore = Run.character.coins; auto = false;
             var loot = new List<(string kind, int count)>(); string kept = escaped ? "" : Run.Kept; bool saved = false;
             foreach (var e in escaped ? Run.loot : Run.equipped.Where(e => e != null).Concat(Run.loot)) { if (!saved && kept != "" && e.id == kept) { saved = true; continue; } loot.Add(("e" + e.id, 0)); }
             if (Run.blueprints.Count > 0) loot.Add(("bp", Run.blueprints.Count));
@@ -446,7 +460,6 @@ namespace LostZone.Game
             }
             else { Run.Die(Meta); if (kept != "") news.Add(Ui.Tag(Ui.Gold, "잠근 장비는 지켰다: " + Data.Equip(kept).name)); }
             if (Run.accountUp > 0) news.Add(Ui.Tag(Crystal, "계정 레벨 " + Meta.accountLevel + " 달성   크리스탈 +" + Run.accountUp * G.accountLevelCrystals));
-            if (studying != "" && !Meta.Researching) news.Add(Ui.Tag(Ui.Accent, "연구 완료: " + studying));
             if (sweep) news.Insert(0, Ui.Tag(Ui.Good, ShortName(Run.character) + "의 세이브 데이터로 면제했다"));
             Save();
 

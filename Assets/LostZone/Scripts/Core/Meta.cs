@@ -16,6 +16,8 @@ namespace LostZone.Core
         public bool Locked(int slot) { return lockedSlot == slot + 1; }
         /// <summary>승급 단계와 시작 덱(카드 id). 비어 있으면 기본 시작 카드를 쓴다.</summary>
         public int rank;
+        /// <summary>탐사 누적 시간과 횟수. 시간이 쌓이면 탐사 스킬을 익힌다.</summary>
+        public int exploreHours, explores;
         public List<string> startDeck = new List<string>();
         /// <summary>이 캐릭터만 쓰는 승급 코인. 중복으로 뽑거나 보스를 잡으면 얻는다.</summary>
         public int coins;
@@ -60,22 +62,21 @@ namespace LostZone.Core
         public int notes;
         /// <summary>가져왔지만 연구하지 않은 설계도, 연구를 마쳐 제작할 수 있는 장비</summary>
         public List<string> blueprints = new List<string>(), known = new List<string>();
-        /// <summary>시설 단계. 순서는 Facility와 같다.</summary>
-        public int[] facilities = new int[4];
-        /// <summary>진행 중인 연구. 장비 id 또는 "F" + 시설 번호, 없으면 빈 문자열.</summary>
+        /// <summary>시설 레벨. 순서는 Facility와 같다. 0은 1레벨로 본다.</summary>
+        public int[] facilities = { 1, 1, 1, 1, 1 };
+        /// <summary>예전 세이브의 연구 하나. 불러오면 labJobs로 옮긴다.</summary>
         public string research = "";
         public long researchEnd;
         public int researchDaysLeft; // 예전 세이브
         /// <summary>지금 시각(유닉스 초). 테스트가 바꿔 끼운다.</summary>
         public static Func<long> Clock = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public static long Left(long end) { return Math.Max(0, end - Clock()); }
-        static int Halves(long end) { return (int)((Left(end) + 1799) / 1800); }
         /// <summary>이미 설명한 키워드와 안내</summary>
         public List<string> seen = new List<string>();
 
         public static MetaState New(GameData d)
         {
-            var m = new MetaState { version = 6, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
+            var m = new MetaState { version = 7, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
             foreach (var c in d.characters) if (c.grade == Grade.Base) m.characters.Add(new CharacterState { id = c.id, name = c.name });
             m.stash.AddRange(d.tuning.startingEquips);
             m.Normalize(d);
@@ -113,6 +114,7 @@ namespace LostZone.Core
         public void ToggleGuest(string id)
         {
             if (guests.Remove(id)) return;
+            var who = Owned(id); if (who == null || Exploring(who)) return;
             if (guests.Count >= 2) guests.RemoveAt(0);
             guests.Add(id);
         }
@@ -138,6 +140,21 @@ namespace LostZone.Core
         public void Normalize(GameData d)
         {
             if (mats == null || mats.Length != Mats.Count) Array.Resize(ref mats, Mats.Count);
+            if (labJobs == null) labJobs = new List<Job>();
+            if (craftJobs == null) craftJobs = new List<Job>();
+            if (expeditions == null) expeditions = new List<Expedition>();
+            if (version < 7)
+            {
+                // 예전 시설(연구소, 다시 뽑기, 치료, 야전 정비, 개조 작업대)을 시설 레벨로 옮긴다.
+                var old = facilities ?? new int[0];
+                int lab = Math.Max(1, old.Length > 0 ? old[0] : 1), bench = old.Length > 4 ? old[4] : 0;
+                int labLv = Math.Min(d.tuning.buildings.maxLevel, lab * 2 - 1), mod = bench <= 0 ? 1 : new[] { 1, 3, 5 }[Math.Min(2, bench - 1)];
+                facilities = new[] { Math.Max(labLv, mod), labLv, labLv, mod, 1 };
+                if (!string.IsNullOrEmpty(research) && research[0] != 'F')
+                    labJobs.Add(new Job { id = research, end = researchEnd > 0 ? researchEnd : Clock() + Math.Max(1, researchDaysLeft) * 1800L });
+                research = ""; researchEnd = 0; researchDaysLeft = 0;
+                if (version >= 6) version = 7;
+            }
             if (facilities == null || facilities.Length != d.tuning.facilities.Length) Array.Resize(ref facilities, d.tuning.facilities.Length);
             if (blueprints == null) blueprints = new List<string>();
             if (known == null) known = new List<string>();
@@ -151,64 +168,31 @@ namespace LostZone.Core
                 c.saves = c.saves.GroupBy(x => x.stage).Select(g => g.Last()).OrderBy(x => x.stage).ToList(); // 스테이지마다 하나
             }
             if (research == null) research = "";
-            for (int i = 0; i < facilities.Length; i++)
-            {
-                var cost = d.tuning.facilities[i].cost;
-                while (facilities[i] < cost.Length && cost[facilities[i]] == 0) facilities[i]++;
-            }
+            for (int i = 0; i < facilities.Length; i++) facilities[i] = Math.Max(1, facilities[i]);
             Predicate<string> gone = id => !d.equips.Exists(q => q.id == Mods.Base(id));
             stash.RemoveAll(gone); blueprints.RemoveAll(gone); known.RemoveAll(gone);
-            if (research != "" && research[0] != 'F' && gone(research)) { research = ""; researchEnd = 0; }
+            labJobs.RemoveAll(j => gone(j.id)); craftJobs.RemoveAll(j => gone(j.id)); expeditions.RemoveAll(e => Owned(e.who) == null);
             foreach (var c in characters) for (int i = 0; i < 6; i++) if (c.equipped[i] != "" && gone(c.equipped[i])) c.equipped[i] = "";
             foreach (var id in d.tuning.startingEquips) if (!OwnedBlueprints.Contains(id)) known.Add(id);
             if (seen == null) seen = new List<string>();
-            // 예전의 하루는 30분으로 친다.
-            if (Researching && researchEnd == 0) researchEnd = Clock() + Math.Max(1, researchDaysLeft) * 1800;
-            researchDaysLeft = 0;
             NormalizeGrowth(d);
         }
 
         // ---------- 연구와 제작 ----------
-        public bool Researching { get { return research != ""; } }
         /// <summary>가진 설계도, 연구 중인 설계도, 연구를 마친 설계도. 이 장비의 설계도는 다시 나오지 않는다.</summary>
         public HashSet<string> OwnedBlueprints
         {
-            get { var s = new HashSet<string>(blueprints); s.UnionWith(known); if (Researching) s.Add(research); return s; }
+            get { var s = new HashSet<string>(blueprints); s.UnionWith(known); s.UnionWith(labJobs.Select(j => j.id)); return s; }
         }
-        public int Level(Facility f) { return facilities[(int)f]; }
-        public int Effect(GameData d, Facility f) { return Level(f) * d.tuning.facilities[(int)f].perLevel; }
         static CraftTuning Craft(GameData d, string id) { return d.tuning.craft[d.Equip(id).star - 1]; }
-        public bool LabAllows(GameData d, string id) { return Level(Facility.Lab) >= Craft(d, id).lab; }
 
-        public bool CanResearch(GameData d, string id) { return !Researching && blueprints.Contains(id) && LabAllows(d, id) && notes >= Craft(d, id).notes; }
+        public bool CanResearch(GameData d, string id) { return LabFree(d) && blueprints.Contains(id) && LabAllows(d, id) && notes >= Craft(d, id).notes; }
         public bool StartResearch(GameData d, string id)
         {
             if (!CanResearch(d, id)) return false;
             blueprints.Remove(id); notes -= Craft(d, id).notes;
-            research = id; researchEnd = Clock() + Craft(d, id).minutes * 60;
+            labJobs.Add(new Job { id = id, end = Clock() + ResearchSeconds(d, id) });
             return true;
-        }
-        /// <summary>다음 단계에 드는 연구 자료. 최고 단계면 0.</summary>
-        public int UpgradeCost(GameData d, Facility f) { var c = d.tuning.facilities[(int)f].cost; return Level(f) < c.Length ? c[Level(f)] : 0; }
-        public bool CanUpgrade(GameData d, Facility f) { int c = UpgradeCost(d, f); return !Researching && c > 0 && notes >= c && Level(Facility.Lab) >= d.tuning.facilities[(int)f].lab; }
-        public bool StartUpgrade(GameData d, Facility f)
-        {
-            if (!CanUpgrade(d, f)) return false;
-            notes -= UpgradeCost(d, f); research = "F" + (int)f; researchEnd = Clock() + UpgradeSeconds(d, f);
-            return true;
-        }
-        public long UpgradeSeconds(GameData d, Facility f) { return (Level(f) + 1) * d.tuning.facilityMinutes * 60; }
-        public string ResearchName(GameData d)
-        {
-            if (!Researching) return "";
-            if (research[0] != 'F') return d.Equip(research).name + " 설계도";
-            int f = int.Parse(research.Substring(1)); return d.tuning.facilities[f].name + " " + (facilities[f] + 1) + "단계";
-        }
-        public void FinishResearch()
-        {
-            if (!Researching) return;
-            if (research[0] == 'F') facilities[int.Parse(research.Substring(1))]++; else { known.Add(research); studied++; }
-            research = ""; researchEnd = 0;
         }
 
         public static int[] CraftCost(GameData d, string id)
@@ -218,12 +202,13 @@ namespace LostZone.Core
             cost[Mats.Core] = t.core; cost[Mats.Lord] = t.lord;
             return cost;
         }
-        public bool CanCraft(GameData d, string id) { return known.Contains(id) && LabAllows(d, id) && Mats.Covers(mats, CraftCost(d, id)); }
+        public bool CanCraft(GameData d, string id) { return known.Contains(id) && CraftAllows(d, id) && CraftFree(d) && Mats.Covers(mats, CraftCost(d, id)); }
+        /// <summary>재료를 쓰고 제작을 시작한다. 시간이 다 되면 보관함에 들어간다.</summary>
         public bool CraftEquip(GameData d, string id)
         {
             if (!CanCraft(d, id)) return false;
             var cost = CraftCost(d, id); for (int i = 0; i < Mats.Count; i++) mats[i] -= cost[i];
-            stash.Add(id); bestCraft = Math.Max(bestCraft, d.Equip(id).star); Count(QuestKind.Craft);
+            craftJobs.Add(new Job { id = id, end = Clock() + CraftSeconds(d, id) }); bestCraft = Math.Max(bestCraft, d.Equip(id).star); Count(QuestKind.Craft);
             return true;
         }
         /// <summary>재료 하나를 같은 계열의 한 단계 낮은 재료로 바꾼다. 일반과 전설 재료는 분해할 수 없다.</summary>
@@ -280,14 +265,21 @@ namespace LostZone.Core
         /// <summary>같은 칸을 다시 누르면 풀고, 다른 칸을 누르면 옮긴다.</summary>
         public void ToggleLock(CharacterState c, int slot) { c.lockedSlot = c.Locked(slot) ? 0 : slot + 1; }
 
-        /// <summary>시간이 다 된 연구를 끝낸다. 끝난 일을 문장으로 돌려준다.</summary>
+        /// <summary>시간이 다 된 연구와 제작을 끝낸다. 끝난 일을 문장으로 돌려준다.</summary>
         public List<string> Tick(GameData d)
         {
             var l = new List<string>(); long now = Clock();
-            if (Researching && researchEnd <= now) { l.Add(ResearchName(d) + " 연구 완료"); FinishResearch(); }
+            foreach (var j in labJobs.Where(j => j.end <= now).ToList()) { l.Add(d.Equip(j.id).name + " 연구 완료"); FinishResearch(j); }
+            foreach (var j in craftJobs.Where(j => j.end <= now).ToList()) { l.Add(d.Equip(j.id).name + " 제작 완료"); FinishCraft(j); }
             return l;
         }
+        /// <summary>가장 먼저 끝나는 연구, 제작, 탐사 시각. 없으면 0.</summary>
+        public long NextDone()
+        {
+            long now = Clock(); var ends = labJobs.Select(j => j.end).Concat(craftJobs.Select(j => j.end)).Concat(expeditions.Select(e => e.end)).Where(e => e > now).ToList();
+            return ends.Count == 0 ? 0 : ends.Min();
+        }
         /// <summary>디버그용. 남은 시간을 줄인다.</summary>
-        public void Hurry(long sec) { if (Researching) researchEnd -= sec; }
+        public void Hurry(long sec) { foreach (var j in labJobs) j.end -= sec; foreach (var j in craftJobs) j.end -= sec; foreach (var e in expeditions) e.end -= sec; }
     }
 }

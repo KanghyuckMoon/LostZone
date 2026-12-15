@@ -63,18 +63,4 @@ namespace LostZone.Core
         /// <summary>설계도 연구 시간(분, 현실 시간)</summary>
         public int minutes = 30;
     }
-
-    public enum Facility { Lab, Reroll, Clinic, Camp, Bench }
-
-    [Serializable]
-    public class FacilityTuning
-    {
-        public string name = "", text = "";
-        /// <summary>1단계부터의 연구 자료. 0이면 처음부터 열려 있다. 걸리는 날은 단계 수와 같다.</summary>
-        public int[] cost = new int[0];
-        /// <summary>단계마다 더해지는 효과 수치</summary>
-        public int perLevel = 1;
-        /// <summary>필요한 연구소 단계</summary>
-        public int lab;
-    }
 }
