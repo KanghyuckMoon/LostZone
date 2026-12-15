@@ -135,7 +135,7 @@ namespace LostZone.Game
             if (s.tough && (s.def.keywords & Keyword.Tough) == 0) tags += (tags == "" ? "" : " · ") + "튼튼함";
             if (s.shield && (s.def.keywords & Keyword.Shield) == 0) tags += (tags == "" ? "" : " · ") + "보호막";
             if (s.windfury && (s.def.keywords & Keyword.Windfury) == 0) tags += (tags == "" ? "" : " · ") + "질풍";
-            if (s.howlBonus > 0) tags += (tags == "" ? "" : " · ") + Tag(Good, "울음+" + s.howlBonus);
+            if (s.howlBonus > 0) tags += (tags == "" ? "" : " · ") + Tag(Good, "울음 횟수+" + s.howlBonus);
             Label(body.transform, 6, 62, w - 12, 26, tags, 17, Gold, TextAnchor.MiddleCenter, true);
             string t = s.def.effect == CardEffect.None && s.def.keywords != Keyword.None ? KeywordHelp(s.def.keywords) : s.def.Describe(s.upgrade);
             if (s.def.questGoal > 0 && (s.def.keywords & Keyword.Quest) != 0) t += s.questDone ? "\n(완료)" : "\n(" + s.questProgress + "/" + s.def.questGoal + ")";

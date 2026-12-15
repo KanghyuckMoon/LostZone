@@ -142,7 +142,7 @@ namespace LostZone.Game
             var s = Battle.Snap(c);
             string d = s.durability < s.maxDurability ? Ui.Tag(Ui.Bad, s.durability.ToString()) : s.durability.ToString();
             return Ui.Stars(c.def.star) + " " + c.def.name + (c.upgrade > 0 ? "+" + c.upgrade : "") + "   " + Ui.Tag(Ui.Accent, s.power + "/" + d + "(" + s.maxDurability + ")")
-                + "\n<size=16>" + Ui.Tag(Ui.Dim, c.def.Kind + "  " + (c.howlBonus > 0 ? "울음+" + c.howlBonus + "  " : "") + c.def.Describe(c.upgrade)) + "</size>";
+                + "\n<size=16>" + Ui.Tag(Ui.Dim, c.def.Kind + "  " + (c.howlBonus > 0 ? "울음 횟수+" + c.howlBonus + "  " : "") + c.def.Describe(c.upgrade)) + "</size>";
         }
 
         /// <summary>카드 목록(2열). 누르면 onPick. h를 넘으면 스크롤한다.</summary>

@@ -148,7 +148,7 @@ namespace LostZone.Core
                     {
                         if (!Alive(0, i)) continue;
                         var c = Mine[i];
-                        if (c.def.Is(CardEffect.GrowSelfOnSurvive)) { c.howlBonus += ValueOf(c, CardEffect.GrowSelfOnSurvive); Log(EventType.Effect, 0, i, 0, i, text: "살아남음: 울음 +" + ValueOf(c, CardEffect.GrowSelfOnSurvive)); }
+                        if (c.def.Is(CardEffect.GrowSelfOnSurvive)) { c.howlBonus += ValueOf(c, CardEffect.GrowSelfOnSurvive); Log(EventType.Effect, 0, i, 0, i, text: "살아남음: 울음 횟수 +" + ValueOf(c, CardEffect.GrowSelfOnSurvive)); }
                         if (c.def.Is(CardEffect.GrowShieldOnSurvive) && !c.stageShield) { c.stageShield = true; Log(EventType.Effect, 0, i, 0, i, text: "살아남음: 매 전투 보호막"); }
                     }
                     run.battlesWon++; run.BattleDone();
@@ -226,7 +226,7 @@ namespace LostZone.Core
         {
             if (to == null || !to.Alive) return;
             to.howlBonus += v;
-            Log(EventType.Effect, side, from, side, at, v, "함성: 이번 스테이지 울음 +" + v);
+            Log(EventType.Effect, side, from, side, at, v, "함성: 이번 스테이지 울음 횟수 +" + v);
         }
 
         bool HealLowest(int side, int from, int amount, string label)
@@ -516,7 +516,7 @@ namespace LostZone.Core
 
         void Reborn(int slot, CardInstance c)
         {
-            if (c.def.Is(CardEffect.GrowSelfOnReborn)) { int v = ValueOf(c, CardEffect.GrowSelfOnReborn); c.howlBonus += v; Log(EventType.Effect, 0, slot, 0, slot, v, "환생: 이번 스테이지 울음 +" + v); }
+            if (c.def.Is(CardEffect.GrowSelfOnReborn)) { int v = ValueOf(c, CardEffect.GrowSelfOnReborn); c.howlBonus += v; Log(EventType.Effect, 0, slot, 0, slot, v, "환생: 이번 스테이지 울음 횟수 +" + v); }
             if (c.def.Is(CardEffect.RebornHealAll)) HealAll(0, slot, c, ValueOf(c, CardEffect.RebornHealAll), "환생");
             for (int i = 0; i < Slots; i++)
                 if (Alive(0, i) && Mine[i].def.Is(CardEffect.HealAllOnAllyReborn)) HealAll(0, i, Mine[i], ValueOf(Mine[i], CardEffect.HealAllOnAllyReborn), "재의 사제");
@@ -530,7 +530,7 @@ namespace LostZone.Core
                 {
                     case CardEffect.HowlOnDeath:
                         Howl(side, c, v);
-                        if (side == 0 && c.def.Is(CardEffect.GrowSelfOnDeath)) { int g = ValueOf(c, CardEffect.GrowSelfOnDeath); c.howlBonus += g; Log(EventType.Effect, side, slot, side, slot, g, "메아리: 이번 스테이지 울음 +" + g); }
+                        if (side == 0 && c.def.Is(CardEffect.GrowSelfOnDeath)) { int g = ValueOf(c, CardEffect.GrowSelfOnDeath); c.howlBonus += g; Log(EventType.Effect, side, slot, side, slot, g, "메아리: 이번 스테이지 울음 횟수 +" + g); }
                         break;
                     case CardEffect.DeathDamage:
                         var l = Enumerable.Range(0, Slots).Where(i => Alive(1 - side, i)).ToList();
