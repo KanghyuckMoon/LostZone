@@ -264,7 +264,8 @@ namespace LostZone.Game
             Ui.Label(p, 1300, 135, 560, 70, StageName(s0), 40, null, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 1300, 210, 260, 50, "적정 전투력", 24, Ui.Dim);
             Ui.Label(p, 1560, 200, 300, 70, Ui.Tag(Ui.Gold, cur.recommendCp.ToString("N0")), 46, null, TextAnchor.MiddleRight, true);
-            Ui.Label(p, 1300, 270, 560, 50, ShortName(Sel) + " 전투력 " + Ui.Tag(cp >= cur.recommendCp ? Ui.Good : Ui.Bad, cp.ToString("N0")), 24, null, TextAnchor.MiddleRight);
+            Ui.Label(p, 1300, 270, 260, 50, "장비 드롭 " + Ui.Rank(cur.gearRank) + "까지", 22, Ui.Dim);
+            Ui.Label(p, 1560, 270, 300, 50, ShortName(Sel) + " 전투력 " + Ui.Tag(cp >= cur.recommendCp ? Ui.Good : Ui.Bad, cp.ToString("N0")), 22, null, TextAnchor.MiddleRight);
             BossPrize(p, 1270, 340, s0);
             Ui.Button(p, 1300, 900, 560, 120, "출전 준비", () => ShowHub("편성"), Deployed, s0 <= Meta.unlockedStage, 38).name = "Prepare";
         }
@@ -274,9 +275,9 @@ namespace LostZone.Game
         {
             var boss = RunState.BossOf(Data, stage);
             Ui.Round(p, x + 30, y, 560, 360, new Color(0, 0, 0, 0.45f));
-            Ui.Label(p, x + 55, y + 12, 520, 44, "보스 보상  " + Ui.Tag(Ui.Dim, "<size=20>" + boss.name + ", 장비 " + Data.tuning.bossDrops + "개</size>"), 25, Ui.Gold, TextAnchor.MiddleLeft, true);
-            var ids = boss.drops ?? new string[0];
-            for (int k = 0; k < ids.Length && k < 6; k++)
+            var ids = RunState.BossTable(Data, boss, stage).OrderByDescending(id => Data.Equip(id).star).ToList(); int top = Data.tuning.stages[stage].gearRank;
+            Ui.Label(p, x + 55, y + 12, 520, 44, "보스 보상  " + Ui.Tag(Ui.Dim, "<size=20>" + boss.name + ", " + Math.Max(1, top - 1) + "~" + top + "랭크 장비 " + Data.tuning.bossDrops + "개</size>"), 25, Ui.Gold, TextAnchor.MiddleLeft, true);
+            for (int k = 0; k < ids.Count && k < 6; k++)
             {
                 var e = Data.Equip(ids[k]); if (e == null) continue;
                 Ui.Label(p, x + 55 + k % 2 * 265, y + 66 + k / 2 * 76, 260, 70, "<size=17>" + Ui.Rank(e.star) + "</size>\n" + e.name, 22, null, TextAnchor.MiddleLeft);
@@ -334,6 +335,7 @@ namespace LostZone.Game
                 Cheat("연구 자료 +30", () => Meta.notes += 30);
                 Cheat("경험치 구슬 +20", () => Meta.orbs += 20);
                 Cheat("승급 코인 +5 (모두)", () => Meta.characters.ForEach(c => c.coins += 5));
+                Cheat("지금 랭크 장비 한 벌 (" + ShortName(Sel) + ")", () => { for (int s = 0; s < 6; s++) { var e = Data.equips.FirstOrDefault(q => (int)q.slot == s && q.star == Sel.gearRank && !q.unique); if (e != null) Meta.stash.Add(e.id); } });
                 Cheat("노력 가득", () => { Meta.effort = G.commonEffortMax; Meta.characters.ForEach(c => c.effort = G.effortMax); });
                 var none = Data.equips.Where(e => !Meta.OwnedBlueprints.Contains(e.id)).OrderBy(e => e.star).ToList();
                 Cheat("낮은 랭크 설계도 +3", () => Meta.blueprints.AddRange(none.Take(3).Select(e => e.id)), none.Count > 0);

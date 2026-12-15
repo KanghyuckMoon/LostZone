@@ -42,7 +42,7 @@ public class RuleTests
     {
         Assert.AreEqual(20, d.cards.Count(c => !c.unique)); Assert.AreEqual(12, d.cards.Count(c => c.unique));
         Assert.AreEqual(6, d.cards.Count(c => c.starter));
-        Assert.AreEqual(20, d.equips.Count(e => !e.unique)); Assert.AreEqual(6, d.equips.Count(e => e.unique));
+        Assert.AreEqual(36, d.equips.Count(e => !e.unique)); Assert.AreEqual(6, d.equips.Count(e => e.unique));
     }
 
     [Test] public void 퍼센트_보정은_고정값을_더한_뒤_올림한다()
@@ -356,8 +356,9 @@ public class RuleTests
     [Test] public void 가진_설계도는_다시_나오지_않고_모두_모으면_연구_자료를_준다()
     {
         var m = MetaState.New(d); var r = new RunState(d, m.characters[0], 0, 1, m); d.tuning.despair.blueprintChance = 100;
-        for (int i = 0; i < 24; i++) { var w = r.RollReward(EnemyTier.Despair); Assert.IsFalse(m.known.Contains(w.blueprint) || r.blueprints.Contains(w.blueprint)); r.Grant(w); }
-        Assert.AreEqual(24, r.blueprints.Distinct().Count());
+        int pool = d.equips.Count - d.tuning.startingEquips.Length;
+        for (int i = 0; i < pool; i++) { var w = r.RollReward(EnemyTier.Despair); Assert.IsFalse(m.known.Contains(w.blueprint) || r.blueprints.Contains(w.blueprint)); r.Grant(w); }
+        Assert.AreEqual(pool, r.blueprints.Distinct().Count());
         var last = r.RollReward(EnemyTier.Despair); Assert.IsNull(last.blueprint); Assert.AreEqual(d.tuning.despair.notes + d.tuning.duplicateNotes, last.notes);
     }
 
@@ -683,6 +684,29 @@ public class RuleTests
         var m = MetaState.New(d); m.version = 2; m.stageBoss = new[] { 1, 1, 0 }; m.unlockedStage = 2; m.seals = 6; m.effort = -1;
         m.Normalize(d);
         Assert.AreEqual(30, m.stageBoss.Length); Assert.IsTrue(m.Cleared(0)); Assert.IsTrue(m.Cleared(10)); Assert.IsFalse(m.Cleared(1)); Assert.AreEqual(20, m.unlockedStage);
-        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(3, m.version); Assert.AreEqual(10, m.effort);
+        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(4, m.version); Assert.AreEqual(10, m.effort);
+    }
+
+    [Test] public void 장비는_캐릭터의_랭크만_끼고_6칸을_채우면_랭크업한다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0];
+        for (int s = 0; s < 6; s++) for (int r = 1; r <= 6; r++) Assert.IsTrue(d.equips.Exists(e => (int)e.slot == s && e.star == r && !e.unique), s + "부위 " + r + "랭크");
+        m.stash.Add("E02"); Assert.IsFalse(m.Equip(d, c, "E02")); // 2랭크는 아직 못 낀다
+        Assert.IsFalse(MetaState.CanGearUp(d, c));
+        foreach (var id in new[] { "E01", "E05", "E09", "E12", "E15", "E34" }) { m.stash.Add(id); Assert.IsTrue(m.Equip(d, c, id)); }
+        int hp = new RunState(d, c, 0, 1).MaxHp - 18; // 낀 장비의 체력(조끼 10, 부츠 8)
+        Assert.IsTrue(MetaState.CanGearUp(d, c)); Assert.IsTrue(m.GearUp(d, c)); Assert.AreEqual(2, c.gearRank); Assert.IsTrue(c.equipped.All(e => e == ""));
+        Assert.AreEqual(hp + d.tuning.gearRankHp, new RunState(d, c, 0, 1).MaxHp); Assert.IsTrue(m.Equip(d, c, "E02"));
+        var r2 = new RunState(d, c, 0, 1); r2.loot.Add(d.Equip("E03")); Assert.IsFalse(r2.EquipFromLoot(d.Equip("E03"))); r2.loot.Add(d.Equip("E06")); Assert.IsTrue(r2.EquipFromLoot(d.Equip("E06")));
+    }
+
+    [Test] public void 장비_드롭_랭크는_스테이지를_따라_오르고_보스는_위쪽이_많다()
+    {
+        var st = d.tuning.stages; Assert.AreEqual(1, st[0].gearRank); Assert.AreEqual(2, st[3].gearRank); Assert.AreEqual(3, st[9].gearRank); Assert.AreEqual(6, st[29].gearRank);
+        var r = new RunState(d, ch, 0, 1); for (int i = 0; i < 50; i++) Assert.AreEqual(1, r.RollEquip(null).star);
+        var late = new RunState(d, ch, 29, 1); var ranks = Enumerable.Range(0, 300).Select(i => late.RollEquip(null).star).ToList();
+        Assert.IsTrue(ranks.All(x => x >= 4)); Assert.Greater(ranks.Count(x => x == 6), ranks.Count(x => x == 4));
+        var boss = RunState.BossOf(d, 29); Assert.IsTrue(RunState.BossTable(d, boss, 29).All(id => d.Equip(id).star >= 5));
+        Assert.IsTrue(late.RollReward(boss).equips.All(e => e.star >= 5));
     }
 }

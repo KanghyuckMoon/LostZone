@@ -65,7 +65,8 @@ namespace LostZone.Game
             Ui.Label(p, 1170, 345, 660, 60, "레벨, 장비, 시작 덱을 모두 합친 값", 22, Ui.Dim);
             Ui.Box(p, 1170, 410, 660, 2, new Color(1, 1, 1, 0.1f));
             Stat(495, "승급", c.rank + "성");
-            Ui.Label(p, 1170, 590, 660, 90, who == null ? "" : who.text, 26, null, TextAnchor.MiddleLeft);
+            Stat(580, "장비 랭크", c.gearRank + "랭크");
+            Ui.Label(p, 1170, 680, 660, 90, who == null ? "" : who.text, 26, null, TextAnchor.MiddleLeft);
         }
 
         void LevelView(Transform p, CharacterState c)
@@ -85,10 +86,15 @@ namespace LostZone.Game
 
         void GearView(Transform p, CharacterState c)
         {
+            // 장비 랭크: 지금 랭크의 장비만 낀다. 6칸을 채우면 랭크업, 낀 장비는 랭크업에 들어간다.
+            int filled = c.equipped.Count(id => id != "" && Data.Equip(id).star == c.gearRank); bool can = MetaState.CanGearUp(Data, c), top = c.gearRank >= Data.tuning.gearRankMax;
+            Ui.Label(p, 1165, 222, 420, 66, Ui.Rank(c.gearRank) + "  " + Ui.Tag(Ui.Dim, "<size=22>" + filled + " / 6</size>"), 36, null, TextAnchor.MiddleLeft, true);
+            Ui.Button(p, 1590, 226, 245, 60, top ? "최고 랭크" : "랭크업", () => ShowGearUp(c), can ? Ui.Hex(0x9a7a2a) : Glass, can, 26).name = "Gear up";
+            if (can) Red(p, 1828, 228);
             for (int i = 0; i < 6; i++)
             {
-                int k = i; float x = 1165 + i % 2 * 345, y = 250 + i / 2 * 235; bool blocked = false; string id = c.equipped[i];
-                Ui.Button(p, x, y, 325, 215, "", () => ShowGearPick(c, k), Ui.Panel, true).name = "Slot " + i;
+                int k = i; float x = 1165 + i % 2 * 345, y = 300 + i / 2 * 215; bool blocked = false; string id = c.equipped[i];
+                Ui.Button(p, x, y, 325, 200, "", () => ShowGearPick(c, k), Ui.Panel, true).name = "Slot " + i;
                 if (id != "") Item(p, x + 18, y + 22, 100, "e" + id); else Ui.Label(p, x + 18, y + 22, 100, 100, "+", 60, Ui.Dim, TextAnchor.MiddleCenter);
                 Ui.Label(p, x + 135, y + 22, 180, 100, Ui.Tag(Ui.Dim, Names.Slots[i]), 25);
                 Ui.Label(p, x + 18, y + 135, 290, 60, blocked ? Ui.Tag(Ui.Bad, "결손, 쓸 수 없음") : id == "" ? Ui.Tag(Ui.Dim, "비어 있음") : "<b>" + Data.Equip(id).name + "</b>", 24);
@@ -101,19 +107,31 @@ namespace LostZone.Game
             Ui.Label(p, 1165, 965, 670, 50, Data.tuning.equipLock ? "사망하면 잠근 장비 1개 말고 모두 잃는다" : "사망하면 장착한 장비를 모두 잃는다", 22, Ui.Dim, TextAnchor.MiddleCenter);
         }
 
+        void ShowGearUp(CharacterState c)
+        {
+            var T = Data.tuning; var r = Popup("장비 랭크업", 900, 600);
+            Ui.Label(r, 40, 110, 820, 80, Ui.Rank(c.gearRank) + "  →  " + Ui.Rank(c.gearRank + 1), 44, null, TextAnchor.MiddleCenter, true);
+            Ui.Label(r, 60, 210, 780, 200, "본체 체력 +" + T.gearRankHp + "   카드 내구도 +" + T.gearRankDurability + "   카드 위력 +" + T.gearRankPower + "\n\n" +
+                Ui.Tag(Ui.Bad, "낀 장비 6개는 랭크업에 쓰여 사라진다.") + "\n이후 " + Ui.Rank(c.gearRank + 1) + " 장비를 낄 수 있다.", 27, null, TextAnchor.UpperCenter);
+            Ui.Button(r, 130, 450, 300, 100, "취소", CloseOverlay, null, true, 30);
+            Ui.Button(r, 470, 450, 300, 100, "랭크업한다", () => { if (Meta.GearUp(Data, c)) { Save(); ShowHub("상세", ShortName(c) + " 장비 " + c.gearRank + "랭크"); } }, Ui.Hex(0x9a7a2a), true, 30).name = "Gear up go";
+        }
+
         void ShowGearPick(CharacterState c, int slot)
         {
             var r = Popup(Names.Slots[slot] + " 장비", 1100, 800);
-            var list = Meta.stash.Where(k => (int)Data.Equip(k).slot == slot).GroupBy(k => k).OrderByDescending(g => Data.Equip(g.Key).star).ToList(); int n = 0; var t = Scroll(r, "gear" + slot, 35, 95, 1030, 560, list.Count * 136);
+            var list = Meta.stash.Where(k => (int)Data.Equip(k).slot == slot).GroupBy(k => k).OrderByDescending(g => Data.Equip(g.Key).star == c.gearRank).ThenByDescending(g => Data.Equip(g.Key).star).ToList(); int n = 0; var t = Scroll(r, "gear" + slot, 35, 95, 1030, 560, list.Count * 136);
             foreach (var g in list)
             {
                 string key = g.Key; var e = Data.Equip(key); float y = 4 + n * 136;
                 Ui.Round(t, 5, y, 1015, 124, Ui.Panel); Item(t, 19, y + 12, 100, "e" + key);
                 Ui.Label(t, 140, y + 6, 650, 112, "<b>" + e.name + "</b>" + (g.Count() > 1 ? Ui.Tag(Ui.Dim, "  x" + g.Count()) : "") + "\n<size=20>" + e.Describe() + "</size>", 27);
-                Ui.Button(t, 810, y + 24, 190, 76, "장착", () => { if (Meta.Equip(Data, c, key)) { Save(); ShowHub("상세", e.name + " 장착"); } }, Ui.Primary, true, 27).name = "Wear " + n;
+                bool fits = e.star == c.gearRank;
+                Ui.Button(t, 810, y + 24, 190, 76, fits ? "장착" : e.star + "랭크 장비", () => { if (Meta.Equip(Data, c, key)) { Save(); ShowHub("상세", e.name + " 장착"); } }, Ui.Primary, fits, fits ? 27 : 21).name = "Wear " + n;
                 n++;
             }
             if (n == 0) Ui.Label(r, 40, 200, 1020, 200, "가진 장비가 없다", 28, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Label(r, 360, 670, 700, 80, "지금 " + Ui.Rank(c.gearRank) + " 장비만 낄 수 있다", 23, Ui.Dim, TextAnchor.MiddleRight);
             if (c.equipped[slot] != "") Ui.Button(r, 40, 670, 300, 80, "해제", () => { Meta.Unequip(c, slot); Save(); ShowHub("상세", "장비를 해제했다"); }, null, true, 27).name = "Take off";
         }
 

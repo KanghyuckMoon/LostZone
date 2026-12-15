@@ -59,7 +59,7 @@ namespace LostZone.Core
 
         public static void EquipBest(RunState r)
         {
-            foreach (var e in r.loot.ToList()) { var cur = r.equipped[(int)e.slot]; if (cur == null || cur.star < e.star) r.EquipFromLoot(e); }
+            foreach (var e in r.loot.ToList()) if (e.star == r.character.gearRank && r.equipped[(int)e.slot] == null) r.EquipFromLoot(e);
         }
 
         public static MapNode Choose(RunState r, bool aimBoss)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LostZone.Core
 {
@@ -18,6 +19,8 @@ namespace LostZone.Core
         public List<string> startDeck = new List<string>();
         /// <summary>이 캐릭터만 쓰는 승급 코인. 중복으로 뽑거나 보스를 잡으면 얻는다.</summary>
         public int coins;
+        /// <summary>장비 랭크. 이 랭크의 장비만 낄 수 있고, 6칸을 모두 채우면 다음 랭크로 올린다.</summary>
+        public int gearRank = 1;
         /// <summary>출전에 쓰는 이 캐릭터의 노력. -1이면 가득 채운다. effortAt은 다음 회복을 세기 시작한 때.</summary>
         public int effort = -1; public long effortAt;
 
@@ -66,7 +69,7 @@ namespace LostZone.Core
 
         public static MetaState New(GameData d)
         {
-            var m = new MetaState { version = 3, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
+            var m = new MetaState { version = 4, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
             foreach (var c in d.characters) if (c.grade == Grade.Base) m.characters.Add(new CharacterState { id = c.id, name = c.name });
             m.stash.AddRange(d.tuning.startingEquips);
             m.Normalize(d);
@@ -182,11 +185,24 @@ namespace LostZone.Core
 
         public bool Equip(GameData d, CharacterState c, string id)
         {
-            int s = (int)d.Equip(id).slot;
-            if (!stash.Remove(id)) return false;
+            var e = d.Equip(id); int s = (int)e.slot;
+            if (e.star != c.gearRank || !stash.Contains(id)) return false;
+            stash.Remove(id);
             Unequip(c, s);
             c.equipped[s] = id;
             return true;
+        }
+        /// <summary>6칸 모두 지금 랭크의 장비를 꼈으면 랭크업할 수 있다.</summary>
+        public static bool CanGearUp(GameData d, CharacterState c)
+        {
+            return c.gearRank < d.tuning.gearRankMax && c.equipped.All(id => id != "" && d.Equip(id).star == c.gearRank);
+        }
+        /// <summary>트릭컬처럼 낀 장비 6개는 랭크업에 들어가 사라지고, 칸이 비며 다음 랭크 장비를 낄 수 있다.</summary>
+        public bool GearUp(GameData d, CharacterState c)
+        {
+            if (!CanGearUp(d, c)) return false;
+            for (int i = 0; i < 6; i++) c.equipped[i] = "";
+            c.gearRank++; return true;
         }
         public void Unequip(CharacterState c, int slot)
         {

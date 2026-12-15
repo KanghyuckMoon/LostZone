@@ -175,7 +175,7 @@ namespace LostZone.Game
 
         void ShowGearOverlay()
         {
-            var p = OpenOverlay("소지품 (사망하면 모두 잃는다)");
+            var p = OpenOverlay("소지품 (사망하면 모두 잃는다)   " + Ui.Rank(Run.character.gearRank) + " 장비만 낄 수 있다");
             for (int i = 0; i < 6; i++)
             {
                 var e = Run.equipped[i];
@@ -189,7 +189,7 @@ namespace LostZone.Game
             {
                 var eq = e;
                 Ui.Button(t, 5, 2 + n * 112, 840, 104, Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "   " + EquipText(e), () => { Run.EquipFromLoot(eq); RefreshScreen(); ShowGearOverlay(); },
-                    Ui.PanelHi, true, 20, TextAnchor.MiddleLeft);
+                    Ui.PanelHi, e.star == Run.character.gearRank, 20, TextAnchor.MiddleLeft);
                 n++;
             }
             if (n == 0) Ui.Label(p, 980, 170, 800, 60, "없음", 22, Ui.Dim);

@@ -87,7 +87,7 @@ namespace LostZone.Core
         {
             get
             {
-                int flat = T.hpPerLevel * (character.level - 1) + T.growth.rankHp * character.rank, pct = 0;
+                int flat = T.hpPerLevel * (character.level - 1) + T.growth.rankHp * character.rank + T.gearRankHp * Math.Max(0, character.gearRank - 1), pct = 0;
                 for (int i = 0; i < 6; i++) { var q = Active(i); if (q != null) { flat += q.hpFlat; pct += q.hpPct; } }
                 return Math.Max(5, CardInstance.Scale(T.baseHp, flat, pct));
             }
@@ -111,7 +111,8 @@ namespace LostZone.Core
                 pf += q.powFlat; pp += q.powPct; df += q.durFlat; dp += q.durPct;
             }
             int taunt = EquipValue(EquipEffect.TauntDurability);
-            df += character.level / T.growth.levelsPerDurability + character.rank / T.growth.rankPerDurability; pf += character.level / T.growth.levelsPerPower + character.rank / T.growth.rankPerPower;
+            int gr = Math.Max(0, character.gearRank - 1);
+            df += character.level / T.growth.levelsPerDurability + character.rank / T.growth.rankPerDurability + gr * T.gearRankDurability; pf += character.level / T.growth.levelsPerPower + character.rank / T.growth.rankPerPower + gr * T.gearRankPower;
             foreach (var c in AllCards)
             {
                 c.eqPowFlat = pf; c.eqPowPct = pp; c.eqDurPct = dp;
@@ -151,7 +152,8 @@ namespace LostZone.Core
         public bool EquipFromLoot(EquipDef e)
         {
             int s = (int)e.slot;
-            if (!loot.Remove(e)) return false;
+            if (e.star != character.gearRank || !loot.Contains(e)) return false; // 지금 장비 랭크만 낀다
+            loot.Remove(e);
             int hp = Hp;
             if (equipped[s] != null) loot.Add(equipped[s]);
             equipped[s] = e;
@@ -193,9 +195,15 @@ namespace LostZone.Core
             for (int i = 0; i < n; i++) l.Add(RollCard(weights, l));
             return l;
         }
-        public EquipDef RollEquip(int[] weights)
+        /// <summary>스테이지가 연 가장 높은 랭크와 그 아래 두 랭크 중 하나</summary>
+        public int RollGearRank(bool high = false)
         {
-            int star = RollStar(weights);
+            int top = Math.Max(1, Stage.gearRank), k = rng.Weighted(high ? T.gearDropBoss : T.gearDrop);
+            return Math.Max(1, top - k);
+        }
+        public EquipDef RollEquip(int[] weights, bool high = false)
+        {
+            int star = RollGearRank(high);
             var p = data.equips.Where(e => e.star == star).ToList();
             return rng.Pick(p.Count > 0 ? p : data.equips);
         }
@@ -215,7 +223,7 @@ namespace LostZone.Core
             var r = T.Reward(tier);
             if (tier == EnemyTier.Boss) return BossReward(enemy ?? BossOf(data, stage));
             var o = new Reward { gold = rng.Range(r.goldMin, r.goldMax), exp = r.exp, orbs = rng.Range(r.orbMin, r.orbMax), cardChoices = tier == EnemyTier.Boss ? new List<CardDef>() : RollCards(r.cardStar, T.rewardChoices) };
-            for (int i = 0; i < r.equipCount; i++) if (rng.Chance(r.equipChance)) o.equips.Add(RollEquip(r.equipStar));
+            for (int i = 0; i < r.equipCount; i++) if (rng.Chance(r.equipChance)) o.equips.Add(RollEquip(r.equipStar, tier == EnemyTier.Despair));
             for (int g = 0; g < Mats.Grades; g++)
                 for (int n = rng.Range(r.matMin[g], r.matMax[g]) + (rng.Chance(r.matExtra[g]) ? 1 : 0); n > 0; n--) o.mats[Mats.Id(PickLine(enemy), g)]++;
             if (rng.Chance(r.matExtra[4])) o.mats[Mats.Core]++;
@@ -225,13 +233,22 @@ namespace LostZone.Core
             return o;
         }
         /// <summary>이 스테이지의 보스</summary>
+        /// <summary>그 스테이지에서 보스가 떨어뜨릴 수 있는 장비: 드롭 테이블 중 스테이지가 연 위의 두 랭크</summary>
+        public static List<string> BossTable(GameData d, EnemyDef boss, int stage)
+        {
+            int top = d.tuning.stages[Math.Min(stage, d.tuning.stages.Count - 1)].gearRank;
+            return (boss.drops ?? new string[0]).Where(id => d.equips.Exists(e => e.id == id) && d.Equip(id).star <= top && d.Equip(id).star >= top - 1).ToList();
+        }
         public static EnemyDef BossOf(GameData d, int stage) { var id = d.tuning.stages[Math.Min(stage, d.tuning.stages.Count - 1)].boss; return d.enemies.Find(e => e.id == id) ?? d.enemies.Find(e => e.tier == EnemyTier.Boss); }
         /// <summary>보스 보상은 드롭 테이블의 장비와, 첫 처치일 때만 크리스탈이다.</summary>
         Reward BossReward(EnemyDef boss)
         {
             var o = new Reward { exp = T.Reward(EnemyTier.Boss).exp };
-            var table = boss.drops != null && boss.drops.Length > 0 ? boss.drops.Where(id => data.equips.Exists(e => e.id == id)).ToList() : new List<string>();
-            for (int i = 0; i < T.bossDrops; i++) o.equips.Add(table.Count > 0 ? data.Equip(rng.Pick(table)) : RollEquip(T.Reward(EnemyTier.Boss).equipStar));
+            for (int i = 0; i < T.bossDrops; i++)
+            {
+                int rank = RollGearRank(true); var table = BossTable(data, boss, stage).Where(id => data.Equip(id).star == rank).ToList();
+                o.equips.Add(table.Count > 0 ? data.Equip(rng.Pick(table)) : RollEquip(null, true));
+            }
             if (firstBoss) o.crystals = T.bossFirstCrystals;
             return o;
         }

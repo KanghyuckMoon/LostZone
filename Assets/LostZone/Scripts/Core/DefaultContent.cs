@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using K = LostZone.Core.Keyword;
 using F = LostZone.Core.CardEffect;
@@ -87,6 +88,23 @@ namespace LostZone.Core
             l.Add(E("E18", "이탈화", 2, S.RightLeg, Q.EmptySlotDamage, "빈 슬롯을 공격하면 본체 피해 +{v}", hp: 10, v: 2));
             l.Add(E("E19", "선봉 부츠", 4, S.RightLeg, Q.LeftmostShield, "전투 시작 시 가장 왼쪽 카드에 보호막", hpP: 30));
             l.Add(E("E20", "경계 장화", 5, S.RightLeg, Q.ShieldBreakTough, "보호막이 깨진 도발 카드에 이번 전투 튼튼함", dur: 5, durP: 35));
+            // 부위마다 1~6랭크가 하나 이상 있게 채운다(랭크업은 같은 랭크 6칸을 모두 채워야 한다).
+            l.Add(E("E21", "강화 투구", 5, S.Head, pow: 3, dur: 5));
+            l.Add(E("E22", "심층 관측 투구", 6, S.Head, pow: 4, dur: 6));
+            l.Add(E("E23", "복합 장갑복", 5, S.Body, hp: 40, dur: 4));
+            l.Add(E("E24", "군주의 갑주", 6, S.Body, hp: 50, dur: 5));
+            l.Add(E("E25", "강화 완갑", 3, S.LeftArm, dur: 4, durP: 15));
+            l.Add(E("E26", "중장 완갑", 5, S.LeftArm, dur: 8, durP: 25));
+            l.Add(E("E27", "심층 방패 완갑", 6, S.LeftArm, dur: 10, durP: 30));
+            l.Add(E("E28", "가시 장갑", 2, S.RightArm, pow: 2, dur: 1));
+            l.Add(E("E29", "충격 장갑", 4, S.RightArm, pow: 4));
+            l.Add(E("E30", "파쇄 건틀릿", 6, S.RightArm, pow: 6));
+            l.Add(E("E31", "보강 각반", 3, S.LeftLeg, hp: 24));
+            l.Add(E("E32", "중장 각반", 5, S.LeftLeg, hp: 40));
+            l.Add(E("E33", "심층 각반", 6, S.LeftLeg, hp: 48));
+            l.Add(E("E34", "헌 운동화", 1, S.RightLeg, dur: 1));
+            l.Add(E("E35", "전술 장화", 3, S.RightLeg, pow: 1, dur: 3));
+            l.Add(E("E36", "질주 장화", 6, S.RightLeg, pow: 3, dur: 6));
             l.Add(E("X01", "울음의 골편", 2, S.Head, Q.ShieldBlockNextDamage, "조련사: 보호막이 막으면 그 카드의 다음 공격 피해 +{v}", hp: 8, v: 2));
             l.Add(E("X02", "조련사의 외투", 3, S.Body, Q.UniqueTauntReduce, "조련사: 도발 고유 카드가 받는 공격 피해 -{v} (최소 1)", hp: 16, v: 2));
             l.Add(E("X03", "무리의 장갑", 4, S.RightArm, Q.UniqueRallyDamage, "조련사: 집결 고유 카드의 공격 피해 +{v}", pow: 3, powP: 20, v: 2));
@@ -130,9 +148,9 @@ namespace LostZone.Core
             En("B2", "시가지의 도살왕", EnemyTier.Boss, 95, "N12 N15 N13 N14 N10 N16", FigureShape.Human, MatLine.Fabric, MatLine.Beast, MatLine.Metal);
             En("B3", "격리구역의 감시자", EnemyTier.Boss, 100, "N11 N15 N14 N16 N10 N14", FigureShape.Machine, MatLine.Electronic, MatLine.Metal);
             // 보스마다 장비 드롭 테이블. 챕터가 깊을수록 높은 랭크가 나온다.
-            d.enemies.Find(e => e.id == "B1").drops = new[] { "E02", "E06", "E10", "E16", "E18", "E03" };
-            d.enemies.Find(e => e.id == "B2").drops = new[] { "E03", "E07", "E13", "E04", "E08", "E11" };
-            d.enemies.Find(e => e.id == "B3").drops = new[] { "E14", "E20", "E17", "E19", "X04", "X06" };
+            // 그 챕터에서 나오는 랭크의 장비 전부. 스테이지가 연 랭크 중 위의 두 랭크만 떨어진다.
+            foreach (var (id, lo, hi) in new[] { ("B1", 1, 3), ("B2", 3, 5), ("B3", 5, 6) })
+                d.enemies.Find(e => e.id == id).drops = d.equips.Where(q => q.star >= lo && q.star <= hi).Select(q => q.id).ToArray();
         }
     }
 }

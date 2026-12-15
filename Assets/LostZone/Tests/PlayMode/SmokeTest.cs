@@ -121,6 +121,11 @@ public class SmokeTest
     /// <summary>상점, 충전, 모집, 승급, 시작 덱, 개조, 퀘스트를 버튼으로 한 번씩 쓴다.</summary>
     IEnumerator Growth()
     {
+        // 장비 랭크업: 1랭크 6칸을 채우면 2랭크로 올라가고 낀 장비는 사라진다.
+        Go("캐릭터"); Name("Portrait 0"); Debugs(0); Press("지금 랭크 장비 한 벌"); Go("캐릭터"); Name("Portrait 0"); Name("View 2");
+        for (int i = 0; i < 6; i++) { Name("Slot " + i); Name("Wear 0"); }
+        yield return Shot("gear_full"); Name("Gear up"); yield return Shot("gear_up"); Name("Gear up go"); Assert.AreEqual(2, g.Meta.characters[0].gearRank); Assert.IsTrue(g.Meta.characters[0].equipped.All(e => e == ""));
+        yield return Shot("gear_rank2");
         Debugs(0); yield return Shot("debug"); while (g.Meta.accountLevel < 6) Press("계정 레벨 +1"); Press("골드 +300"); Press("승급 코인 +5"); Press("모든 카드 수집");
         Go("상점"); yield return Shot("shop_gold"); int total = Mats.Total(g.Meta.mats); Name("Goods 0"); Name("Buy"); Assert.AreEqual(total + 1, Mats.Total(g.Meta.mats)); Name("Goods 0"); Name("Max"); yield return Shot("shop_buy"); Name("Buy"); Assert.AreEqual(0, g.Meta.shop[0].left);
         Name("Side 1"); Name("Pack grade 1"); yield return Shot("shop_pack"); Name("Pack grade 0");

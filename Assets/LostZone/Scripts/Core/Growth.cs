@@ -128,6 +128,11 @@ namespace LostZone.Core
                 unlockedStage = Math.Min(stages - 1, unlockedStage * d.tuning.stagesPerChapter);
                 int oldSeals = seals0; foreach (var c in characters) c.coins += oldSeals / Math.Max(1, characters.Count);
             }
+            if (version < 4)
+            {
+                // 장비 랭크가 생겼다. 지금 랭크(1)와 다른 장비는 보관함으로 돌린다.
+                foreach (var c in characters) { if (c.gearRank < 1) c.gearRank = 1; for (int i = 0; i < 6; i++) if (c.equipped[i] != "" && d.equips.Exists(q => q.id == Mods.Base(c.equipped[i])) && d.Equip(c.equipped[i]).star != c.gearRank) { stash.Add(c.equipped[i]); c.equipped[i] = ""; } }
+            }
             if (stageBoss.Length != stages) Array.Resize(ref stageBoss, stages);
             unlockedStage = Math.Min(unlockedStage, stages - 1);
             var gt = d.tuning.growth; long now = Clock();
@@ -157,7 +162,7 @@ namespace LostZone.Core
                 studied = Math.Max(0, known.Count - d.tuning.startingEquips.Length);
                 AddAccountExp(d, escapes * d.tuning.growth.expEscape + deaths * d.tuning.growth.expDeath + bossKills * d.tuning.growth.expBoss);
             }
-            if (version < 3) version = 3;
+            if (version < 4) version = 4;
         }
 
         // ---------- 계정 레벨 ----------
