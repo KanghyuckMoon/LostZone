@@ -58,8 +58,8 @@ namespace LostZone.Game
             for (int i = 0; i < names.Length; i++)
             {
                 int k = i; bool on = View(key) == i;
-                Ui.Button(p, 40, 140 + i * 112, 260, 96, names[i], () => { views[key] = k; scrolls.Clear(); ShowHub(Tab); }, on ? Ui.Primary : Glass, true, 27).name = "Side " + i;
-                if (on) Ui.Box(p, 34, 156 + i * 112, 8, 64, Ui.Gold);
+                Ui.Button(p, 40, 140 + i * 112, 260, 96, names[i], () => { views[key] = k; scrolls.Clear(); ShowHub(Tab); }, on ? Ui.Primary : new Color(0, 0, 0, 0), true, 27).name = "Side " + i;
+                if (on) Ui.Box(p, 40, 140 + i * 112, 4, 96, Ui.Gold);
             }
         }
 
@@ -71,7 +71,8 @@ namespace LostZone.Game
             Ui.Button(overlay, -400, -400, 2720, 1880, "", CloseOverlay, new Color(0, 0, 0, 0.72f)).name = "Shade";
             var r = Ui.Round(overlay, (1920 - w) / 2, (1080 - h) / 2, w, h, Ui.Panel, true).transform;
             Ui.Label(r, 40, 18, w - 160, 64, title, 32, null, TextAnchor.MiddleLeft, true);
-            Ui.Button(r, w - 88, 20, 64, 60, "X", CloseOverlay, Ui.PanelHi, true, 26).name = "Close";
+            Ui.Box(r, 40, 86, w - 80, 1, Ui.Hairline);
+            Ui.Button(r, w - 88, 20, 64, 60, "×", CloseOverlay, Ui.PanelHi, true, 26).name = "Close";
             return r;
         }
 
@@ -113,12 +114,13 @@ namespace LostZone.Game
             if (kind[0] == 'x') { var md = Gear.Module(kind.Substring(1)); return StarColor(md == null ? 1 : md.rank); }
             return kind == "gold" ? Ui.Gold : kind == "crystal" ? Crystal : kind == "orb" ? Ui.Orb : kind == "seal" ? Seal : kind == "bp" ? Ui.Accent : NoteColor;
         }
-        /// <summary>등급 색 테두리가 있는 정사각형 아이템 칸. count가 0 이하면 개수를 쓰지 않는다.</summary>
+        /// <summary>등급을 밑줄 색으로 표시하는 정사각형 아이템 칸. count가 0 이하면 개수를 쓰지 않는다.</summary>
         void Item(Transform p, float x, float y, float s, string kind, int count = 0)
         {
             var c = KindColor(kind);
-            Ui.Round(p, x, y, s, s, c); Ui.Round(p, x + 4, y + 4, s - 8, s - 8, Color.Lerp(Ui.Hex(0x251f1a), c, 0.09f));
-            Glyph(p, x + s / 2, y + s * (count > 0 ? 0.43f : 0.5f), s * 0.5f, kind);
+            Ui.Box(p, x, y, s, s, Ui.Hex(0x1b1b1c));
+            Ui.Box(p, x, y + s - 3, s, 3, c);
+            Glyph(p, x + s / 2, y + s * (count > 0 ? 0.43f : 0.5f), s * 0.60f, kind);
             if (count > 0) Ui.Label(p, x + 4, y + s * 0.7f, s - 14, s * 0.28f, count.ToString("N0"), Mathf.RoundToInt(Mathf.Clamp(s * 0.19f, 16, 28)), Color.white, TextAnchor.MiddleRight, true);
         }
         void Red(Transform p, float x, float y) { Ui.Art(p, "Alert", x - 12, y - 12, 24, 24); }
@@ -167,7 +169,7 @@ namespace LostZone.Game
             if (selected) Ui.Round(p, x - 7, y - 7, w + 14, h + 14, Ui.Gold);
             var b = Ui.Button(p, x, y, w, h, "", onClick, GradeTint[(int)g]);
             var m = Ui.Rect(b.transform, "Mask", 4, 4, w - 8, h - 8); Ui.Get<RectMask2D>(m);
-            float iw = w - 8, ih = h - 8, bar = Mathf.Clamp(h * 0.2f, 44, 84);
+            float iw = w - 8, ih = h - 8, bar = Mathf.Clamp(h * 0.2f, 68, 84);
             var a = Figure.Accent(look);
             Ui.Box(m, 0, 0, iw, ih, Color.Lerp(Ui.Panel, a, 0.06f));
             Portrait(m, look, iw / 2, 0, Mathf.Max(ih, iw * .84f));

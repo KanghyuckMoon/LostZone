@@ -91,20 +91,25 @@ namespace LostZone.Game
         public void SetText(Text t, int size, Color color, TextAnchor align, bool bold)
         {
             if (t == null) return;
-            t.font = bold && Ui.S.heading != null ? Ui.S.heading : Ui.Font;
-            t.resizeTextForBestFit = true;
-            t.resizeTextMinSize = Mathf.Min(14, size);
-            t.resizeTextMaxSize = size;
+            bool lobby = Ui.InLobby(t.transform);
+            bool heading = bold && (lobby || size >= 32);
+            t.font = heading && Ui.S.heading != null ? Ui.S.heading : lobby ? Ui.Font : Ui.Body;
             if (baked && hasText)
             {
                 Capture();
-                t.fontSize = size == codeSize ? bFontSize : size;
-                t.color = Near(color, codeTextColor) ? bTextColor : color;
-                t.alignment = (int)align == codeAlign ? bAlign : align;
-                t.fontStyle = FontStyle.Normal;
-                return;
+                if (size == codeSize && bFontSize != codeSize) size = bFontSize;
+                if (Near(color, codeTextColor) && !Near(bTextColor, codeTextColor)) color = bTextColor;
+                if ((int)align == codeAlign) align = bAlign;
             }
-            t.fontSize = size; t.color = color; t.alignment = align; t.fontStyle = FontStyle.Normal;
+
+            int preferred = lobby ? size : Mathf.Max(21, size);
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = Mathf.Min(14, preferred);
+            t.resizeTextMaxSize = preferred;
+            t.fontSize = preferred;
+            t.color = lobby ? color : color == Ui.Dim ? Ui.Secondary : color == Ui.Text ? Ui.LabelColor : color;
+            t.alignment = align;
+            t.fontStyle = bold && !heading && !lobby ? FontStyle.Bold : FontStyle.Normal;
             if (!baked) { codeSize = size; codeTextColor = color; codeAlign = (int)align; codeBold = bold; hasText = true; }
         }
     }

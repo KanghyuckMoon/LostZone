@@ -75,7 +75,7 @@ namespace LostZone.Game
             if (done.Count > 0) { Save(); if (message == "") message = string.Join(", ", done); }
             if (Meta.Refresh(Data, DateTime.Now, hubRng)) Save();
             var p = NewScreen("Hub", HubVariant(tab)); clocks.Clear();
-            Backdrop(p, tab == "로비" ? 0.12f : tab == "모집" || tab == "편성" ? 0.55f : 0.75f);
+            Backdrop(p, tab == "로비" ? 0.12f : tab == "모집" || tab == "편성" ? .83f : .95f);
             switch (tab)
             {
                 case "캐릭터": RosterPage(p); break;
@@ -99,7 +99,9 @@ namespace LostZone.Game
             // 위쪽: 뒤로, 제목, 재화, 홈
             if (tab != "로비")
             {
-                Ui.Button(p, 30, 22, 100, 66, "<", () => ShowHub(Parent(tab)), Glass, true, 34).name = "Back";
+                Ui.Box(p, 34, 99, 1852, 1, Ui.Hairline);
+                Ui.Button(p, 30, 22, 100, 66, "", () => ShowHub(Parent(tab)), Clear, true, 34).name = "Back";
+                Ui.Art(p, "Back", 60, 34, 42, 42);
                 Ui.Label(p, 155, 22, 500, 66, Title(tab), 34, null, TextAnchor.MiddleLeft, true);
                 Ui.Button(p, 1780, 22, 110, 66, "홈", () => ShowHub(), Glass, true, 25).name = "Home";
             }
@@ -115,7 +117,7 @@ namespace LostZone.Game
             {
                 string kind = money[i]; float x = 1740 - (money.Length - i) * 250;
                 Ui.Button(p, x, 25, 235, 60, "", kind == "crystal" ? () => { views["shop"] = 2; ShowHub("상점"); } : (Action)null, Clear).name = "Money " + kind;
-                Ui.Art(p, "Currency", x, 25, 235, 60);
+                if (tab == "로비") Ui.Art(p, "Currency", x, 25, 235, 60);
                 Glyph(p, x + 36, 55, 38, kind);
                 Ui.Label(p, x + 60, 25, kind == "crystal" ? 120 : 155, 60, Have(kind).ToString("N0"), 26, null, TextAnchor.MiddleRight, true);
                 if (kind == "crystal") Ui.Label(p, x + 185, 25, 44, 58, "+", 34, Crystal, TextAnchor.MiddleCenter, true);
@@ -150,7 +152,7 @@ namespace LostZone.Game
         static void Backdrop(Transform p, float shade)
         {
             Ui.Art(p, "Hall", 0, 0, 1920, 1080);
-            Ui.Box(p, 0, 0, 1920, 1080, new Color(.075f, .05f, .04f, shade));
+            Ui.Box(p, 0, 0, 1920, 1080, shade < .5f ? new Color(.075f, .05f, .04f, shade) : new Color(.055f, .056f, .062f, shade));
         }
 
         // ---------- 로비 ----------
@@ -212,7 +214,8 @@ namespace LostZone.Game
                 var glow = Ui.Art(button.transform, "Active", 0, 0, 304, 98);
                 button.targetGraphic = glow;
                 var colors = button.colors;
-                colors.normalColor = new Color(1, 1, 1, i == 0 ? .7f : 0f);
+                colors.normalColor = colors.selectedColor = colors.disabledColor = Color.clear;
+                colors.colorMultiplier = 1;
                 colors.highlightedColor = Color.white;
                 colors.fadeDuration = .09f;
                 button.colors = colors;
@@ -256,9 +259,9 @@ namespace LostZone.Game
             {
                 var t = keys[i]; float x = 60 + i * 305; bool open = TabOpen(t); int f = System.Array.IndexOf(FacilityTabs, t);
                 Ui.Button(p, x, 190, 285, 700, "", () => ShowHub(t), Glass, open).name = "Base " + t;
-                Ui.Disc(p, x + 142, 430, 220, new Color(1, 1, 1, 0.02f));
+
                 DockIcon(p, x + 142, 430, 130, t);
-                if (!open) Ui.Round(p, x, 190, 285, 700, new Color(0, 0, 0, 0.55f));
+                if (!open) Ui.Box(p, x, 190, 285, 700, new Color(0, 0, 0, .32f));
                 Ui.Label(p, x, 610, 285, 70, f >= 0 ? Buildings.Names[f] : t, 38, open ? Ui.Text : Ui.Dim, TextAnchor.MiddleCenter, true);
                 if (f >= 0) Ui.Label(p, x, 675, 285, 50, "Lv." + Meta.Level((Facility)f), 28, Ui.Gold, TextAnchor.MiddleCenter, true);
                 string state = !open ? "계정 레벨 " + UnlockLevel(t) : t == "연구소" ? "연구 " + Meta.labJobs.Count + " / " + Meta.LabSlots(Data) : t == "제작" ? "제작 " + Meta.craftJobs.Count + " / " + Meta.CraftSlots(Data)
@@ -291,8 +294,8 @@ namespace LostZone.Game
             for (int i = 0; i < chapters; i++)
             {
                 int k = i; bool on = ch == i, open = i * per <= Meta.unlockedStage;
-                Ui.Button(p, 40, 140 + i * 112, 260, 96, (i + 1) + ". " + Data.tuning.chapters[i] + (open ? "" : "\n<size=18>잠김</size>"), () => { views["chapter"] = k; ShowHub("출전"); }, on ? Ui.Primary : Glass, true, 23).name = "Chapter " + i;
-                if (on) Ui.Box(p, 34, 156 + i * 112, 8, 64, Ui.Gold);
+                Ui.Button(p, 40, 140 + i * 112, 260, 96, (i + 1) + ". " + Data.tuning.chapters[i] + (open ? "" : "\n<size=18>잠김</size>"), () => { views["chapter"] = k; ShowHub("출전"); }, on ? Ui.Primary : Clear, true, 23).name = "Chapter " + i;
+                if (on) Ui.Box(p, 40, 140 + i * 112, 4, 96, Ui.Gold);
             }
             int cp = CpOf(Sel);
             for (int i = 0; i < per; i++)
@@ -301,7 +304,7 @@ namespace LostZone.Game
                 var st = Data.tuning.stages[k]; bool open = k <= Meta.unlockedStage, clear = Meta.Cleared(k), sel = k == selStage;
                 float x = 340 + i % 5 * 182, y = 130 + i / 5 * 222;
                 Ui.Button(p, x, y, 170, 210, "", () => { selStage = k; views["chapter"] = k / per; ShowHub("출전"); }, sel ? Ui.Hex(0x3a5a8a) : open ? Glass : Ui.Panel, open).name = "Stage " + k;
-                if (sel) Ui.Box(p, x, y + 202, 170, 8, Ui.Gold);
+                if (sel) Ui.Box(p, x, y + 206, 170, 4, Ui.Gold);
                 Ui.Label(p, x, y + 15, 170, 70, st.name, 40, open ? Color.white : Ui.Dim, TextAnchor.MiddleCenter, true);
                 // 아직 들어갈 수 없는 스테이지의 적정 전투력은 보여 주지 않는다.
                 if (open)
@@ -309,7 +312,8 @@ namespace LostZone.Game
                     Ui.Label(p, x, y + 90, 170, 30, "적정 전투력", 17, Ui.Dim, TextAnchor.MiddleCenter);
                     Ui.Label(p, x, y + 118, 170, 40, st.recommendCp.ToString("N0"), 28, cp >= st.recommendCp ? Ui.Good : Ui.Bad, TextAnchor.MiddleCenter, true);
                 }
-                Ui.Label(p, x, y + 160, 170, 36, clear ? Ui.Tag(Ui.Gold, "★ 클리어") : open ? "도전 가능" : "잠김", 19, Ui.Dim, TextAnchor.MiddleCenter);
+                if (clear) Ui.Label(p, x, y + 160, 170, 36, "★ 클리어", 21, Ui.Gold, TextAnchor.MiddleCenter);
+                else if (!open) Ui.Art(p, "Lock", x + 66, y + 112, 38, 38).color = Ui.Dim;
             }
             CommonEffort(p, 340, 590);
             Ui.Label(p, 340, 730, 900, 120, "출전과 면제는 공용 노력 1과 캐릭터 노력 1을 쓴다. 공용 노력이 없으면 출전할 수 없다.\n보스까지 쓰러뜨린 스테이지는 들어가지 않고 면제할 수 있다.", 21, Ui.Dim);
@@ -501,7 +505,7 @@ namespace LostZone.Game
             Save();
 
             var p = NewScreen("Result");
-            Backdrop(p, .74f);
+            Backdrop(p, .94f);
             Portrait(p, Look(Run.character), 342, 140, 980);
             Ui.Label(p, 800, 90, 1060, 120, headline, 70, emergency ? Ui.Gold : escaped ? Ui.Good : Ui.Bad, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 805, 235, 1000, 50, escaped ? "얻은 것" : "잃은 것", 28, Ui.Dim, TextAnchor.MiddleLeft, true);

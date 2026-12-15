@@ -33,8 +33,26 @@ namespace LostZone.Game
         [Tooltip("기본보다 오른 수치의 색")] public Color raised = Ui.Hex(0xb8ffb8);
         [Tooltip("다친 내구도 색")] public Color hurt = Ui.Hex(0xffb0a0);
 
+        static void SetType(Text field, int size, bool bold = false)
+        {
+            if (field == null) return;
+            field.font = Ui.Body;
+            field.fontSize = size;
+            field.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            field.resizeTextForBestFit = true;
+            field.resizeTextMinSize = Mathf.Min(16, size);
+            field.resizeTextMaxSize = size;
+            field.color = Ui.LabelColor;
+        }
+
         public void Set(CardSnap s, bool enemy, bool selected)
         {
+            SetType(title, 23, true);
+            SetType(stars, 18);
+            SetType(tags, 19, true);
+            SetType(description, 20);
+            SetType(power, 32, true);
+            SetType(durability, 30, true);
             bool uq = !enemy && s.def.unique;
             if (edge != null) edge.color = selected ? selectedEdge : s.shield ? shieldEdge : s.taunt ? tauntEdge : uq ? Ui.UniqueEdge : normalEdge;
             if (body != null)
@@ -45,9 +63,9 @@ namespace LostZone.Game
                 body.color = body.sprite != null ? Color.white : enemy ? Ui.Enemy : Ui.KindColor(s.def);
                 if (powerBox != null) powerBox.color = Color.clear;
                 if (durabilityBox != null) durabilityBox.color = Color.clear;
-                if (stars != null) stars.color = Ui.Dim;
-                if (title != null) { title.font = Ui.S.heading; title.color = Ui.Text; }
-                if (description != null) description.color = Ui.Text;
+                if (stars != null) stars.color = Ui.Secondary;
+                if (title != null) { title.color = Ui.LabelColor; }
+                if (description != null) description.color = Ui.LabelColor;
                 if (tags != null) tags.color = Ui.Gold;
                 float bw = selected || s.shield || s.taunt || uq ? strongEdgeWidth : edgeWidth;
                 var rt = body.rectTransform;

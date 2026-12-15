@@ -61,7 +61,7 @@ namespace LostZone.Game
             for (int r = 0; 25 + r * MapStep < width; r++)
             {
                 float k = Mathf.Clamp01(r / 10f); bool on = r == m.Current.row;
-                Ui.Box(map, 25 + r * MapStep, 0, MapStep - 6, MapH, Color.Lerp(new Color(.16f,.12f,.09f,.45f), new Color(.30f,.09f,.06f,.55f), k), "Depth");
+                Ui.Box(map, 25 + r * MapStep, 0, MapStep - 6, MapH, on ? new Color(.85f,.67f,.39f,.11f) : new Color(.3f,.08f,.06f,.23f * k), "Depth");
                 Ui.Label(map, 25 + r * MapStep, 8, MapStep - 6, 42, r == 0 ? "입구" : "깊이 " + r, 22, on ? Ui.Gold : Ui.Dim, TextAnchor.MiddleCenter, on);
             }
 
@@ -70,9 +70,9 @@ namespace LostZone.Game
                 foreach (var i in n.next)
                 {
                     var b = m.nodes[i]; if (!b.seen || n.id == m.current && !b.visited) continue;
-                    Road(n, b, b.visited ? 9 : 4, b.visited ? Ui.Hex(0x998773) : Ui.Hex(0x705947));
+                    Road(n, b, b.visited ? 5 : 3, b.visited ? Ui.Hex(0x998773) : Ui.Hex(0x705947));
                 }
-            foreach (var i in m.Current.next) if (!m.nodes[i].visited) { Road(m.Current, m.nodes[i], 16, Ui.Hex(0x4a3a18)); Road(m.Current, m.nodes[i], 8, Ui.Gold); }
+            foreach (var i in m.Current.next) if (!m.nodes[i].visited) { Road(m.Current, m.nodes[i], 6, Ui.Gold); }
 
             foreach (var n in m.nodes.Where(x => x.seen))
             {
@@ -177,9 +177,9 @@ namespace LostZone.Game
             loot = s;
             var p = NewScreen("Reward");
             TopBar(p, "승리", false);
-            Ui.Round(p, 560, 130, 800, 720, Ui.Panel);
-            Ui.Art(p, "ButtonSelected", 660, 100, 600, 80);
-            Ui.Label(p, 660, 100, 600, 80, "전리품", 40, null, TextAnchor.MiddleCenter, true);
+            Ui.Round(p, 560, 94, 800, 756, Ui.Panel);
+            Ui.Box(p, 590, 232, 740, 1, Ui.Hairline);
+            Ui.Label(p, 660, 110, 600, 80, "전리품", 40, null, TextAnchor.MiddleCenter, true);
             Ui.Label(p, 580, 190, 760, 40, Names.Tier(s.tier) + " 처치   경험치 +" + s.r.exp, 22, Ui.Dim, TextAnchor.MiddleCenter);
             int rows = (s.crystals ? 1 : 0) + (s.gold ? 1 : 0) + (s.orbs ? 1 : 0) + (s.mats ? 1 : 0) + (s.notes ? 1 : 0) + (s.blueprint ? 1 : 0) + s.equips.Count;
             float y = 5, step = 98, h = step - 10; var t = Scroll(p, "reward", 590, 240, 740, 595, rows * step);

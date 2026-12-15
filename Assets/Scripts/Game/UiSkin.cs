@@ -17,6 +17,7 @@ namespace LostZone.Game
         [Header("글꼴 (비우면 OS의 맑은 고딕)")]
         public Font font;
         public Font heading;
+        [Tooltip("본문과 숫자에 쓰는 고딕체")] public Font bodyFont;
         [Header("성소 UI · 장식, 배경, 초상화")]
         public Sprite[] artwork;
         Dictionary<string, Sprite> byName;

@@ -76,6 +76,7 @@ MonoBehaviour:
     prefab: {fileID: 6798601286592689877, guid: 9d03d1d56500416449af49f7f4aeddea, type: 3}
   - id: B1
     prefab: {fileID: 474000387674931035, guid: d54b48141d310a64cbf14a5caf48750e, type: 3}
+  bodyFont: {fileID: 12800000, guid: ede5131de2dffc242b6a25131b94e3dd, type: 3}
   heading: {fileID: 12800000, guid: 6f099f5334bd4eced1a79f6781faddea, type: 3}
   artwork:
   - {fileID: 21300000, guid: be20be7c7b917584a64002ade488164c, type: 3}

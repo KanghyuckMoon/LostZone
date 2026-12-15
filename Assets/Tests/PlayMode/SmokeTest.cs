@@ -85,6 +85,12 @@ public class SmokeTest
             Assert.AreEqual(7, buttons.Count(b => b.name.StartsWith("Dock ")));
             foreach (var b in buttons.Where(b => b.name.StartsWith("Dock ")))
             {
+                if (b.name != "Dock 출전")
+                {
+                    Assert.AreEqual(0f, b.colors.normalColor.a, b.name);
+                    Assert.AreEqual(0f, b.colors.selectedColor.a, b.name);
+                    Assert.Greater(b.colors.highlightedColor.a, 0f, b.name);
+                }
                 var cam = g.Canvas.worldCamera;
                 var point = RectTransformUtility.WorldToScreenPoint(cam, b.transform.position);
                 var hits = new System.Collections.Generic.List<RaycastResult>();

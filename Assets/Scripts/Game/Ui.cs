@@ -29,6 +29,13 @@ namespace LostZone.Game
         public static Color Primary { get { return S.primary; } }
         public static Color Orb { get { return S.orb; } }
 
+        // The illustrated lobby keeps its original type and ornament. Popups live on a separate layer.
+        public static Transform Lobby;
+        public static bool InLobby(Transform t) => Lobby != null && t.IsChildOf(Lobby);
+        public static Font Body => S.bodyFont != null ? S.bodyFont : Font;
+        public static readonly Color Surface = Hex(0x262626), Tile = Hex(0x313131), Selected = Hex(0x594530);
+        public static readonly Color LabelColor = Hex(0xf6f3ec), Secondary = Hex(0xcac6bd);
+        public static readonly Color Hairline = new Color(.91f, .83f, .7f, .2f);
         static Font osFont;
         public static Font Font
         {
@@ -270,14 +277,12 @@ namespace LostZone.Game
         {
             var n = Node(parent, "Round", "Round", x, y, w, h, out bool fresh);
             var i = Get<Image>(n);
-            if (w >= 148 && h >= 80 && c.a > 0.6f && c.maxColorComponent < 0.4f && S.Find("Panel") != null)
-            {
-                i.sprite = S.Find("Panel"); i.type = Image.Type.Sliced;
-                i.color = new Color(1, 1, 1, c.a); i.raycastTarget = raycast;
-                return i;
-            }
-            i.sprite = Rounded; i.type = Image.Type.Sliced;
-            n.SetColor(i, c); i.raycastTarget = raycast;
+            bool panel = w >= 148 && h >= 80 && c.a > .6f && c.maxColorComponent < .4f;
+            i.sprite = panel ? null : Rounded;
+            i.type = panel ? Image.Type.Simple : Image.Type.Sliced;
+            if (panel) i.color = Surface;
+            else n.SetColor(i, c);
+            i.raycastTarget = raycast;
             return i;
         }
         public static Image Disc(Transform parent, float cx, float cy, float size, Color c)
@@ -311,33 +316,39 @@ namespace LostZone.Game
             }
             n.gameObject.name = "Button";
             var b = n.GetComponent<Button>();
-            n.SetColor(b.targetGraphic, c ?? PanelHi);
             var image = b.GetComponent<Image>();
             b.targetGraphic = image;
             var tint = c ?? PanelHi;
-            if (S.Find("ButtonIdle") != null)
-            {
-                // Invisible hit targets, the popup shade and map nodes keep their own art.
-                bool plain = tint.a < 0.05f || w > 2000 || (w == h && w <= 110 && s.Length == 0);
-                bool danger = tint == Enemy || tint == Hex(0x9a4a32);
-                bool active = tint == Primary || tint == Good || tint == Hex(0x3a5a8a) || tint == Hex(0x9a7a2a);
-                bool paper = enabled && tint == Hex(0xd0562f);
-                string key = !enabled ? "ButtonDisabled" : paper ? "ButtonPaper" : danger ? "ButtonDanger"
-                    : active ? "ButtonSelected" : h > 152 ? "Panel" : "ButtonIdle";
-                image.sprite = plain ? null : S.Find(key);
-                image.type = plain ? Image.Type.Simple : Image.Type.Sliced;
-                image.color = plain ? tint : Color.white;
-                b.transition = key == "ButtonIdle" && !plain ? Selectable.Transition.SpriteSwap : Selectable.Transition.ColorTint;
-                b.spriteState = new SpriteState { highlightedSprite = S.Find("ButtonHover"), pressedSprite = S.Find("ButtonPressed"),
-                    selectedSprite = S.Find("ButtonSelected"), disabledSprite = S.Find("ButtonDisabled") };
-                image.overrideSprite = null;
-                image.canvasRenderer.SetColor(Color.white);
-            }
+            // Preserve transparent input layers, modal dimmers and the map nodes' semantic colors.
+            bool plain = tint.a < .05f || w > 2000 || (w == h && w <= 110 && string.IsNullOrEmpty(s));
+            bool bright = tint == Hex(0xd0562f);
+            bool danger = tint == Enemy || tint == Hex(0x9a4a32);
+            bool selected = tint == Primary || tint == Good || tint == Accent || tint == Hex(0x3a5a8a) || tint == Hex(0x9a7a2a);
+            image.overrideSprite = null;
+            image.sprite = null;
+            image.type = Image.Type.Simple;
+            b.transition = Selectable.Transition.ColorTint;
+            image.color = plain ? tint : !enabled ? Hex(0x29292a) : bright ? Hex(0xecd2ab)
+                : danger ? Hex(0x743931) : selected ? Selected : Tile;
+            var colors = ColorBlock.defaultColorBlock;
+            colors.colorMultiplier = 1.16f;
+            colors.normalColor = colors.selectedColor = Color.white * (1f / colors.colorMultiplier);
+            colors.highlightedColor = Color.white;
+            colors.pressedColor = new Color(.65f, .65f, .65f, 1);
+            colors.disabledColor = colors.normalColor;
+            colors.fadeDuration = .08f;
+            b.colors = colors;
+            image.canvasRenderer.SetColor(Color.white);
             b.interactable = enabled;
             b.onClick.RemoveAllListeners();
             if (onClick != null) b.onClick.AddListener(() => onClick());
             var t = n.Txt;
-            if (t != null) { t.text = s; n.SetText(t, size, !enabled ? Dim : tint == Hex(0xd0562f) ? Hex(0x241913) : Text, a, tint == Hex(0xd0562f)); }
+            if (t != null)
+            {
+                t.text = s;
+                var color = !enabled ? Hex(0xb6b3ac) : bright ? Hex(0x241913) : selected ? Hex(0xffe3b7) : LabelColor;
+                n.SetText(t, size, color, a, bright);
+            }
             return b;
         }
 
