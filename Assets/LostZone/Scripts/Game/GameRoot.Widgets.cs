@@ -95,6 +95,13 @@ namespace LostZone.Game
                     for (int i = 0; i < 3; i++) Ui.Box(p, cx - s * 0.22f, cy - s * 0.24f + i * s * 0.2f, s * (i == 2 ? 0.28f : 0.44f), s * 0.06f, new Color(0, 0, 0, 0.45f));
                     return;
             }
+            if (kind[0] == 'g')
+            {
+                var g = Relations.Gift(kind.Substring(1)); var gc = StarColor(g == null ? 1 : g.star);
+                if (g != null && g.food) { Ui.Round(p, cx - s * 0.5f, cy, s, s * 0.36f, Ui.Hex(0xd8c8a8)); Ui.Disc(p, cx, cy, s * 0.8f, gc); Ui.Disc(p, cx - s * 0.12f, cy - s * 0.12f, s * 0.3f, Color.Lerp(gc, Color.white, 0.5f)); }
+                else { Ui.Round(p, cx - s * 0.4f, cy - s * 0.3f, s * 0.8f, s * 0.7f, gc); Ui.Box(p, cx - s * 0.06f, cy - s * 0.3f, s * 0.12f, s * 0.7f, Ui.Hex(0xf0d080)); Ui.Box(p, cx - s * 0.4f, cy - s * 0.02f, s * 0.8f, s * 0.1f, Ui.Hex(0xf0d080)); }
+                return;
+            }
             if (kind[0] == 'm')
             {
                 int m = int.Parse(kind.Substring(1)); var col = LineColor(m); var hi = Color.Lerp(col, Color.white, 0.45f);
@@ -122,6 +129,7 @@ namespace LostZone.Game
         {
             if (kind[0] == 'm') return GradeColors[Mats.Grade(int.Parse(kind.Substring(1)))];
             if (kind[0] == 'e') return StarColor(Data.Equip(kind.Substring(1)).star);
+            if (kind[0] == 'g') { var g = Relations.Gift(kind.Substring(1)); return StarColor(g == null ? 1 : g.star); }
             return kind == "gold" ? Ui.Gold : kind == "crystal" ? Crystal : kind == "orb" ? Ui.Orb : kind == "seal" ? Seal : kind == "bp" ? Ui.Accent : NoteColor;
         }
         /// <summary>등급 색 테두리가 있는 정사각형 아이템 칸. count가 0 이하면 개수를 쓰지 않는다.</summary>

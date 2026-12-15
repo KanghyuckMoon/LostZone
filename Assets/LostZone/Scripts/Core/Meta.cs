@@ -21,11 +21,11 @@ namespace LostZone.Core
         public int coins;
         /// <summary>장비 랭크. 이 랭크의 장비만 낄 수 있고, 6칸을 모두 채우면 다음 랭크로 올린다.</summary>
         public int gearRank = 1;
-        /// <summary>숙련도 경험과 전문화 선택(단계마다 0 없음, 1 위력, 2 내구도)</summary>
-        public int mastery; public int[] specs = { 0, 0, 0 };
-        /// <summary>친밀도 경험과 마지막 교류 시각(유닉스 초)</summary>
-        public int affinity; public long talkAt;
-        /// <summary>세이브 데이터(최대 3개). 면제에 쓴다.</summary>
+        /// <summary>숙련도 경험. 레벨이 오르면 고유 카드 수치가 오른다.</summary>
+        public int mastery;
+        /// <summary>친밀도 경험. 연회에서 선물을 받을 때만 오른다.</summary>
+        public int affinity;
+        /// <summary>세이브 데이터. 스테이지마다 하나(보스를 잡았을 때 저장). 면제에 쓴다.</summary>
         public List<SaveDeck> saves = new List<SaveDeck>();
         /// <summary>출전에 쓰는 이 캐릭터의 노력. -1이면 가득 채운다. effortAt은 다음 회복을 세기 시작한 때.</summary>
         public int effort = -1; public long effortAt;
@@ -75,7 +75,7 @@ namespace LostZone.Core
 
         public static MetaState New(GameData d)
         {
-            var m = new MetaState { version = 5, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
+            var m = new MetaState { version = 6, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
             foreach (var c in d.characters) if (c.grade == Grade.Base) m.characters.Add(new CharacterState { id = c.id, name = c.name });
             m.stash.AddRange(d.tuning.startingEquips);
             m.Normalize(d);
@@ -89,32 +89,51 @@ namespace LostZone.Core
         public Bond GetBond(string a, string b) { var x = FindBond(a, b); if (x == null) { x = new Bond { a = a, b = b }; bonds.Add(x); } return x; }
         public CharacterState Owned(string id) { return characters.Find(c => c.id == id); }
 
-        /// <summary>혼자 교류: 친밀도를 올리고 쿨다운을 건다.</summary>
-        public bool Talk(GameData d, CharacterState c, long now)
+        /// <summary>선물 보관함. Relations.Gifts의 순서대로 개수.</summary>
+        public int[] gifts = new int[0];
+        /// <summary>연회에 초대한 캐릭터 id(최대 2명)</summary>
+        public List<string> guests = new List<string>();
+        public int GiftCount(string id) { int i = Relations.GiftIndex(id); return i < 0 || i >= gifts.Length ? 0 : gifts[i]; }
+        public void AddGift(string id, int n = 1) { int i = Relations.GiftIndex(id); if (i < 0) return; if (gifts.Length < Relations.Gifts.Count) Array.Resize(ref gifts, Relations.Gifts.Count); gifts[i] += n; }
+
+        public bool CanCook(GiftDef g) { return g.food && gold >= g.gold && Mats.Covers(mats, g.mats); }
+        /// <summary>재료와 골드로 음식을 만든다. 음식은 선물이 된다.</summary>
+        public bool Cook(GiftDef g)
         {
-            if (!Relations.CanTalk(d, c, now)) return false;
-            c.affinity += d.tuning.social.talkAffinity; c.talkAt = now; return true;
+            if (!CanCook(g)) return false;
+            gold -= g.gold; for (int m = 0; m < Mats.Count; m++) mats[m] -= g.mats[m]; AddGift(g.id); return true;
         }
-        /// <summary>함께 교류: 두 캐릭터 모두 교류할 수 있어야 한다. 둘의 친밀도와 인연이 오른다.</summary>
-        public bool TalkTogether(GameData d, CharacterState c, string partner, long now)
+        /// <summary>연회 상점: 물건 선물을 골드로 산다.</summary>
+        public bool BuyGift(GiftDef g)
         {
-            var o = Owned(partner); if (o == null || !Relations.Partners(c.id).Contains(partner)) return false;
-            if (!Relations.CanTalk(d, c, now) || !Relations.CanTalk(d, o, now)) return false;
-            Talk(d, c, now); Talk(d, o, now); GetBond(c.id, partner).exp += d.tuning.social.duoBond; return true;
+            if (g.food || gold < g.price) return false;
+            gold -= g.price; AddGift(g.id); return true;
         }
-        /// <summary>전문화 선택. 숙련도 레벨이 모자라면 못 한다. 언제든 바꿀 수 있다.</summary>
-        public bool Specialize(GameData d, CharacterState c, int tier, int pick)
+        /// <summary>초대(최대 2명). 이미 있으면 내보낸다.</summary>
+        public void ToggleGuest(string id)
         {
-            var t = d.tuning.social; if (tier < 0 || tier >= t.specLevels.Length || Relations.MasteryLevel(d, c) < t.specLevels[tier]) return false;
-            c.specs[tier] = pick; return true;
+            if (guests.Remove(id)) return;
+            if (guests.Count >= 2) guests.RemoveAt(0);
+            guests.Add(id);
         }
-        /// <summary>세이브 데이터 저장. 칸이 차 있으면 덮어쓴다.</summary>
-        public void StoreSave(GameData d, CharacterState c, SaveDeck s, int slot)
+        /// <summary>초대한 캐릭터 모두에게 선물 하나를 낸다. 각자 친밀도가 오르고, 인연 쌍이 함께 있으면 인연도 오른다.
+        /// (캐릭터 id, 오른 친밀도)를 돌려준다.</summary>
+        public List<(string who, int gain)> Give(GameData d, string giftId)
         {
-            int max = d.tuning.social.saveSlots; slot = Math.Max(0, Math.Min(max - 1, slot));
-            while (c.saves.Count <= slot && c.saves.Count < max) c.saves.Add(null);
-            c.saves[slot] = s;
+            var r = new List<(string, int)>(); var g = Relations.Gift(giftId); int i = Relations.GiftIndex(giftId);
+            var who = guests.Select(Owned).Where(c => c != null).ToList();
+            if (g == null || who.Count == 0 || i >= gifts.Length || gifts[i] <= 0) return r;
+            gifts[i]--;
+            foreach (var c in who) { int v = Relations.GiftValue(d, c.id, g); c.affinity += v; r.Add((c.id, v)); }
+            if (who.Count == 2 && Relations.IsPair(who[0].id, who[1].id)) GetBond(who[0].id, who[1].id).exp += g.value;
+            return r;
         }
+        /// <summary>세이브 데이터 저장. 같은 스테이지 것이 있으면 바꾼다.</summary>
+        public void StoreSave(CharacterState c, SaveDeck s)
+        {
+            c.saves.RemoveAll(x => x.stage == s.stage); c.saves.Add(s); c.saves.Sort((a, b) => a.stage.CompareTo(b.stage));
+        }
+        public SaveDeck SaveOf(CharacterState c, int stage) { return c.saves.Find(x => x.stage == stage); }
 
         public void Normalize(GameData d)
         {
@@ -123,7 +142,14 @@ namespace LostZone.Core
             if (blueprints == null) blueprints = new List<string>();
             if (known == null) known = new List<string>();
             if (bonds == null) bonds = new List<Bond>();
-            foreach (var c in characters) { if (c.specs == null || c.specs.Length != 3) c.specs = new[] { 0, 0, 0 }; if (c.saves == null) c.saves = new List<SaveDeck>(); c.saves.RemoveAll(x => x == null || x.cards == null || x.cards.Count == 0); }
+            if (gifts == null) gifts = new int[0]; if (gifts.Length < Relations.Gifts.Count) Array.Resize(ref gifts, Relations.Gifts.Count);
+            if (guests == null) guests = new List<string>(); guests.RemoveAll(id => Owned(id) == null);
+            foreach (var c in characters)
+            {
+                if (c.saves == null) c.saves = new List<SaveDeck>();
+                c.saves.RemoveAll(x => x == null || x.cards == null || x.cards.Count == 0);
+                c.saves = c.saves.GroupBy(x => x.stage).Select(g => g.Last()).OrderBy(x => x.stage).ToList(); // 스테이지마다 하나
+            }
             if (research == null) research = "";
             for (int i = 0; i < facilities.Length; i++)
             {

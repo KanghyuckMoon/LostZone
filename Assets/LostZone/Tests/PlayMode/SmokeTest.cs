@@ -85,7 +85,8 @@ public class SmokeTest
             bool em = g.GetComponentsInChildren<Text>().Any(t => t.text == "긴급 탈출했다"); if (em) emergency++;
             yield return Shot(em ? "result_emergency" : g.Run.Hp > 0 ? (run % 3 == 1 ? "result_boss" : "result_escape") : "result_death");
             if (em) { } else if (g.Run.Hp > 0) escapes++; else deaths++;
-            if (g.Run.character.saves.Count == 0 && g.Run.character == g.Meta.characters[0]) { Name("Store save"); yield return Shot("store_save"); Name("Save slot 0"); Assert.AreEqual(1, g.Meta.characters[0].saves.Count); }
+            if (Has("Store save") && g.Meta.SaveOf(g.Run.character, g.Run.stage) == null) { var who = g.Run.character; Name("Store save"); yield return Shot("store_save"); Assert.IsNotNull(g.Meta.SaveOf(who, 0)); }
+            else Assert.IsTrue(!Has("Store save") || g.Meta.Cleared(g.Run.stage), "보스를 잡지 않았는데 세이브 데이터 저장이 보임");
             Press("거점으로");
             yield return null;
             
@@ -105,9 +106,9 @@ public class SmokeTest
         }
         // 면제: 보스를 잡은 1-1을 들어가지 않고 끝낸다. 노력이 없으면 출전도 면제도 못 한다.
         Assert.IsTrue(g.Meta.Cleared(0)); fake += 24 * 3600;
-        Go("출전"); Name("Stage 0"); yield return Shot("stage_select"); Name("Prepare"); yield return Shot("squad_sweep"); int before = g.Meta.stageBoss[0];
-        Assert.AreEqual(1, g.Meta.characters[0].saves.Count, "세이브 데이터가 저장되지 않음"); int effort = g.Meta.effort;
-        Name("Sweep"); yield return Shot("sweep_pick"); Name("Sweep 0"); Assert.AreEqual("Result", g.Screen); yield return Shot("result_sweep"); Assert.GreaterOrEqual(g.Meta.stageBoss[0], before); Assert.AreEqual(effort - 1, g.Meta.effort); Press("거점으로");
+        Assert.IsTrue(g.Meta.characters.Any(c => g.Meta.SaveOf(c, 0) != null), "세이브 데이터가 저장되지 않음");
+        Go("출전"); Name("Stage 0"); yield return Shot("stage_select"); int before = g.Meta.stageBoss[0], effort = g.Meta.effort;
+        Name("Sweep"); yield return Shot("sweep_pick"); Name("Sweep 0"); Assert.AreEqual("Result", g.Screen); yield return Shot("result_sweep"); Assert.AreEqual(before + 1, g.Meta.stageBoss[0]); Assert.AreEqual(effort - 1, g.Meta.effort); Assert.IsFalse(Has("Store save")); Press("거점으로");
         g.Meta.effort = 0; g.Meta.crystals += 100; Go("출전"); Name("Stage 0"); Name("Prepare"); yield return Shot("squad_no_effort"); Assert.IsNull(Find("출전 개시"));
         Name("Refill common"); Assert.AreEqual(g.Data.tuning.growth.commonEffortMax, g.Meta.effort); Assert.IsNotNull(Find("출전 개시"));
         Go("출전"); Name("Chapter 1"); yield return Shot("stage_chapter2"); Name("Home");
@@ -137,10 +138,16 @@ public class SmokeTest
         // 아홉 명이 모두 있을 때의 화면
         foreach (var w in g.Data.characters) if (!g.Meta.characters.Exists(c => c.id == w.id)) g.Meta.characters.Add(new CharacterState { id = w.id, name = w.name });
         Go("캐릭터"); yield return Shot("roster_full"); Name("Portrait 1"); Name("View 4"); yield return Shot("char_cards"); g.Meta.characters[1].rank = 9; Name("View 5"); yield return Shot("char_rank"); Name("Rank up"); Assert.AreEqual(10, g.Meta.characters[1].rank); Name("View 6"); yield return Shot("char_awaken");
-        var c1 = g.Meta.characters[1]; c1.mastery = 70; Name("View 7"); Name("Spec 0-1"); Assert.AreEqual(1, c1.specs[0]); Name("Spec 1-2"); Assert.AreEqual(2, c1.specs[1]); yield return Shot("char_mastery");
-        g.Meta.characters.ForEach(x => x.talkAt = 0); c1.affinity = 20; Name("View 8"); Name("Talk"); Assert.AreEqual(35, c1.affinity); yield return Shot("char_affinity"); Name("Story 0"); yield return Shot("story"); Press("닫기");
-        g.Meta.characters.ForEach(x => x.talkAt = 0); Name("View 9"); Name("Duo 0"); Assert.AreEqual(g.Data.tuning.social.duoBond, g.Meta.bonds.Sum(x => x.exp)); yield return Shot("char_bond");
-        Go("캐릭터"); Name("Portrait 0"); Name("View 10"); yield return Shot("char_save"); Go("캐릭터"); Name("Portrait 1"); Name("View 3");
+        var c1 = g.Meta.characters[1]; c1.mastery = 70; Name("View 7"); yield return Shot("char_mastery");
+        // 연회: 인연 쌍(아린, 도윤)을 초대해 선물을 주고, 요리하고, 산다.
+        Debugs(0); Press("선물 모두 +2"); Press("모든 재료 +10"); Press("골드 +300"); Go("연회");
+        string a0 = g.Meta.characters[0].id, a1 = c1.id; Assert.IsTrue(Relations.IsPair(a0, a1));
+        Name("Guest 0"); Name("Guest 1"); int aff = c1.affinity; Name("Give G05"); Assert.Greater(c1.affinity, aff); Assert.Greater(g.Meta.FindBond(a0, a1).exp, 0); yield return Shot("banquet");
+        Name("Banquet 1"); int food = g.Meta.GiftCount("F01"); Name("Cook F01"); Assert.AreEqual(food + 1, g.Meta.GiftCount("F01")); yield return Shot("banquet_cook");
+        Name("Banquet 2"); int item = g.Meta.GiftCount("G01"); Name("Buy G01"); Assert.AreEqual(item + 1, g.Meta.GiftCount("G01")); yield return Shot("banquet_shop");
+        c1.affinity = 30; g.Meta.GetBond(a0, a1).exp = 25; Name("Banquet 3"); yield return Shot("banquet_story"); Name("Bond story 0"); yield return Shot("story"); Press("닫기");
+        Go("캐릭터"); Name("Portrait 1"); Name("View 8"); yield return Shot("char_affinity");
+        Go("캐릭터"); Name("Portrait 0"); Name("View 9"); yield return Shot("char_save"); Go("캐릭터"); Name("Portrait 1"); Name("View 3");
         yield return Shot("char_deck"); Name("Deck 0"); yield return Shot("deck_pick"); Name("Pool C05"); Assert.AreEqual("C05", g.Meta.characters[1].startDeck[0]);
         Debugs(0); Press("연구 자료 +30"); Go("거점", "연구소"); Name("Side 1"); if (g.Meta.Level(Facility.Lab) < 2) { Name("Facility 0"); Name("Study"); Name("Skip research"); } Assert.AreEqual(2, g.Meta.Level(Facility.Lab));
         Name("Facility 4"); yield return Shot("lab_upgrade"); Name("Study"); Name("Skip research"); Assert.AreEqual(1, g.Meta.Level(Facility.Bench));

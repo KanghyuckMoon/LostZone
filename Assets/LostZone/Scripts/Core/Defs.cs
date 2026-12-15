@@ -315,7 +315,7 @@ namespace LostZone.Core
     {
         /// <summary>데이터 형식 버전. 값이 없던 예전 에셋은 0으로 읽힌다.</summary>
         public int version;
-        public const int CurrentVersion = 11;
+        public const int CurrentVersion = 12;
         public GameTuning tuning = new GameTuning();
         public List<CardDef> cards = new List<CardDef>();
         public List<EquipDef> equips = new List<EquipDef>();
@@ -345,6 +345,8 @@ namespace LostZone.Core
             tuning.growth.researchSkip = d.tuning.growth.researchSkip;
             tuning.emergencyKeepPct = d.tuning.emergencyKeepPct; tuning.emergencyLootPct = d.tuning.emergencyLootPct; tuning.equipLock = d.tuning.equipLock; tuning.facilityMinutes = d.tuning.facilityMinutes;
                 tuning.bossDrops = d.tuning.bossDrops; tuning.bossFirstCrystals = d.tuning.bossFirstCrystals;
+                // 12: 연회(선물, 음식), 숙련도는 고유 카드 수치, 정신 피해 제거
+                tuning.social = d.tuning.social;
                 // 11: 숙련도, 친밀도, 인연, 세이브 데이터, 재료 랭크
                 tuning.social = d.tuning.social; tuning.despair.matExtra = d.tuning.despair.matExtra;
                 // 10: 부위마다 1~6랭크, 장비 랭크업, 스테이지별 드롭 랭크

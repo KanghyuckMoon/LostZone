@@ -11,7 +11,7 @@ namespace LostZone.Game
     /// <summary>거점. 모바일 수집형 게임처럼 로비에서 들어가고, 한 화면에는 한 가지만 보인다.</summary>
     public partial class GameRoot
     {
-        static readonly string[] Dock = { "캐릭터", "거점", "상점", "모집", "퀘스트" };
+        static readonly string[] Dock = { "캐릭터", "거점", "연회", "상점", "모집", "퀘스트" };
         public string Tab { get; private set; } = "로비";
         int selChar, selStage;
         bool confirmReset;
@@ -38,6 +38,7 @@ namespace LostZone.Game
                 case "연구소": return new[] { "notes", "crystal" };
                 case "상세": return View("char") == 1 ? new[] { "orb" } : View("char") == 5 ? new[] { "seal" } : new string[0];
                 case "출전": case "편성": return new[] { "crystal" };
+                case "연회": return new[] { "gold" };
                 default: return new string[0];
             }
         }
@@ -68,6 +69,7 @@ namespace LostZone.Game
                 case "상점": ShopPage(p); break;
                 case "모집": GachaPage(p); break;
                 case "퀘스트": QuestPage(p); break;
+                case "연회": BanquetPage(p); break;
                 case "출전": StagePage(p); break;
                 case "편성": SquadPage(p); break;
                 case "디버그": DebugPage(p); break;
@@ -159,11 +161,11 @@ namespace LostZone.Game
 
             for (int i = 0; i < Dock.Length; i++)
             {
-                var t = Dock[i]; float x = 40 + i * 371;
-                Ui.Button(p, x, 925, 356, 125, "", () => ShowHub(t), Glass).name = "Dock " + t;
-                DockIcon(p, x + 92, 987, 64, t);
-                Ui.Label(p, x + 150, 925, 190, 125, t, 33, null, TextAnchor.MiddleLeft, true);
-                if (Alert(t)) Red(p, x + 338, 940);
+                var t = Dock[i]; float x = 40 + i * 309;
+                Ui.Button(p, x, 925, 296, 125, "", () => ShowHub(t), Glass).name = "Dock " + t;
+                DockIcon(p, x + 76, 987, 60, t);
+                Ui.Label(p, x + 128, 925, 165, 125, t, 33, null, TextAnchor.MiddleLeft, true);
+                if (Alert(t)) Red(p, x + 278, 940);
             }
         }
 
@@ -176,6 +178,7 @@ namespace LostZone.Game
                 case "상점": Ui.Disc(p, cx, cy - s * 0.2f, s * 0.5f, Ui.Gold); Ui.Disc(p, cx, cy - s * 0.2f, s * 0.32f, Ui.Hex(0x1a1f2b)); Ui.Round(p, cx - s * 0.42f, cy - s * 0.18f, s * 0.84f, s * 0.66f, Ui.Gold); break;
                 case "모집": Gem(p, cx, cy, s * 0.66f, Ui.Hex(0x8a5ac0)); Gem(p, cx, cy, s * 0.66f, new Color(0.79f, 0.6f, 0.94f, 0.8f), 0); Ui.Disc(p, cx, cy, s * 0.3f, Color.white); break;
                 case "퀘스트": Glyph(p, cx, cy, s, "notes"); break;
+                case "연회": Ui.Round(p, cx - s * 0.46f, cy, s * 0.92f, s * 0.3f, Ui.Hex(0xd8c8a8)); Ui.Disc(p, cx, cy - s * 0.02f, s * 0.8f, Ui.Hex(0xe07a9a)); Ui.Disc(p, cx, cy - s * 0.02f, s * 0.5f, Ui.Hex(0xf0b0c0)); break;
                 case "제작": Ui.Round(p, cx - s * 0.44f, cy - s * 0.44f, s * 0.88f, s * 0.36f, Ui.Hex(0xa9afbb)); Ui.Round(p, cx - s * 0.1f, cy - s * 0.2f, s * 0.2f, s * 0.72f, Ui.Hex(0x9a6a40)); break;
                 case "개조": Ui.Disc(p, cx, cy, s * 0.9f, Ui.Hex(0xb07ae0)); for (int i = 0; i < 4; i++) Gem(p, cx, cy, s * 0.72f, Ui.Hex(0xb07ae0), i * 22.5f); Ui.Disc(p, cx, cy, s * 0.4f, Ui.Hex(0x1a1f2b)); break;
                 case "연구소": Ui.Box(p, cx - s * 0.12f, cy - s * 0.48f, s * 0.24f, s * 0.4f, Ui.Hex(0xbfe6ee)); Ui.Disc(p, cx, cy + s * 0.14f, s * 0.74f, Ui.Hex(0xbfe6ee)); Ui.Disc(p, cx, cy + s * 0.2f, s * 0.56f, Ui.Hex(0x3fa8b8)); break;
@@ -271,6 +274,13 @@ namespace LostZone.Game
             Ui.Label(p, 1300, 270, 260, 50, "장비 드롭 " + Ui.Rank(cur.gearRank) + "까지", 22, Ui.Dim);
             Ui.Label(p, 1560, 270, 300, 50, ShortName(Sel) + " 전투력 " + Ui.Tag(s0 > Meta.unlockedStage ? Ui.Dim : cp >= cur.recommendCp ? Ui.Good : Ui.Bad, cp.ToString("N0")), 22, null, TextAnchor.MiddleRight);
             BossPrize(p, 1270, 340, s0);
+            bool canSweep = Meta.Cleared(s0) && s0 <= Meta.unlockedStage;
+            if (canSweep)
+            {
+                int savers = Meta.characters.Count(x => Meta.SaveOf(x, s0) != null);
+                Ui.Button(p, 1300, 760, 560, 110, "면제  " + Ui.Tag(Ui.Dim, "<size=20>" + (savers > 0 ? "세이브 데이터 " + savers + "명" : "세이브 데이터 없음") + "</size>"), () => ShowSweepPick(s0), Ui.Hex(0x4a6a9a), savers > 0, 34).name = "Sweep";
+            }
+            else if (Meta.Cleared(s0) == false && s0 <= Meta.unlockedStage) Ui.Label(p, 1300, 770, 560, 90, "보스까지 쓰러뜨리면 면제할 수 있다", 21, Ui.Dim, TextAnchor.MiddleCenter);
             Ui.Button(p, 1300, 900, 560, 120, "출전 준비", () => ShowHub("편성"), Deployed, s0 <= Meta.unlockedStage, 38).name = "Prepare";
         }
 
@@ -309,7 +319,6 @@ namespace LostZone.Game
                 Ui.Label(p, 1180, 488, 500, 40, "공용 노력이 없어 출전할 수 없다", 21, Ui.Bad, TextAnchor.MiddleRight);
                 Ui.Button(p, 1690, 484, 190, 44, "공용 충전 " + Ui.Tag(Crystal, G.commonEffortRefill.ToString()), () => { if (Meta.RefillEffort(Data, null)) { Save(); ShowHub("편성", "공용 노력을 채웠다"); } }, Glass, Meta.crystals >= G.commonEffortRefill, 19).name = "Refill common";
             }
-            if (cleared) Ui.Button(p, 1430, 530, 450, 64, c.saves.Count == 0 ? "면제  " + Ui.Tag(Ui.Dim, "<size=19>세이브 데이터가 없다</size>") : "면제  " + Ui.Tag(Ui.Dim, "<size=19>세이브 데이터로 자동 전투</size>"), ShowSweepPick, Ui.Hex(0x4a6a9a), can && c.saves.Count > 0, 26).name = "Sweep";
             Ui.Button(p, 1430, 605, 450, 155, can ? "출전 개시" : "노력 부족", Deploy, Deployed, can, 46).name = "Deploy";
             int n = Meta.characters.Count; const float w = 210; var row = Scroll(p, "squad", 30, 795, 1860, 250, n * (w + 14) + 20, true);
             for (int i = 0; i < n; i++)
@@ -336,6 +345,7 @@ namespace LostZone.Game
                 Cheat("골드 +300", () => Meta.gold += 300);
                 Cheat("크리스탈 +1,500", () => Meta.crystals += 1500);
                 Cheat("모든 재료 +10", () => { for (int m = 0; m < Mats.Count; m++) Meta.mats[m] += 10; });
+                Cheat("선물 모두 +2", () => { foreach (var g in Relations.Gifts) Meta.AddGift(g.id, 2); });
                 Cheat("연구 자료 +30", () => Meta.notes += 30);
                 Cheat("경험치 구슬 +20", () => Meta.orbs += 20);
                 Cheat("승급 코인 +5 (모두)", () => Meta.characters.ForEach(c => c.coins += 5));
@@ -368,42 +378,34 @@ namespace LostZone.Game
         }
 
         /// <summary>면제: 보스까지 클리어한 스테이지를 들어가지 않고 끝낸다. 노력은 출전과 같이 쓴다.</summary>
-        void ShowSweepPick()
+        /// <summary>면제: 그 스테이지 세이브 데이터가 있는 캐릭터를 골라 실패 없이 보상만 받는다. 노력은 출전과 같이 쓴다.</summary>
+        void ShowSweepPick(int stage)
         {
-            var c = Sel; var r = Popup("면제할 세이브 데이터", 1100, 760);
-            Ui.Label(r, 40, 90, 1020, 60, "일반 전투 3, 위험 전투 2, 보스를 이 덱으로 자동으로 싸운다. 지면 거기서 멈추고 이긴 만큼만 받는다.", 21, Ui.Dim, TextAnchor.UpperLeft);
-            for (int i = 0; i < c.saves.Count; i++)
+            var who = Meta.characters.Where(x => Meta.SaveOf(x, stage) != null).ToList(); Meta.RegenEffort(Data);
+            var r = Popup("면제  " + StageName(stage), 1100, 300 + Mathf.Max(1, who.Count) * 150);
+            Ui.Label(r, 40, 90, 1020, 60, "들어가지 않고 일반 전투 3번, 위험 전투 2번, 보스 장비를 받는다. 노력은 출전과 같이 쓴다.", 21, Ui.Dim, TextAnchor.UpperLeft);
+            for (int i = 0; i < who.Count; i++)
             {
-                int k = i; var s = c.saves[i]; float y = 160 + i * 185;
-                Ui.Round(r, 35, y, 1030, 170, Ui.Panel);
-                Ui.Label(r, 60, y + 12, 700, 44, "<b>" + (i + 1) + ". " + StageName(s.stage) + "</b>   카드 " + s.cards.Count + "장   가치 " + Ui.Tag(Ui.Gold, s.value.ToString()), 24, null);
-                var names = s.cards.Select(id => { var d = Data.Card(id); return d == null ? id : d.name; }).ToList();
-                Ui.Label(r, 60, y + 60, 700, 100, string.Join(", ", names.Take(9)) + (names.Count > 9 ? " 외 " + (names.Count - 9) : ""), 18, Ui.Dim, TextAnchor.UpperLeft);
-                Ui.Button(r, 800, y + 40, 240, 90, "이 덱으로", () => { CloseOverlay(); Sweep(k); }, Ui.Hex(0x4a6a9a), true, 26).name = "Sweep " + i;
+                var c = who[i]; var s = Meta.SaveOf(c, stage); float y = 160 + i * 150; bool can = Meta.CanDeploy(Data, c);
+                Ui.Round(r, 35, y, 1030, 135, Ui.Panel);
+                Ui.Label(r, 60, y + 12, 700, 44, "<b>" + ShortName(c) + "</b>   세이브 가치 " + Ui.Tag(Ui.Gold, s.value.ToString()) + "   카드 " + s.cards.Count + "장", 25, null);
+                Ui.Label(r, 60, y + 62, 700, 44, "노력 " + Ui.Tag(c.effort > 0 ? Ui.Gold : Ui.Bad, c.effort + " / " + G.effortMax) + "   공용 " + Ui.Tag(Meta.effort > 0 ? Ui.Gold : Ui.Bad, Meta.effort + " / " + G.commonEffortMax), 22, null);
+                int k = Meta.characters.IndexOf(c);
+                Ui.Button(r, 800, y + 25, 240, 85, can ? "면제한다" : "노력 부족", () => { CloseOverlay(); Sweep(k, stage); }, Ui.Hex(0x4a6a9a), can, 26).name = "Sweep " + i;
             }
         }
 
-        void Sweep(int slot)
+        void Sweep(int who, int stage)
         {
-            if (!Meta.Cleared(selStage) || slot >= Sel.saves.Count) return;
-            if (!Meta.SpendEffort(Data, Sel)) { ShowHub("편성", "노력이 부족하다"); return; }
-            Run = new RunState(Data, Sel, selStage, ForcedSeed ?? Environment.TickCount, Meta);
-            bool won = Run.Sweep(Sel.saves[slot]);
-            FinishRun(true, won, won ? "면제 완료" : "면제 중단", sweep: true);
+            var c = Meta.characters[who];
+            if (!Meta.Cleared(stage) || Meta.SaveOf(c, stage) == null) return;
+            if (!Meta.SpendEffort(Data, c)) { ShowHub("출전", "노력이 부족하다"); return; }
+            selChar = who; selStage = stage;
+            Run = new RunState(Data, c, stage, ForcedSeed ?? Environment.TickCount, Meta);
+            Run.Sweep();
+            FinishRun(true, true, "면제 완료", sweep: true);
         }
 
-        /// <summary>결과 화면에서 이번 판의 덱을 세이브 데이터로 저장한다.</summary>
-        void ShowStoreSave(CharacterState c, SaveDeck s)
-        {
-            var t = Data.tuning.social; var r = Popup("세이브 데이터 저장", 1000, 640);
-            Ui.Label(r, 40, 90, 920, 50, "카드 " + s.cards.Count + "장, 가치 " + s.value + ". 어느 칸에 저장할까?", 24, null);
-            for (int i = 0; i < t.saveSlots; i++)
-            {
-                int k = i; var old = i < c.saves.Count ? c.saves[i] : null; float y = 160 + i * 140;
-                Ui.Button(r, 40, y, 920, 120, (i + 1) + ".  " + (old == null ? Ui.Tag(Ui.Good, "빈 칸") : StageName(old.stage) + "   가치 " + old.value + Ui.Tag(Ui.Bad, "   덮어쓴다")), () =>
-                { Meta.StoreSave(Data, c, s, k); Save(); CloseOverlay(); savedNote.text = Ui.Tag(Ui.Good, "세이브 데이터 " + (k + 1) + "번에 저장했다"); }, Ui.Panel, true, 24, TextAnchor.MiddleLeft).name = "Save slot " + i;
-            }
-        }
         Text savedNote;
 
         /// <summary>스테이지 어디서나 쓸 수 있다. 확인을 받은 뒤 가진 것의 일부만 챙겨 나간다.</summary>
@@ -421,13 +423,14 @@ namespace LostZone.Game
 
         void FinishRun(bool escaped, bool boss, string headline, bool emergency = false, bool sweep = false)
         {
-            var snapshot = sweep ? null : Run.Snapshot(); var runner = Run.character; int sweepFights = Run.sweepFights;
+            var snapshot = sweep || !boss ? null : Run.Snapshot(); var runner = Run.character; int stageNo = Run.stage; // 세이브 데이터는 보스를 잡았을 때만
             var dropped = emergency ? Run.Abandon() : new List<string>();
             PlayLog("run", boss ? "boss" : emergency ? "emergency" : escaped ? "burrow" : "death", escaped ? "escape" : "death");
             string studying = Meta.ResearchName(Data); int coinsBefore = Run.character.coins; auto = false;
             var loot = new List<(string kind, int count)>(); string kept = escaped ? "" : Run.Kept; bool saved = false;
             foreach (var e in escaped ? Run.loot : Run.equipped.Where(e => e != null).Concat(Run.loot)) { if (!saved && kept != "" && e.id == kept) { saved = true; continue; } loot.Add(("e" + e.id, 0)); }
             if (Run.blueprints.Count > 0) loot.Add(("bp", Run.blueprints.Count));
+            if (escaped) foreach (var gid in Run.gifts) loot.Add(("g" + gid, 0));
             if (Run.gold > 0) loot.Add(("gold", Run.gold));
             if (Run.orbs > 0) loot.Add(("orb", Run.orbs));
             if (Run.notes > 0) loot.Add(("notes", Run.notes));
@@ -444,7 +447,7 @@ namespace LostZone.Game
             else { Run.Die(Meta); if (kept != "") news.Add(Ui.Tag(Ui.Gold, "잠근 장비는 지켰다: " + Data.Equip(kept).name)); }
             if (Run.accountUp > 0) news.Add(Ui.Tag(Crystal, "계정 레벨 " + Meta.accountLevel + " 달성   크리스탈 +" + Run.accountUp * G.accountLevelCrystals));
             if (studying != "" && !Meta.Researching) news.Add(Ui.Tag(Ui.Accent, "연구 완료: " + studying));
-            if (sweep) news.Insert(0, boss ? Ui.Tag(Ui.Good, "세이브 데이터로 보스까지 모두 이겼다") : Ui.Tag(Ui.Bad, sweepFights + "번째 전투에서 졌다. 이긴 " + Math.Max(0, sweepFights - 1) + "번의 보상만 받는다"));
+            if (sweep) news.Insert(0, Ui.Tag(Ui.Good, ShortName(Run.character) + "의 세이브 데이터로 면제했다"));
             Save();
 
             var p = NewScreen("Result");
@@ -458,7 +461,13 @@ namespace LostZone.Game
             if (loot.Count == 0) Ui.Label(p, 805, 300, 1000, 80, "없음", 28, Ui.Dim);
             for (int i = 0; i < news.Count; i++) Ui.Label(p, 805, 600 + i * 58, 1050, 54, news[i], 29);
             savedNote = Ui.Label(p, 805, 860, 600, 44, "", 22, null);
-            if (snapshot != null && snapshot.cards.Count > 0) Ui.Button(p, 805, 910, 520, 110, "세이브 데이터 저장", () => ShowStoreSave(runner, snapshot), Ui.Hex(0x4a6a9a), true, 30).name = "Store save";
+            if (snapshot != null && snapshot.cards.Count > 0)
+            {
+                bool had = Meta.SaveOf(runner, stageNo) != null;
+                Button sb = null;
+                sb = Ui.Button(p, 805, 910, 560, 110, had ? "세이브 데이터 덮어쓰기" : "세이브 데이터 저장", () => { Meta.StoreSave(runner, snapshot); Save(); savedNote.text = Ui.Tag(Ui.Good, StageName(stageNo) + " 세이브 데이터를 저장했다"); sb.interactable = false; }, Ui.Hex(0x4a6a9a), true, 30);
+                sb.name = "Store save";
+            }
             Ui.Button(p, 1430, 910, 430, 110, "거점으로", ShowHub, Ui.Primary, true, 36);
         }
     }

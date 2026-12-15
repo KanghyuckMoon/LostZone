@@ -25,19 +25,32 @@ namespace LostZone.Core
         /// <summary>숙련도 레벨 1~10에 필요한 누적 경험. 전투 승리 +1, 보스 +5.</summary>
         public int[] masteryExp = { 5, 12, 22, 35, 50, 70, 95, 125, 160, 200 };
         public int masteryPerWin = 1, masteryPerBoss = 5;
-        /// <summary>전문화가 열리는 숙련도 레벨과 단계별 보너스(위력 쪽, 내구도 쪽 중 하나)</summary>
-        public int[] specLevels = { 3, 6, 10 }, specPower = { 1, 1, 2 }, specDurability = { 2, 3, 4 };
-        /// <summary>친밀도 레벨 1~10에 필요한 누적 경험</summary>
+        /// <summary>숙련도 레벨마다 고유 카드 내구도 +1, masteryPowerEvery 레벨마다 고유 카드 위력 +1</summary>
+        public int masteryDurability = 1, masteryPowerEvery = 3;
+        /// <summary>친밀도 레벨 1~10에 필요한 누적 경험. 연회에서 선물을 줄 때만 오른다.</summary>
         public int[] affinityExp = { 10, 25, 45, 70, 100, 140, 190, 250, 320, 400 };
-        public int talkAffinity = 15, deployAffinity = 3, talkMinutes = 240, affinityHp = 2, affinityDurEvery = 5;
+        public int affinityHp = 2, affinityDurEvery = 5;
         public int[] storyLevels = { 2, 5, 8 };
-        /// <summary>인연 레벨 1~5에 필요한 누적 경험. 함께 교류할 때마다 +duoBond.</summary>
+        /// <summary>인연 레벨 1~5에 필요한 누적 경험. 인연 쌍을 함께 초대해 선물하면 선물 값만큼 오른다.</summary>
         public int[] bondExp = { 20, 50, 90, 140, 200 };
-        public int duoBond = 20, mentalPerBond = 4, mentalMax = 60;
         public int[] bondStoryLevels = { 1, 3, 5 };
-        public int saveSlots = 3;
-        /// <summary>절망 등급 적과 마주칠 때 받는 정신 피해(본체 체력)</summary>
-        public int despairMental = 4;
+        /// <summary>시작 덱에 넣으려면 필요한 인연 레벨(카드 성급 4, 5, 6). 그 캐릭터의 인연 중 가장 높은 레벨로 본다.</summary>
+        public int[] deckBondLevel = { 1, 3, 5 };
+        /// <summary>좋아하는 선물은 친밀도가 이만큼(%) 오른다</summary>
+        public int likedPct = 150;
+        /// <summary>전투에서 선물이 떨어질 확률(%): 일반, 위험, 절망</summary>
+        public int[] giftDrop = { 3, 8, 15 };
+    }
+
+    /// <summary>선물. 음식은 연회에서 재료로 만들고, 물건은 전투에서 얻거나 연회 상점에서 산다.</summary>
+    public class GiftDef
+    {
+        public string id, name, text;
+        public bool food;
+        public int star, value, price;
+        /// <summary>음식 레시피: 재료 id와 개수, 골드</summary>
+        public int[] mats = new int[Mats.Count];
+        public int gold;
     }
 
     public static class Relations
@@ -53,47 +66,69 @@ namespace LostZone.Core
             int from = l == 0 ? 0 : table[l - 1]; return (exp - from, table[l] - from);
         }
 
-        // ---------- 숙련도 전문화 ----------
-        static readonly Dictionary<string, (Keyword k, string name)> focus = new Dictionary<string, (Keyword, string)>
-        {
-            { "H1", (Keyword.None, "고유") }, { "H2", (Keyword.Taunt, "도발") }, { "H3", (Keyword.Windfury, "질풍") },
-            { "H4", (Keyword.Battlecry, "함성") }, { "H5", (Keyword.Deathrattle, "메아리") }, { "H6", (Keyword.Shield, "보호막") },
-            { "H7", (Keyword.Rally, "집결") }, { "H8", (Keyword.None, "고유") }, { "H9", (Keyword.Reborn, "환생") },
-        };
-        public static string FocusName(string id) { return focus.TryGetValue(id, out var f) ? f.name : "고유"; }
-        /// <summary>전문화가 붙는 카드: 그 캐릭터 시너지 키워드를 가진 고유 카드(키워드가 없으면 고유 카드 전부)</summary>
-        public static bool IsFocus(string id, CardInstance c)
-        {
-            if (!c.def.unique) return false;
-            var k = focus.TryGetValue(id, out var f) ? f.k : Keyword.None;
-            return k == Keyword.None || c.def.keywords.HasFlag(k);
-        }
-        public static int SpecPower(GameData d, CharacterState c) { return Spec(d, c, 1, d.tuning.social.specPower); }
-        public static int SpecDurability(GameData d, CharacterState c) { return Spec(d, c, 2, d.tuning.social.specDurability); }
-        static int Spec(GameData d, CharacterState c, int pick, int[] v)
-        {
-            var t = d.tuning.social; int lv = MasteryLevel(d, c), n = 0;
-            for (int i = 0; i < t.specLevels.Length && i < c.specs.Length; i++) if (lv >= t.specLevels[i] && c.specs[i] == pick) n += v[i];
-            return n;
-        }
+        // ---------- 숙련도: 고유 카드 수치 ----------
+        public static int MasteryDurability(GameData d, CharacterState c) { return MasteryLevel(d, c) * d.tuning.social.masteryDurability; }
+        public static int MasteryPower(GameData d, CharacterState c) { return MasteryLevel(d, c) / Math.Max(1, d.tuning.social.masteryPowerEvery); }
 
         // ---------- 친밀도 ----------
         public static int AffinityHp(GameData d, CharacterState c) { return d.tuning.social.affinityHp * AffinityLevel(d, c); }
         public static int AffinityDurability(GameData d, CharacterState c) { return AffinityLevel(d, c) / Math.Max(1, d.tuning.social.affinityDurEvery); }
-        public static long TalkReadyAt(GameData d, CharacterState c) { return c.talkAt + d.tuning.social.talkMinutes * 60L; }
-        public static bool CanTalk(GameData d, CharacterState c, long now) { return now >= TalkReadyAt(d, c); }
 
         // ---------- 인연 ----------
         public static readonly (string a, string b)[] Pairs =
         {
             ("H1", "H2"), ("H1", "H3"), ("H2", "H6"), ("H3", "H7"), ("H4", "H6"), ("H4", "H9"), ("H5", "H8"), ("H5", "H9"), ("H7", "H8"),
         };
+        public static bool IsPair(string a, string b) { return Pairs.Any(p => (p.a == a && p.b == b) || (p.a == b && p.b == a)); }
         public static IEnumerable<string> Partners(string id) { return Pairs.Where(p => p.a == id || p.b == id).Select(p => p.a == id ? p.b : p.a); }
-        public static int Mental(GameData d, MetaState m, CharacterState c)
+        public static int TopBond(GameData d, MetaState m, CharacterState c) { return Partners(c.id).Select(o => BondLevel(d, m.FindBond(c.id, o))).DefaultIfEmpty(0).Max(); }
+        /// <summary>시작 덱에 넣는 데 필요한 인연 레벨. 0이면 조건 없음.</summary>
+        public static int DeckBondNeed(GameData d, CardDef card)
         {
-            var t = d.tuning.social;
-            return Math.Min(t.mentalMax, Partners(c.id).Sum(o => BondLevel(d, m.FindBond(c.id, o))) * t.mentalPerBond);
+            var t = d.tuning.social.deckBondLevel; int i = card.star - 4;
+            return i < 0 ? 0 : t[Math.Min(i, t.Length - 1)];
         }
+        public static bool DeckUnlocked(GameData d, MetaState m, CharacterState c, CardDef card) { return TopBond(d, m, c) >= DeckBondNeed(d, card); }
+
+        // ---------- 선물과 음식 ----------
+        static GiftDef Item(string id, string name, int star, int value, int price, string text) { return new GiftDef { id = id, name = name, star = star, value = value, price = price, text = text }; }
+        static GiftDef Food(string id, string name, int star, int value, int gold, string text, params (int mat, int n)[] cost)
+        {
+            var g = new GiftDef { id = id, name = name, star = star, value = value, gold = gold, text = text, food = true };
+            foreach (var (m, n) in cost) g.mats[m] += n;
+            return g;
+        }
+        static int Beast(int g) { return Mats.Id(MatLine.Beast, g); }
+        static int Fabric(int g) { return Mats.Id(MatLine.Fabric, g); }
+        public static readonly List<GiftDef> Gifts = new List<GiftDef>
+        {
+            Item("G01", "낡은 오르골", 1, 10, 60, "태엽을 감으면 끊어질 듯한 노래가 나온다"),
+            Item("G02", "손질한 빗", 1, 10, 60, "야수의 털을 고르는 빗"),
+            Item("G03", "야수 장난감", 2, 18, 140, "질긴 가죽을 꼬아 만든 공"),
+            Item("G04", "은빛 목걸이", 2, 18, 140, "폐허에서 주운 작은 펜던트"),
+            Item("G05", "오래된 지도", 3, 30, 300, "무너지기 전 도시의 지도"),
+            Item("G06", "별빛 랜턴", 3, 30, 300, "꺼지지 않는 심층의 불빛"),
+            Food("F01", "육포", 1, 10, 10, "질긴 가죽을 말려 만든 간식", (Beast(0), 3)),
+            Food("F02", "힘줄 스튜", 2, 18, 20, "오래 끓여 부드러운 스튜", (Beast(1), 2), (Beast(0), 2)),
+            Food("F03", "주먹밥 꾸러미", 1, 12, 15, "천에 싸서 들고 다니는 도시락", (Beast(0), 2), (Fabric(0), 1)),
+            Food("F04", "송곳니 뼈 국물", 3, 26, 30, "뼈를 우려낸 진한 국물", (Beast(2), 2), (Beast(1), 1)),
+            Food("F05", "모둠 꼬치", 3, 28, 30, "여러 고기를 번갈아 꿴 꼬치", (Beast(0), 2), (Beast(1), 1), (Beast(2), 1)),
+            Food("F06", "변이 심장 구이", 4, 38, 40, "한 입이면 기운이 솟는다", (Beast(3), 1), (Beast(1), 2)),
+            Food("F07", "심층 만찬", 5, 55, 60, "연회의 주인공이 되는 요리", (Beast(3), 2), (Mats.Core, 1)),
+        };
+        public static GiftDef Gift(string id) { return Gifts.Find(g => g.id == id); }
+        public static int GiftIndex(string id) { return Gifts.FindIndex(g => g.id == id); }
+        /// <summary>캐릭터마다 좋아하는 선물</summary>
+        static readonly Dictionary<string, string[]> likes = new Dictionary<string, string[]>
+        {
+            { "H1", new[] { "G05", "F03" } }, { "H2", new[] { "F02", "G03" } }, { "H3", new[] { "F05", "G06" } },
+            { "H4", new[] { "G01", "F04" } }, { "H5", new[] { "G05", "G04" } }, { "H6", new[] { "G04", "F01" } },
+            { "H7", new[] { "F06", "G02" } }, { "H8", new[] { "G03", "G01" } }, { "H9", new[] { "G06", "F07" } },
+        };
+        public static bool Likes(string who, string gift) { return likes.TryGetValue(who, out var l) && l.Contains(gift); }
+        public static IEnumerable<string> Liked(string who) { return likes.TryGetValue(who, out var l) ? l : new string[0]; }
+        /// <summary>그 캐릭터가 이 선물로 얻는 친밀도</summary>
+        public static int GiftValue(GameData d, string who, GiftDef g) { return Likes(who, g.id) ? g.value * d.tuning.social.likedPct / 100 : g.value; }
 
         // ---------- 스토리 ----------
         public static readonly Dictionary<string, string[]> Personal = new Dictionary<string, string[]>

@@ -39,8 +39,6 @@ namespace LostZone.Core
         public bool mulliganAvailable;
         public List<BattleEvent> events = new List<BattleEvent>();
         public bool record = true;
-        /// <summary>절망과 마주쳐 받은 정신 피해</summary>
-        public int mindHurt;
 
         readonly Rng rng;
         readonly List<CardInstance> pile = new List<CardInstance>();
@@ -61,7 +59,6 @@ namespace LostZone.Core
             foreach (var c in run.AllCards) { c.ClearBattleState(); c.shield = c.Has(Keyword.Shield) || HowlShieldReady(c); }
             for (int i = 0; i < Slots; i++) SpawnEnemy(i);
             run.FillDeck();
-            if (enemy.tier == EnemyTier.Despair) mindHurt = run.HurtMind(T.social.despairMental); // 절망은 마주치기만 해도 정신을 깎는다
             pile.AddRange(run.Usable);
             rng.Shuffle(pile);
             var first = pile.Find(c => c.def.effect == CardEffect.FirstHand);

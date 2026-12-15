@@ -664,8 +664,7 @@ public class RuleTests
     {
         var m = MetaState.New(d); var c = m.characters[0]; Assert.IsFalse(m.Cleared(0)); c.level = 30; c.rank = 20;
         new RunState(d, c, 0, 1, m).Escape(m, true); Assert.IsTrue(m.Cleared(0)); Assert.AreEqual(1, c.coins);
-        m.StoreSave(d, c, new RunState(d, c, 0, 1, m).Snapshot(), 0);
-        int stash = m.stash.Count, crystals = m.crystals; var r = new RunState(d, c, 0, 2, m); Assert.IsTrue(r.Sweep(c.saves[0]));
+        int stash = m.stash.Count, crystals = m.crystals; var r = new RunState(d, c, 0, 2, m); r.Sweep();
         Assert.AreEqual(0, r.crystals); Assert.Greater(r.gold, 0); Assert.GreaterOrEqual(r.loot.Count, d.tuning.bossDrops);
         r.Escape(m, true); Assert.GreaterOrEqual(m.stash.Count, stash + d.tuning.bossDrops); Assert.AreEqual(2, m.stageBoss[0]);
     }
@@ -685,7 +684,7 @@ public class RuleTests
         var m = MetaState.New(d); m.version = 2; m.stageBoss = new[] { 1, 1, 0 }; m.unlockedStage = 2; m.seals = 6; m.effort = -1;
         m.Normalize(d);
         Assert.AreEqual(30, m.stageBoss.Length); Assert.IsTrue(m.Cleared(0)); Assert.IsTrue(m.Cleared(10)); Assert.IsFalse(m.Cleared(1)); Assert.AreEqual(20, m.unlockedStage);
-        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(5, m.version); Assert.AreEqual(10, m.effort);
+        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(6, m.version); Assert.AreEqual(10, m.effort);
     }
 
     [Test] public void 장비는_캐릭터의_랭크만_끼고_6칸을_채우면_랭크업한다()
@@ -711,43 +710,61 @@ public class RuleTests
         Assert.IsTrue(late.RollReward(boss).equips.All(e => e.star >= 5));
     }
 
-    [Test] public void 세이브_데이터는_덱을_그대로_되살리고_면제에_지면_거기서_멈춘다()
+    [Test] public void 세이브_데이터는_스테이지마다_하나이고_덱을_그대로_되살린다()
     {
         var m = MetaState.New(d); var c = m.characters[0]; var r = new RunState(d, c, 0, 1, m);
         r.AddCard(d.cards.First(x => !x.unique && x.star >= 3)); r.deck[0].upgrade = 2;
         var s = r.Snapshot(); Assert.AreEqual(r.deck.Count + r.waiting.Count, s.cards.Count); Assert.AreEqual(r.deck.Concat(r.waiting).Sum(x => x.def.star + x.upgrade), s.value);
         var back = new RunState(d, c, 0, 5, m); back.LoadSave(s);
         CollectionAssert.AreEqual(s.cards, back.deck.Concat(back.waiting).Select(x => x.def.id).ToList()); Assert.AreEqual(2, back.deck[0].upgrade);
-        for (int i = 0; i < 4; i++) m.StoreSave(d, c, s, i); Assert.AreEqual(d.tuning.social.saveSlots, c.saves.Count);
-        var weak = new RunState(d, c, 29, 3, m); Assert.IsFalse(weak.Sweep(new SaveDeck { cards = { "C01" }, ups = { 0 } })); Assert.AreEqual(1, weak.sweepFights); Assert.AreEqual(0, weak.loot.Count);
+        m.StoreSave(c, s); m.StoreSave(c, new RunState(d, c, 0, 9, m).Snapshot()); m.StoreSave(c, new RunState(d, c, 3, 9, m).Snapshot());
+        Assert.AreEqual(2, c.saves.Count); Assert.AreNotSame(s, m.SaveOf(c, 0)); Assert.IsNotNull(m.SaveOf(c, 3)); Assert.IsNull(m.SaveOf(c, 1));
     }
 
-    [Test] public void 숙련도_전문화는_시너지_고유_카드에만_붙는다()
+    [Test] public void 다음_스테이지는_개구멍이나_보스로_탈출해야_열린다()
     {
-        var m = MetaState.New(d); var c = m.characters.Find(x => x.id == "H2") ?? new CharacterState { id = "H2" };
-        if (!m.characters.Contains(c)) m.characters.Add(c);
-        Assert.IsFalse(m.Specialize(d, c, 0, 1)); c.mastery = d.tuning.social.masteryExp[2]; Assert.AreEqual(3, Relations.MasteryLevel(d, c));
-        var before = new RunState(d, c, 0, 1); Assert.IsTrue(m.Specialize(d, c, 0, 2)); Assert.IsFalse(m.Specialize(d, c, 1, 2));
-        var after = new RunState(d, c, 0, 1);
+        var m = MetaState.New(d); var c = m.characters[0];
+        new RunState(d, c, 0, 1, m).Die(m); Assert.AreEqual(0, m.unlockedStage);
+        var e = new RunState(d, c, 0, 1, m); e.Abandon(); e.Escape(m, false, true); Assert.AreEqual(0, m.unlockedStage);
+        new RunState(d, c, 0, 1, m).Escape(m, false); Assert.AreEqual(1, m.unlockedStage); Assert.IsFalse(m.Cleared(0));
+        new RunState(d, c, 1, 1, m).Escape(m, true); Assert.AreEqual(2, m.unlockedStage); Assert.IsTrue(m.Cleared(1));
+    }
+
+    [Test] public void 숙련도는_고유_카드_수치만_올린다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0];
+        var common = d.cards.First(x => !x.unique);
+        var before = new RunState(d, c, 0, 1); before.AddCard(common); before.Recalc(); c.mastery = d.tuning.social.masteryExp[5]; Assert.AreEqual(6, Relations.MasteryLevel(d, c)); var after = new RunState(d, c, 0, 1); after.AddCard(common); after.Recalc();
         for (int i = 0; i < before.deck.Count; i++)
         {
-            bool f = before.deck[i].def.unique && before.deck[i].def.keywords.HasFlag(Keyword.Taunt);
-            Assert.AreEqual(before.deck[i].Durability + (f ? d.tuning.social.specDurability[0] : 0), after.deck[i].Durability, before.deck[i].def.name);
+            bool u = before.deck[i].def.unique; Assert.AreEqual(before.deck[i].def.id, after.deck[i].def.id);
+            Assert.AreEqual(before.deck[i].Durability + (u ? 6 : 0), after.deck[i].Durability, before.deck[i].def.name);
+            Assert.AreEqual(before.deck[i].Power + (u ? 2 : 0), after.deck[i].Power, before.deck[i].def.name);
         }
-        Assert.IsTrue(before.deck.Any(x => x.def.unique && x.def.keywords.HasFlag(Keyword.Taunt)));
+        Assert.IsTrue(before.deck.Any(x => x.def.unique)); Assert.IsTrue(before.deck.Any(x => !x.def.unique));
     }
 
-    [Test] public void 교류는_쿨다운이_있고_친밀도와_인연이_스탯과_정신_저항력을_올린다()
+    [Test] public void 연회에서_선물을_줘야_친밀도와_인연이_오르고_인연이_고등급_카드를_연다()
     {
         var m = MetaState.New(d); foreach (var w in d.characters) if (m.Owned(w.id) == null) m.characters.Add(new CharacterState { id = w.id, name = w.name });
-        var a = m.Owned("H1"); var b = m.Owned("H2"); long now = 1000000; int hp = new RunState(d, a, 0, 1).MaxHp;
-        Assert.IsTrue(m.Talk(d, a, now)); Assert.IsFalse(m.Talk(d, a, now + 60)); Assert.AreEqual(15, a.affinity); Assert.AreEqual(1, Relations.AffinityLevel(d, a));
-        Assert.AreEqual(hp + d.tuning.social.affinityHp, new RunState(d, a, 0, 1).MaxHp);
-        long later = now + d.tuning.social.talkMinutes * 60;
-        Assert.IsFalse(m.TalkTogether(d, a, "H9", later)); // 인연이 없는 사이
-        Assert.IsTrue(m.TalkTogether(d, a, "H2", later)); Assert.AreEqual(30, a.affinity); Assert.AreEqual(15, b.affinity);
-        Assert.AreEqual(1, Relations.BondLevel(d, m.FindBond("H2", "H1"))); Assert.AreEqual(d.tuning.social.mentalPerBond, Relations.Mental(d, m, a));
-        var r = new RunState(d, a, 0, 1, m); Assert.AreEqual(4, r.mental); Assert.AreEqual(9, r.HurtMind(10));
+        var a = m.Owned("H1"); var b = m.Owned("H2"); int hp = new RunState(d, a, 0, 1).MaxHp;
+        new RunState(d, a, 0, 1, m).Escape(m, false); Assert.AreEqual(0, a.affinity); // 출전만으로는 오르지 않는다
+        // 요리: 재료와 골드를 쓴다
+        var jerky = Relations.Gift("F01"); Assert.IsFalse(m.Cook(jerky)); m.mats[Mats.Id(MatLine.Beast, 0)] = 3; m.gold = 10; Assert.IsTrue(m.Cook(jerky)); Assert.AreEqual(0, m.gold); Assert.AreEqual(1, m.GiftCount("F01"));
+        Assert.IsTrue(Relations.Gifts.Count(g => g.food) >= 5 && Relations.Gifts.Count(g => !g.food) >= 5);
+        // 상점
+        m.gold = 300; Assert.IsTrue(m.BuyGift(Relations.Gift("G05"))); Assert.IsFalse(m.BuyGift(jerky));
+        // 혼자 초대: 친밀도만
+        m.ToggleGuest("H1"); var got = m.Give(d, "F01"); Assert.AreEqual(1, got.Count); Assert.AreEqual(10, a.affinity); Assert.AreEqual(0, m.bonds.Count);
+        Assert.AreEqual(1, Relations.AffinityLevel(d, a)); Assert.AreEqual(hp + d.tuning.social.affinityHp, new RunState(d, a, 0, 1).MaxHp);
+        // 인연 쌍: 둘 다 오르고 인연도. 좋아하는 선물은 더 오른다(아린은 오래된 지도를 좋아한다).
+        m.ToggleGuest("H2"); m.Give(d, "G05"); Assert.AreEqual(10 + 45, a.affinity); Assert.AreEqual(30, b.affinity); Assert.AreEqual(30, m.FindBond("H1", "H2").exp);
+        Assert.AreEqual(0, m.Give(d, "G05").Count); // 다 썼다
+        // 고등급 카드: 인연 Lv.1이면 ★4, Lv.3이면 ★5
+        var c4 = d.cards.First(x => x.star == 4); var c5 = d.cards.First(x => x.star == 5);
+        Assert.AreEqual(1, Relations.TopBond(d, m, a)); Assert.IsTrue(Relations.DeckUnlocked(d, m, a, c4)); Assert.IsFalse(Relations.DeckUnlocked(d, m, a, c5));
+        Assert.IsFalse(Relations.DeckUnlocked(d, m, m.Owned("H5"), c4));
+        m.ToggleGuest("H5"); Assert.AreEqual(2, m.guests.Count); Assert.IsFalse(m.guests.Contains("H1"));
         Assert.AreEqual(9, Relations.Personal.Count); Assert.IsTrue(Relations.Pairs.All(p => Relations.PairStory(p.a, p.b).Length == 3));
     }
 

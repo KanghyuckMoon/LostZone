@@ -13,6 +13,8 @@ namespace LostZone.Core
         public int notes, crystals;
         /// <summary>설계도의 장비 id. 없으면 null.</summary>
         public string blueprint;
+        /// <summary>선물 id. 없으면 null.</summary>
+        public string gift;
     }
 
     public class ShopItem
@@ -72,7 +74,6 @@ namespace LostZone.Core
             owned.UnionWith(meta != null ? meta.OwnedBlueprints : d.tuning.startingEquips);
             if (meta != null) { rerolls = meta.Effect(d, Facility.Reroll); mend = meta.Effect(d, Facility.Camp); }
             firstBoss = meta == null || !meta.Cleared(stage);
-            if (meta != null) mental = Relations.Mental(d, meta, c);
             Recalc();
         }
 
@@ -96,10 +97,7 @@ namespace LostZone.Core
         public int Hp { get { return MaxHp - missingHp; } }
         /// <summary>스테이지 안에서 본체는 회복되지 않는다. 이벤트 피해로는 죽지 않는다.</summary>
         public void HurtBodyNonLethal(int n) { missingHp = Math.Min(MaxHp - 1, missingHp + n); }
-        /// <summary>정신 저항력(%): 인연에서 온다. 정신 피해를 그만큼 줄인다.</summary>
-        public int mental;
-        /// <summary>정신 피해. 본체 체력을 깎지만 죽지는 않는다. 실제로 받은 양을 돌려준다.</summary>
-        public int HurtMind(int n) { int v = n * (100 - mental) / 100; HurtBodyNonLethal(v); return v; }
+
 
         /// <summary>전투력: 카드마다 위력 x 2 + 내구도를 더하고 본체 체력을 더한다. 레벨, 장비, 덱이 모두 들어간다.</summary>
         public static int CombatPower(IEnumerable<CardInstance> cards, int hp) { return cards.Where(c => c != null).Sum(c => c.Power * 2 + c.Durability) + Math.Max(0, hp); }
@@ -118,11 +116,11 @@ namespace LostZone.Core
             int taunt = EquipValue(EquipEffect.TauntDurability);
             int gr = Math.Max(0, character.gearRank - 1);
             df += character.level / T.growth.levelsPerDurability + character.rank / T.growth.rankPerDurability + gr * T.gearRankDurability; pf += character.level / T.growth.levelsPerPower + character.rank / T.growth.rankPerPower + gr * T.gearRankPower;
-            // 숙련도 전문화는 시너지 카드에, 친밀도는 모든 카드에 붙는다.
-            int sp = Relations.SpecPower(data, character), sd = Relations.SpecDurability(data, character); df += Relations.AffinityDurability(data, character);
+            // 숙련도는 고유 카드에만, 친밀도는 모든 카드에 붙는다.
+            int sp = Relations.MasteryPower(data, character), sd = Relations.MasteryDurability(data, character); df += Relations.AffinityDurability(data, character);
             foreach (var c in AllCards)
             {
-                bool f = Relations.IsFocus(character.id, c);
+                bool f = c.def.unique;
                 c.eqPowFlat = pf + (f ? sp : 0); c.eqPowPct = pp; c.eqDurPct = dp;
                 c.eqDurFlat = df + (f ? sd : 0) + (c.Has(Keyword.Taunt) ? taunt : 0);
                 c.powerPenalty = 0;
@@ -233,6 +231,8 @@ namespace LostZone.Core
             var o = new Reward { gold = rng.Range(r.goldMin, r.goldMax), exp = r.exp, orbs = rng.Range(r.orbMin, r.orbMax), cardChoices = tier == EnemyTier.Boss ? new List<CardDef>() : RollCards(r.cardStar, T.rewardChoices) };
             for (int i = 0; i < r.equipCount; i++) if (rng.Chance(r.equipChance)) o.equips.Add(RollEquip(r.equipStar, tier == EnemyTier.Despair));
             // 재료 랭크도 스테이지를 따른다: 장비 드롭 랭크 2마다 한 랭크씩 올라간다. 6랭크(군주의 파편)는 6랭크 장비가 나오는 곳에서만.
+            int gi = tier == EnemyTier.Weak ? 0 : tier == EnemyTier.Danger ? 1 : tier == EnemyTier.Despair ? 2 : -1;
+            if (gi >= 0 && rng.Chance(T.social.giftDrop[gi])) o.gift = rng.Pick(Relations.Gifts.Where(g => !g.food).ToList()).id;
             int shift = Math.Max(0, Stage.gearRank - 1) / 2;
             for (int g = 0; g < Mats.Grades; g++)
                 for (int n = rng.Range(r.matMin[g], r.matMax[g]) + (rng.Chance(r.matExtra[g]) ? 1 : 0); n > 0; n--) o.mats[Mats.Id(PickLine(enemy), Math.Min(Mats.Grades - 1, g + shift))]++;
@@ -262,7 +262,9 @@ namespace LostZone.Core
             if (firstBoss) o.crystals = T.bossFirstCrystals;
             return o;
         }
-        public void Grant(Reward r) { crystals += r.crystals; gold += r.gold; exp += r.exp; orbs += r.orbs; loot.AddRange(r.equips); Mats.Add(mats, r.mats); notes += r.notes; if (r.blueprint != null) blueprints.Add(r.blueprint); }
+        public void Grant(Reward r) { crystals += r.crystals; gold += r.gold; exp += r.exp; orbs += r.orbs; loot.AddRange(r.equips); Mats.Add(mats, r.mats); notes += r.notes; if (r.blueprint != null) blueprints.Add(r.blueprint); if (r.gift != null) gifts.Add(r.gift); }
+        /// <summary>이번 판에 얻은 선물. 탈출하면 가져가고 사망하면 잃는다.</summary>
+        public readonly List<string> gifts = new List<string>();
         /// <summary>보상 카드를 다시 뽑는다. 횟수는 거점 연구로 늘린다.</summary>
         public bool Reroll(Reward r, EnemyTier tier)
         {
@@ -304,6 +306,7 @@ namespace LostZone.Core
             int up = character.AddExp(T, exp);
             m.orbs += orbs; m.notes += notes; m.gold += gold; m.crystals += crystals; Mats.Add(m.mats, mats);
             foreach (var b in blueprints) if (!m.OwnedBlueprints.Contains(b)) m.blueprints.Add(b);
+            foreach (var g in gifts) m.AddGift(g);
             if (emergency) { Tally(m, T.growth.expDeath); m.day++; return up; } // 긴급 탈출은 다음 스테이지를 열지 않고 탈출로 세지 않는다
             m.unlockedStage = Math.Max(m.unlockedStage, Math.Min(T.stages.Count - 1, stage + 1));
             m.escapes++; if (boss) { m.bossKills++; character.mastery += T.social.masteryPerBoss; character.coins += T.growth.bossSeals; if (stage < m.stageBoss.Length) m.stageBoss[stage]++; }
@@ -317,7 +320,7 @@ namespace LostZone.Core
 
         void Tally(MetaState m, int accountExp)
         {
-            character.mastery += battlesWon * T.social.masteryPerWin; character.affinity += T.social.deployAffinity;
+            character.mastery += battlesWon * T.social.masteryPerWin;
             m.Count(QuestKind.Deploy); m.Count(QuestKind.Win, battlesWon); m.Count(QuestKind.Danger, dangerKills); m.Count(QuestKind.Altar, altarsUsed);
             accountUp = m.AddAccountExp(data, accountExp);
         }
@@ -335,31 +338,13 @@ namespace LostZone.Core
 
         /// <summary>긴급 탈출 직전에 가져갈 것을 줄인다. 장비(잠근 것 제외)와 설계도는 하나씩 확률로 남고, 나머지는 절반(내림)만 남는다. 잃은 것의 이름을 돌려준다.</summary>
         /// <summary>면제: 보스까지 클리어한 스테이지를 들어가지 않고 끝낸다. 전투 몇 번과 보스의 보상을 바로 받는다(첫 처치 크리스탈은 없다).</summary>
-        /// <summary>면제: 세이브 데이터의 덱으로 일반 전투 3, 위험 전투 2, 화톳불, 보스를 자동으로 싸운다.
-        /// 이긴 전투의 보상만 받고(카드 제외), 지면 거기서 멈춘다(사망 처리는 없다). 보스까지 이겼는지 돌려준다.</summary>
-        public bool Sweep(SaveDeck save)
+        /// <summary>면제: 실패 없이 보상만 받는다. 일반 전투 3번, 위험 전투 2번(카드 제외)과 보스 보상(첫 처치 크리스탈 제외).</summary>
+        public void Sweep()
         {
-            if (save != null) LoadSave(save);
             foreach (var t in new[] { EnemyTier.Weak, EnemyTier.Weak, EnemyTier.Weak, EnemyTier.Danger, EnemyTier.Danger })
-            {
-                var at = map.nodes.Where(n => MapState.Fights(n) && n.tier == t).OrderBy(n => n.row).ToList();
-                if (at.Count > 0) map.current = map.nodes.IndexOf(at[at.Count / 2]);
-                var e = PickEnemy(t); if (!AutoFight(e)) return false;
-                var w = RollReward(t, e); w.cardChoices.Clear(); Grant(w); battlesWon++;
-            }
-            Rest();
-            map.current = map.nodes.FindIndex(n => n.type == NodeType.Boss);
-            var boss = BossOf(data, stage); if (!AutoFight(boss)) return false;
-            battlesWon++; Grant(RollReward(boss)); firstBoss = false; return true;
+            { var w = RollReward(t, PickEnemy(t)); w.cardChoices.Clear(); Grant(w); battlesWon++; }
+            firstBoss = false; Grant(RollReward(BossOf(data, stage))); battlesWon++;
         }
-        bool AutoFight(EnemyDef e)
-        {
-            var b = new Battle(this, e) { record = false }; int guard = 0;
-            while (b.result == BattleResult.None && guard++ < 300) { Autoplayer.Prepare(b, rng); b.Fight(); }
-            sweepFights++;
-            return b.result == BattleResult.Win;
-        }
-        public int sweepFights;
 
         /// <summary>지금 덱을 세이브 데이터로 만든다. 가치는 카드 성급과 강화 수의 합.</summary>
         public SaveDeck Snapshot()
@@ -386,6 +371,7 @@ namespace LostZone.Core
             var lost = new List<string>(); int pct = T.emergencyLootPct;
             gold = gold * pct / 100; orbs = orbs * pct / 100; crystals = crystals * pct / 100; notes = notes * pct / 100; exp = exp * pct / 100;
             for (int m = 0; m < Mats.Count; m++) mats[m] = mats[m] * pct / 100;
+            for (int i = gifts.Count - 1; i >= 0; i--) if (!rng.Chance(T.emergencyKeepPct)) gifts.RemoveAt(i);
             for (int i = 0; i < 6; i++)
                 if (equipped[i] != null && !(T.equipLock && character.Locked(i)) && !rng.Chance(T.emergencyKeepPct)) { lost.Add(equipped[i].name); equipped[i] = null; }
             loot.RemoveAll(e => { if (rng.Chance(T.emergencyKeepPct)) return false; lost.Add(e.name); return true; });

@@ -162,7 +162,7 @@ namespace LostZone.Core
                 studied = Math.Max(0, known.Count - d.tuning.startingEquips.Length);
                 AddAccountExp(d, escapes * d.tuning.growth.expEscape + deaths * d.tuning.growth.expDeath + bossKills * d.tuning.growth.expBoss);
             }
-            if (version < 5) version = 5;
+            if (version < 6) version = 6;
         }
 
         // ---------- 계정 레벨 ----------
@@ -272,6 +272,7 @@ namespace LostZone.Core
         {
             if (accountLevel < d.tuning.growth.unlockRank) return false;
             var l = new List<string>(DeckOf(d, c)); l[slot] = id;
+            var card = d.Card(id); if (card != null && !Relations.DeckUnlocked(d, this, c, card)) return false; // 고등급 카드는 인연으로 연다
             if (!DeckValid(d, c, l)) return false;
             c.startDeck = l; return true;
         }
