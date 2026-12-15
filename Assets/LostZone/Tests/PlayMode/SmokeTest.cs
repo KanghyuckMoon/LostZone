@@ -85,6 +85,7 @@ public class SmokeTest
             bool em = g.GetComponentsInChildren<Text>().Any(t => t.text == "긴급 탈출했다"); if (em) emergency++;
             yield return Shot(em ? "result_emergency" : g.Run.Hp > 0 ? (run % 3 == 1 ? "result_boss" : "result_escape") : "result_death");
             if (em) { } else if (g.Run.Hp > 0) escapes++; else deaths++;
+            if (g.Run.character.saves.Count == 0 && g.Run.character == g.Meta.characters[0]) { Name("Store save"); yield return Shot("store_save"); Name("Save slot 0"); Assert.AreEqual(1, g.Meta.characters[0].saves.Count); }
             Press("거점으로");
             yield return null;
             
@@ -105,7 +106,8 @@ public class SmokeTest
         // 면제: 보스를 잡은 1-1을 들어가지 않고 끝낸다. 노력이 없으면 출전도 면제도 못 한다.
         Assert.IsTrue(g.Meta.Cleared(0)); fake += 24 * 3600;
         Go("출전"); Name("Stage 0"); yield return Shot("stage_select"); Name("Prepare"); yield return Shot("squad_sweep"); int before = g.Meta.stageBoss[0];
-        Name("Sweep"); Assert.AreEqual("Result", g.Screen); yield return Shot("result_sweep"); Assert.AreEqual(before + 1, g.Meta.stageBoss[0]); Press("거점으로");
+        Assert.AreEqual(1, g.Meta.characters[0].saves.Count, "세이브 데이터가 저장되지 않음"); int effort = g.Meta.effort;
+        Name("Sweep"); yield return Shot("sweep_pick"); Name("Sweep 0"); Assert.AreEqual("Result", g.Screen); yield return Shot("result_sweep"); Assert.GreaterOrEqual(g.Meta.stageBoss[0], before); Assert.AreEqual(effort - 1, g.Meta.effort); Press("거점으로");
         g.Meta.effort = 0; g.Meta.crystals += 100; Go("출전"); Name("Stage 0"); Name("Prepare"); yield return Shot("squad_no_effort"); Assert.IsNull(Find("출전 개시"));
         Name("Refill common"); Assert.AreEqual(g.Data.tuning.growth.commonEffortMax, g.Meta.effort); Assert.IsNotNull(Find("출전 개시"));
         Go("출전"); Name("Chapter 1"); yield return Shot("stage_chapter2"); Name("Home");
@@ -134,7 +136,11 @@ public class SmokeTest
         Go("모집"); for (int i = 0; i < 3; i++) { Name("Pull 10"); Name("Skip reveal"); Name("Pulls ok"); } Name("Pull 1"); Name("Reveal"); Name("Banner next"); yield return Shot("gacha_later");
         // 아홉 명이 모두 있을 때의 화면
         foreach (var w in g.Data.characters) if (!g.Meta.characters.Exists(c => c.id == w.id)) g.Meta.characters.Add(new CharacterState { id = w.id, name = w.name });
-        Go("캐릭터"); yield return Shot("roster_full"); Name("Portrait 1"); Name("View 4"); yield return Shot("char_cards"); g.Meta.characters[1].rank = 9; Name("View 5"); yield return Shot("char_rank"); Name("Rank up"); Assert.AreEqual(10, g.Meta.characters[1].rank); Name("View 6"); yield return Shot("char_awaken"); Name("View 3");
+        Go("캐릭터"); yield return Shot("roster_full"); Name("Portrait 1"); Name("View 4"); yield return Shot("char_cards"); g.Meta.characters[1].rank = 9; Name("View 5"); yield return Shot("char_rank"); Name("Rank up"); Assert.AreEqual(10, g.Meta.characters[1].rank); Name("View 6"); yield return Shot("char_awaken");
+        var c1 = g.Meta.characters[1]; c1.mastery = 70; Name("View 7"); Name("Spec 0-1"); Assert.AreEqual(1, c1.specs[0]); Name("Spec 1-2"); Assert.AreEqual(2, c1.specs[1]); yield return Shot("char_mastery");
+        g.Meta.characters.ForEach(x => x.talkAt = 0); c1.affinity = 20; Name("View 8"); Name("Talk"); Assert.AreEqual(35, c1.affinity); yield return Shot("char_affinity"); Name("Story 0"); yield return Shot("story"); Press("닫기");
+        g.Meta.characters.ForEach(x => x.talkAt = 0); Name("View 9"); Name("Duo 0"); Assert.AreEqual(g.Data.tuning.social.duoBond, g.Meta.bonds.Sum(x => x.exp)); yield return Shot("char_bond");
+        Go("캐릭터"); Name("Portrait 0"); Name("View 10"); yield return Shot("char_save"); Go("캐릭터"); Name("Portrait 1"); Name("View 3");
         yield return Shot("char_deck"); Name("Deck 0"); yield return Shot("deck_pick"); Name("Pool C05"); Assert.AreEqual("C05", g.Meta.characters[1].startDeck[0]);
         Debugs(0); Press("연구 자료 +30"); Go("거점", "연구소"); Name("Side 1"); if (g.Meta.Level(Facility.Lab) < 2) { Name("Facility 0"); Name("Study"); Name("Skip research"); } Assert.AreEqual(2, g.Meta.Level(Facility.Lab));
         Name("Facility 4"); yield return Shot("lab_upgrade"); Name("Study"); Name("Skip research"); Assert.AreEqual(1, g.Meta.Level(Facility.Bench));

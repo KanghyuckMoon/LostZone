@@ -162,7 +162,7 @@ namespace LostZone.Core
                 studied = Math.Max(0, known.Count - d.tuning.startingEquips.Length);
                 AddAccountExp(d, escapes * d.tuning.growth.expEscape + deaths * d.tuning.growth.expDeath + bossKills * d.tuning.growth.expBoss);
             }
-            if (version < 4) version = 4;
+            if (version < 5) version = 5;
         }
 
         // ---------- 계정 레벨 ----------

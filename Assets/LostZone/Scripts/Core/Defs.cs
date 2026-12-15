@@ -197,6 +197,7 @@ namespace LostZone.Core
     public class GameTuning
     {
         public GrowthTuning growth = new GrowthTuning();
+        public SocialTuning social = new SocialTuning();
 
         // 전투
         public int baseHp = 30;
@@ -257,7 +258,7 @@ namespace LostZone.Core
 
         public RewardTuning weak = new RewardTuning { goldMin = 10, goldMax = 16, exp = 8, orbMin = 1, orbMax = 1, equipChance = 0, cardStar = new[] { 70, 26, 4, 0, 0, 0 }, equipStar = new[] { 60, 30, 10, 0, 0, 0 }, matMin = new[] { 2, 0, 0, 0 }, matMax = new[] { 3, 0, 0, 0 } };
         public RewardTuning danger = new RewardTuning { goldMin = 18, goldMax = 28, exp = 16, orbMin = 1, orbMax = 2, equipChance = 1, cardStar = new[] { 45, 38, 14, 3, 0, 0 }, equipStar = new[] { 30, 40, 22, 8, 0, 0 }, matMin = new[] { 2, 1, 0, 0 }, matMax = new[] { 3, 2, 0, 0 }, matExtra = new[] { 0, 0, 15, 0, 0, 0 }, notes = 2, blueprintChance = 12 };
-        public RewardTuning despair = new RewardTuning { goldMin = 35, goldMax = 50, exp = 35, orbMin = 3, orbMax = 4, equipChance = 5, cardStar = new[] { 15, 35, 33, 13, 4, 0 }, equipStar = new[] { 0, 15, 40, 32, 11, 2 }, matMin = new[] { 0, 3, 1, 0 }, matMax = new[] { 0, 4, 2, 0 }, matExtra = new[] { 0, 0, 0, 20, 10, 0 }, notes = 4, blueprintChance = 30 };
+        public RewardTuning despair = new RewardTuning { goldMin = 35, goldMax = 50, exp = 35, orbMin = 3, orbMax = 4, equipChance = 5, cardStar = new[] { 15, 35, 33, 13, 4, 0 }, equipStar = new[] { 0, 15, 40, 32, 11, 2 }, matMin = new[] { 0, 3, 1, 0 }, matMax = new[] { 0, 4, 2, 0 }, matExtra = new[] { 0, 0, 0, 20, 10, 10 }, notes = 4, blueprintChance = 30 };
         public RewardTuning boss = new RewardTuning { goldMin = 0, goldMax = 0, exp = 100, orbMin = 10, orbMax = 10, equipChance = 25, cardStar = new[] { 0, 0, 10, 40, 35, 15 }, equipStar = new[] { 0, 0, 25, 40, 25, 10 }, matMin = new[] { 0, 0, 3, 1 }, matMax = new[] { 0, 0, 3, 2 }, matExtra = new[] { 0, 0, 0, 0, 100, 100 }, notes = 8, blueprintChance = 100 };
 
         /// <summary>긴급 탈출: 장비와 설계도를 하나씩 이 확률(%)로 챙기고, 골드, 재료, 구슬, 연구 자료, 경험치는 이 비율(%)만 챙긴다(내림).</summary>
@@ -314,7 +315,7 @@ namespace LostZone.Core
     {
         /// <summary>데이터 형식 버전. 값이 없던 예전 에셋은 0으로 읽힌다.</summary>
         public int version;
-        public const int CurrentVersion = 10;
+        public const int CurrentVersion = 11;
         public GameTuning tuning = new GameTuning();
         public List<CardDef> cards = new List<CardDef>();
         public List<EquipDef> equips = new List<EquipDef>();
@@ -344,6 +345,8 @@ namespace LostZone.Core
             tuning.growth.researchSkip = d.tuning.growth.researchSkip;
             tuning.emergencyKeepPct = d.tuning.emergencyKeepPct; tuning.emergencyLootPct = d.tuning.emergencyLootPct; tuning.equipLock = d.tuning.equipLock; tuning.facilityMinutes = d.tuning.facilityMinutes;
                 tuning.bossDrops = d.tuning.bossDrops; tuning.bossFirstCrystals = d.tuning.bossFirstCrystals;
+                // 11: 숙련도, 친밀도, 인연, 세이브 데이터, 재료 랭크
+                tuning.social = d.tuning.social; tuning.despair.matExtra = d.tuning.despair.matExtra;
                 // 10: 부위마다 1~6랭크, 장비 랭크업, 스테이지별 드롭 랭크
                 foreach (var e in d.equips) if (!equips.Exists(q => q.id == e.id)) equips.Add(e);
                 tuning.gearRankHp = d.tuning.gearRankHp; tuning.gearRankDurability = d.tuning.gearRankDurability; tuning.gearRankPower = d.tuning.gearRankPower; tuning.gearRankMax = d.tuning.gearRankMax; tuning.gearDrop = d.tuning.gearDrop; tuning.gearDropBoss = d.tuning.gearDropBoss;

@@ -25,7 +25,9 @@ namespace LostZone.Core
         public static int Id(MatLine l, int grade) { return (int)l * Grades + grade; }
         public static bool Legend(int m) { return m >= Core; }
         public static int Grade(int m) { return Legend(m) ? Grades : m % Grades; }
-        public static string GradeName(int m) { return grades[Grade(m)]; }
+        /// <summary>재료 랭크: 계열 재료 1~4랭크, 심층 핵 5랭크, 군주의 파편 6랭크</summary>
+        public static int Rank(int m) { return m == Core ? 5 : m == Lord ? 6 : m % Grades + 1; }
+        public static string GradeName(int m) { return Rank(m) + "랭크"; }
         public static MatLine Line(EquipSlot s)
         {
             switch (s)

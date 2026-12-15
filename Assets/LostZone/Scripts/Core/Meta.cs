@@ -21,6 +21,12 @@ namespace LostZone.Core
         public int coins;
         /// <summary>장비 랭크. 이 랭크의 장비만 낄 수 있고, 6칸을 모두 채우면 다음 랭크로 올린다.</summary>
         public int gearRank = 1;
+        /// <summary>숙련도 경험과 전문화 선택(단계마다 0 없음, 1 위력, 2 내구도)</summary>
+        public int mastery; public int[] specs = { 0, 0, 0 };
+        /// <summary>친밀도 경험과 마지막 교류 시각(유닉스 초)</summary>
+        public int affinity; public long talkAt;
+        /// <summary>세이브 데이터(최대 3개). 면제에 쓴다.</summary>
+        public List<SaveDeck> saves = new List<SaveDeck>();
         /// <summary>출전에 쓰는 이 캐릭터의 노력. -1이면 가득 채운다. effortAt은 다음 회복을 세기 시작한 때.</summary>
         public int effort = -1; public long effortAt;
 
@@ -69,7 +75,7 @@ namespace LostZone.Core
 
         public static MetaState New(GameData d)
         {
-            var m = new MetaState { version = 4, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
+            var m = new MetaState { version = 5, crystals = d.tuning.growth.startCrystals, stageBoss = new int[d.tuning.stages.Count] };
             foreach (var c in d.characters) if (c.grade == Grade.Base) m.characters.Add(new CharacterState { id = c.id, name = c.name });
             m.stash.AddRange(d.tuning.startingEquips);
             m.Normalize(d);
@@ -77,12 +83,47 @@ namespace LostZone.Core
         }
 
         /// <summary>예전 세이브에 없던 항목을 채우고, 설정에서 사라진 장비를 정리한다.</summary>
+        /// <summary>두 캐릭터의 인연. 없으면 만든다.</summary>
+        public List<Bond> bonds = new List<Bond>();
+        public Bond FindBond(string a, string b) { return bonds.Find(x => (x.a == a && x.b == b) || (x.a == b && x.b == a)); }
+        public Bond GetBond(string a, string b) { var x = FindBond(a, b); if (x == null) { x = new Bond { a = a, b = b }; bonds.Add(x); } return x; }
+        public CharacterState Owned(string id) { return characters.Find(c => c.id == id); }
+
+        /// <summary>혼자 교류: 친밀도를 올리고 쿨다운을 건다.</summary>
+        public bool Talk(GameData d, CharacterState c, long now)
+        {
+            if (!Relations.CanTalk(d, c, now)) return false;
+            c.affinity += d.tuning.social.talkAffinity; c.talkAt = now; return true;
+        }
+        /// <summary>함께 교류: 두 캐릭터 모두 교류할 수 있어야 한다. 둘의 친밀도와 인연이 오른다.</summary>
+        public bool TalkTogether(GameData d, CharacterState c, string partner, long now)
+        {
+            var o = Owned(partner); if (o == null || !Relations.Partners(c.id).Contains(partner)) return false;
+            if (!Relations.CanTalk(d, c, now) || !Relations.CanTalk(d, o, now)) return false;
+            Talk(d, c, now); Talk(d, o, now); GetBond(c.id, partner).exp += d.tuning.social.duoBond; return true;
+        }
+        /// <summary>전문화 선택. 숙련도 레벨이 모자라면 못 한다. 언제든 바꿀 수 있다.</summary>
+        public bool Specialize(GameData d, CharacterState c, int tier, int pick)
+        {
+            var t = d.tuning.social; if (tier < 0 || tier >= t.specLevels.Length || Relations.MasteryLevel(d, c) < t.specLevels[tier]) return false;
+            c.specs[tier] = pick; return true;
+        }
+        /// <summary>세이브 데이터 저장. 칸이 차 있으면 덮어쓴다.</summary>
+        public void StoreSave(GameData d, CharacterState c, SaveDeck s, int slot)
+        {
+            int max = d.tuning.social.saveSlots; slot = Math.Max(0, Math.Min(max - 1, slot));
+            while (c.saves.Count <= slot && c.saves.Count < max) c.saves.Add(null);
+            c.saves[slot] = s;
+        }
+
         public void Normalize(GameData d)
         {
             if (mats == null || mats.Length != Mats.Count) Array.Resize(ref mats, Mats.Count);
             if (facilities == null || facilities.Length != d.tuning.facilities.Length) Array.Resize(ref facilities, d.tuning.facilities.Length);
             if (blueprints == null) blueprints = new List<string>();
             if (known == null) known = new List<string>();
+            if (bonds == null) bonds = new List<Bond>();
+            foreach (var c in characters) { if (c.specs == null || c.specs.Length != 3) c.specs = new[] { 0, 0, 0 }; if (c.saves == null) c.saves = new List<SaveDeck>(); c.saves.RemoveAll(x => x == null || x.cards == null || x.cards.Count == 0); }
             if (research == null) research = "";
             for (int i = 0; i < facilities.Length; i++)
             {

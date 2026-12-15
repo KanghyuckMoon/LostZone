@@ -75,11 +75,11 @@ namespace LostZone.Core
                     }, r => r.Usable.Count() > 1)
                     .Add("물러난다", Leave),
                 new GameEvent { title = "속삭이는 어둠", body = "어둠이 힘을 약속한다. 대가는 피다.\n본체는 스테이지 안에서 회복되지 않는다." }
-                    .Add("받아들인다 (4성 이상 카드 획득, 본체 피해 8)", r =>
+                    .Add("받아들인다 (4성 이상 카드 획득, 정신 피해 8)", r =>
                     {
-                        r.HurtBodyNonLethal(8);
+                        int hurt = r.HurtMind(8);
                         var c = r.RollCard(new[] { 0, 0, 0, 85, 15, 0 }); r.AddCard(c); r.Recalc();
-                        return "카드 획득: " + c.name + "\n본체 체력 -8";
+                        return "카드 획득: " + c.name + "\n정신 피해로 본체 체력 -" + hurt + (r.mental > 0 ? " (정신 저항력 " + r.mental + "%)" : "");
                     })
                     .Add("귀를 막는다", Leave),
             };

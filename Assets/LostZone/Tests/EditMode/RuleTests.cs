@@ -662,9 +662,10 @@ public class RuleTests
 
     [Test] public void 보스를_잡은_스테이지만_면제로_보상을_받는다()
     {
-        var m = MetaState.New(d); var c = m.characters[0]; Assert.IsFalse(m.Cleared(0));
+        var m = MetaState.New(d); var c = m.characters[0]; Assert.IsFalse(m.Cleared(0)); c.level = 30; c.rank = 20;
         new RunState(d, c, 0, 1, m).Escape(m, true); Assert.IsTrue(m.Cleared(0)); Assert.AreEqual(1, c.coins);
-        int stash = m.stash.Count, crystals = m.crystals; var r = new RunState(d, c, 0, 2, m); r.Sweep();
+        m.StoreSave(d, c, new RunState(d, c, 0, 1, m).Snapshot(), 0);
+        int stash = m.stash.Count, crystals = m.crystals; var r = new RunState(d, c, 0, 2, m); Assert.IsTrue(r.Sweep(c.saves[0]));
         Assert.AreEqual(0, r.crystals); Assert.Greater(r.gold, 0); Assert.GreaterOrEqual(r.loot.Count, d.tuning.bossDrops);
         r.Escape(m, true); Assert.GreaterOrEqual(m.stash.Count, stash + d.tuning.bossDrops); Assert.AreEqual(2, m.stageBoss[0]);
     }
@@ -684,7 +685,7 @@ public class RuleTests
         var m = MetaState.New(d); m.version = 2; m.stageBoss = new[] { 1, 1, 0 }; m.unlockedStage = 2; m.seals = 6; m.effort = -1;
         m.Normalize(d);
         Assert.AreEqual(30, m.stageBoss.Length); Assert.IsTrue(m.Cleared(0)); Assert.IsTrue(m.Cleared(10)); Assert.IsFalse(m.Cleared(1)); Assert.AreEqual(20, m.unlockedStage);
-        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(4, m.version); Assert.AreEqual(10, m.effort);
+        Assert.AreEqual(6, m.characters.Sum(c => c.coins)); Assert.AreEqual(0, m.seals); Assert.AreEqual(5, m.version); Assert.AreEqual(10, m.effort);
     }
 
     [Test] public void 장비는_캐릭터의_랭크만_끼고_6칸을_채우면_랭크업한다()
@@ -708,5 +709,59 @@ public class RuleTests
         Assert.IsTrue(ranks.All(x => x >= 4)); Assert.Greater(ranks.Count(x => x == 6), ranks.Count(x => x == 4));
         var boss = RunState.BossOf(d, 29); Assert.IsTrue(RunState.BossTable(d, boss, 29).All(id => d.Equip(id).star >= 5));
         Assert.IsTrue(late.RollReward(boss).equips.All(e => e.star >= 5));
+    }
+
+    [Test] public void 세이브_데이터는_덱을_그대로_되살리고_면제에_지면_거기서_멈춘다()
+    {
+        var m = MetaState.New(d); var c = m.characters[0]; var r = new RunState(d, c, 0, 1, m);
+        r.AddCard(d.cards.First(x => !x.unique && x.star >= 3)); r.deck[0].upgrade = 2;
+        var s = r.Snapshot(); Assert.AreEqual(r.deck.Count + r.waiting.Count, s.cards.Count); Assert.AreEqual(r.deck.Concat(r.waiting).Sum(x => x.def.star + x.upgrade), s.value);
+        var back = new RunState(d, c, 0, 5, m); back.LoadSave(s);
+        CollectionAssert.AreEqual(s.cards, back.deck.Concat(back.waiting).Select(x => x.def.id).ToList()); Assert.AreEqual(2, back.deck[0].upgrade);
+        for (int i = 0; i < 4; i++) m.StoreSave(d, c, s, i); Assert.AreEqual(d.tuning.social.saveSlots, c.saves.Count);
+        var weak = new RunState(d, c, 29, 3, m); Assert.IsFalse(weak.Sweep(new SaveDeck { cards = { "C01" }, ups = { 0 } })); Assert.AreEqual(1, weak.sweepFights); Assert.AreEqual(0, weak.loot.Count);
+    }
+
+    [Test] public void 숙련도_전문화는_시너지_고유_카드에만_붙는다()
+    {
+        var m = MetaState.New(d); var c = m.characters.Find(x => x.id == "H2") ?? new CharacterState { id = "H2" };
+        if (!m.characters.Contains(c)) m.characters.Add(c);
+        Assert.IsFalse(m.Specialize(d, c, 0, 1)); c.mastery = d.tuning.social.masteryExp[2]; Assert.AreEqual(3, Relations.MasteryLevel(d, c));
+        var before = new RunState(d, c, 0, 1); Assert.IsTrue(m.Specialize(d, c, 0, 2)); Assert.IsFalse(m.Specialize(d, c, 1, 2));
+        var after = new RunState(d, c, 0, 1);
+        for (int i = 0; i < before.deck.Count; i++)
+        {
+            bool f = before.deck[i].def.unique && before.deck[i].def.keywords.HasFlag(Keyword.Taunt);
+            Assert.AreEqual(before.deck[i].Durability + (f ? d.tuning.social.specDurability[0] : 0), after.deck[i].Durability, before.deck[i].def.name);
+        }
+        Assert.IsTrue(before.deck.Any(x => x.def.unique && x.def.keywords.HasFlag(Keyword.Taunt)));
+    }
+
+    [Test] public void 교류는_쿨다운이_있고_친밀도와_인연이_스탯과_정신_저항력을_올린다()
+    {
+        var m = MetaState.New(d); foreach (var w in d.characters) if (m.Owned(w.id) == null) m.characters.Add(new CharacterState { id = w.id, name = w.name });
+        var a = m.Owned("H1"); var b = m.Owned("H2"); long now = 1000000; int hp = new RunState(d, a, 0, 1).MaxHp;
+        Assert.IsTrue(m.Talk(d, a, now)); Assert.IsFalse(m.Talk(d, a, now + 60)); Assert.AreEqual(15, a.affinity); Assert.AreEqual(1, Relations.AffinityLevel(d, a));
+        Assert.AreEqual(hp + d.tuning.social.affinityHp, new RunState(d, a, 0, 1).MaxHp);
+        long later = now + d.tuning.social.talkMinutes * 60;
+        Assert.IsFalse(m.TalkTogether(d, a, "H9", later)); // 인연이 없는 사이
+        Assert.IsTrue(m.TalkTogether(d, a, "H2", later)); Assert.AreEqual(30, a.affinity); Assert.AreEqual(15, b.affinity);
+        Assert.AreEqual(1, Relations.BondLevel(d, m.FindBond("H2", "H1"))); Assert.AreEqual(d.tuning.social.mentalPerBond, Relations.Mental(d, m, a));
+        var r = new RunState(d, a, 0, 1, m); Assert.AreEqual(4, r.mental); Assert.AreEqual(9, r.HurtMind(10));
+        Assert.AreEqual(9, Relations.Personal.Count); Assert.IsTrue(Relations.Pairs.All(p => Relations.PairStory(p.a, p.b).Length == 3));
+    }
+
+    [Test] public void 재료도_랭크로_부르고_뒤_스테이지일수록_높은_랭크가_나온다()
+    {
+        Assert.AreEqual("1랭크", Mats.GradeName(Mats.Id(MatLine.Metal, 0))); Assert.AreEqual("4랭크", Mats.GradeName(Mats.Id(MatLine.Beast, 3)));
+        Assert.AreEqual("5랭크", Mats.GradeName(Mats.Core)); Assert.AreEqual("6랭크", Mats.GradeName(Mats.Lord));
+        var early = new RunState(d, ch, 0, 1); var late = new RunState(d, ch, 29, 1); int lo = 0, hi = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            var a = early.RollReward(EnemyTier.Danger).mats; var b = late.RollReward(EnemyTier.Danger).mats;
+            for (int m = 0; m < Mats.Grades * 4; m++) { if (a[m] > 0) lo = System.Math.Max(lo, Mats.Rank(m)); if (b[m] > 0) Assert.GreaterOrEqual(Mats.Rank(m), 3); }
+            hi += late.RollReward(EnemyTier.Despair).mats[Mats.Lord];
+        }
+        Assert.LessOrEqual(lo, 3); Assert.Greater(hi, 0);
     }
 }

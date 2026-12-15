@@ -9,7 +9,7 @@ namespace LostZone.Game
     /// <summary>캐릭터 목록과 상세. 상세는 왼쪽에 캐릭터, 오른쪽에 고른 항목 하나만 보인다.</summary>
     public partial class GameRoot
     {
-        static readonly string[] CharViews = { "정보", "레벨", "장비", "시작 덱", "카드", "승급", "각성" };
+        static readonly string[] CharViews = { "정보", "레벨", "장비", "덱", "카드", "승급", "각성", "숙련", "친밀도", "인연", "세이브" };
 
         /// <summary>플레이스홀더 그림의 번호. 캐릭터 목록에서의 순서다.</summary>
         int Look(CharacterState c) { return Mathf.Max(0, Data.characters.FindIndex(x => x.id == c.id)); }
@@ -41,8 +41,9 @@ namespace LostZone.Game
             for (int i = 0; i < CharViews.Length; i++)
             {
                 int k = i; bool on = View("char") == i;
-                Ui.Button(p, 1120 + i * 109, 125, 103, 68, CharViews[i], () => { views["char"] = k; ShowHub("상세"); }, on ? Ui.Primary : Glass, true, 22).name = "View " + i;
-                if (i == 5 && c.coins >= Meta.RankCost(Data, c) && Meta.RankCost(Data, c) > 0 && Meta.accountLevel >= G.unlockRank) Red(p, 1120 + i * 109 + 95, 130);
+                Ui.Button(p, 1120 + i * 69.5f, 125, 65, 68, CharViews[i], () => { views["char"] = k; ShowHub("상세"); }, on ? Ui.Primary : Glass, true, CharViews[i].Length > 2 ? 15 : 20).name = "View " + i;
+                if (i == 5 && c.coins >= Meta.RankCost(Data, c) && Meta.RankCost(Data, c) > 0 && Meta.accountLevel >= G.unlockRank) Red(p, 1120 + i * 69.5f + 57, 130);
+                if (i == 8 && Relations.CanTalk(Data, c, MetaState.Clock())) Red(p, 1120 + i * 69.5f + 57, 130);
             }
             Ui.Round(p, 1120, 210, 760, 830, Glass);
             switch (View("char"))
@@ -53,6 +54,10 @@ namespace LostZone.Game
                 case 4: CardView(p, c); break;
                 case 5: RankView(p, c); break;
                 case 6: AwakenView(p, c); break;
+                case 7: MasteryView(p, c); break;
+                case 8: AffinityView(p, c); break;
+                case 9: BondView(p, c); break;
+                case 10: SaveView(p, c); break;
                 default: InfoView(p, c, who); break;
             }
         }
@@ -178,6 +183,119 @@ namespace LostZone.Game
             Ui.Label(p, 1370, 730, 460, 60, "승급 코인  " + Ui.Tag(max || c.coins >= cost ? Ui.Good : Ui.Bad, c.coins.ToString()) + (max ? "" : " / " + cost), 30);
             Ui.Label(p, 1170, 790, 660, 40, "같은 캐릭터를 다시 뽑거나 보스를 쓰러뜨리면 얻는다", 20, Ui.Dim, TextAnchor.MiddleCenter);
             Ui.Button(p, 1200, 850, 600, 130, max ? "최고 단계" : "승급한다", () => { if (Meta.RankUp(Data, c)) { Save(); ShowHub("상세", ShortName(c) + " 승급 " + c.rank + "성"); } }, Ui.Hex(0x9a4a72), !max && c.coins >= cost, 40).name = "Rank up";
+        }
+
+        /// <summary>받침에 맞춘 "와/과"</summary>
+        static string Wa(string n) { if (string.IsNullOrEmpty(n)) return "와"; char ch = n[n.Length - 1]; return ch >= 0xAC00 && ch <= 0xD7A3 && (ch - 0xAC00) % 28 != 0 ? "과" : "와"; }
+
+        void Bar(Transform p, float x, float y, float w, float h, int have, int need, Color c)
+        {
+            Ui.Round(p, x, y, w, h, Ui.Hex(0x2a3040));
+            if (need > 0 && have > 0) Ui.Round(p, x, y, Mathf.Max(h, w * have / need), h, c);
+            else if (need == 0) Ui.Round(p, x, y, w, h, c);
+        }
+
+        // ---------- 숙련도 ----------
+        void MasteryView(Transform p, CharacterState c)
+        {
+            var t = Data.tuning.social; int lv = Relations.MasteryLevel(Data, c); var (have, need) = Relations.Progress(t.masteryExp, c.mastery); string f = Relations.FocusName(c.id);
+            Ui.Label(p, 1170, 230, 660, 50, "숙련도", 26, Ui.Dim);
+            Ui.Label(p, 1170, 270, 660, 90, Ui.Tag(Ui.Gold, "Lv." + lv) + Ui.Tag(Ui.Dim, "<size=34> / " + t.masteryExp.Length + "</size>"), 70, null, TextAnchor.MiddleLeft, true);
+            Bar(p, 1170, 370, 660, 18, have, need, Ui.Gold);
+            Ui.Label(p, 1170, 392, 660, 40, need > 0 ? have + " / " + need + "   전투에서 이기면 +" + t.masteryPerWin + ", 보스를 쓰러뜨리면 +" + t.masteryPerBoss : "최고 레벨", 20, Ui.Dim);
+            Ui.Label(p, 1170, 450, 660, 60, "전문화 대상: " + Ui.Tag(Ui.Accent, f + " 카드") + Ui.Tag(Ui.Dim, "<size=20>  (" + ShortName(c) + "의 시너지 고유 카드)</size>"), 25);
+            for (int i = 0; i < t.specLevels.Length; i++)
+            {
+                int k = i; float y = 530 + i * 150; bool open = lv >= t.specLevels[i];
+                Ui.Round(p, 1165, y, 670, 135, Ui.Panel);
+                Ui.Label(p, 1185, y + 8, 300, 40, "전문화 " + (i + 1) + "   " + Ui.Tag(open ? Ui.Good : Ui.Dim, "Lv." + t.specLevels[i] + (open ? "" : "에 열림")), 22, null);
+                for (int pick = 1; pick <= 2; pick++)
+                {
+                    int q = pick; bool on = c.specs[i] == pick;
+                    string label = pick == 1 ? f + " 카드 위력 +" + t.specPower[i] : f + " 카드 내구도 +" + t.specDurability[i];
+                    Ui.Button(p, 1185 + (pick - 1) * 325, y + 55, 310, 66, (on ? "✓ " : "") + label, () => { if (Meta.Specialize(Data, c, k, q)) { Save(); ShowHub("상세", "전문화: " + label); } }, on ? Ui.Primary : Glass, open, 21).name = "Spec " + i + "-" + pick;
+                }
+            }
+            Ui.Label(p, 1170, 985, 660, 40, "전문화는 언제든 바꿀 수 있다", 19, Ui.Dim, TextAnchor.MiddleCenter);
+        }
+
+        // ---------- 친밀도 ----------
+        void AffinityView(Transform p, CharacterState c)
+        {
+            var t = Data.tuning.social; int lv = Relations.AffinityLevel(Data, c); var (have, need) = Relations.Progress(t.affinityExp, c.affinity);
+            Ui.Label(p, 1170, 230, 660, 50, "친밀도", 26, Ui.Dim);
+            Ui.Label(p, 1170, 270, 660, 90, Ui.Tag(Ui.Hex(0xe07a9a), "Lv." + lv) + Ui.Tag(Ui.Dim, "<size=34> / " + t.affinityExp.Length + "</size>"), 70, null, TextAnchor.MiddleLeft, true);
+            Bar(p, 1170, 370, 660, 18, have, need, Ui.Hex(0xe07a9a));
+            Ui.Label(p, 1170, 392, 660, 40, need > 0 ? have + " / " + need + "   교류 +" + t.talkAffinity + ", 출전할 때마다 +" + t.deployAffinity : "최고 레벨", 20, Ui.Dim);
+            Ui.Label(p, 1170, 440, 660, 50, "보너스   본체 체력 +" + Relations.AffinityHp(Data, c) + "   카드 내구도 +" + Relations.AffinityDurability(Data, c), 24, null);
+            Ui.Label(p, 1170, 480, 660, 40, Ui.Tag(Ui.Dim, "레벨마다 체력 +" + t.affinityHp + ", " + t.affinityDurEvery + "레벨마다 내구도 +1"), 19, null);
+            bool can = Relations.CanTalk(Data, c, MetaState.Clock());
+            Ui.Button(p, 1170, 530, 330, 90, can ? "교류한다" : "교류 대기", () => { if (Meta.Talk(Data, c, MetaState.Clock())) { Save(); ShowHub("상세", ShortName(c) + Wa(ShortName(c)) + " 시간을 보냈다. 친밀도 +" + t.talkAffinity); } }, Ui.Hex(0xb05a7a), can, 30).name = "Talk";
+            Clock(p, 1515, 530, 320, 90, () => { long l = Relations.TalkReadyAt(Data, c) - MetaState.Clock(); return l > 0 ? Names.Time(l) + " 뒤 다시 교류" : "지금 교류할 수 있다"; }, 21, Ui.Dim, TextAnchor.MiddleLeft);
+            Ui.Label(p, 1170, 645, 660, 44, "개인 스토리", 24, null, TextAnchor.MiddleLeft, true);
+            var st = Relations.Personal.TryGetValue(c.id, out var l2) ? l2 : new string[0];
+            for (int i = 0; i < st.Length && i < t.storyLevels.Length; i++)
+            {
+                bool open = lv >= t.storyLevels[i]; string[] parts = st[i].Split('|'); float y = 695 + i * 105;
+                Ui.Button(p, 1165, y, 670, 92, open ? (i + 1) + ". " + parts[0] : Ui.Tag(Ui.Dim, (i + 1) + ". 친밀도 Lv." + t.storyLevels[i] + "에 열린다"), () => ShowStory(parts[0], parts[1]), Ui.Panel, open, 23, TextAnchor.MiddleLeft).name = "Story " + i;
+            }
+        }
+
+        void ShowStory(string title, string body)
+        {
+            var r = Popup(title, 1000, 520);
+            Ui.Label(r, 60, 110, 880, 300, body, 30, null, TextAnchor.UpperLeft);
+            Ui.Button(r, 350, 410, 300, 80, "닫기", CloseOverlay, Ui.Primary, true, 28);
+        }
+
+        // ---------- 인연 ----------
+        void BondView(Transform p, CharacterState c)
+        {
+            var t = Data.tuning.social; int mental = Relations.Mental(Data, Meta, c);
+            Ui.Label(p, 1170, 230, 660, 50, "인연", 26, Ui.Dim);
+            Ui.Label(p, 1170, 275, 660, 70, "정신 저항력  " + Ui.Tag(Ui.Accent, mental + "%"), 40, null, TextAnchor.MiddleLeft, true);
+            Ui.Label(p, 1170, 345, 660, 70, "정신 피해(속삭이는 어둠, 절망 조우)를 줄인다. 인연 레벨 1마다 +" + t.mentalPerBond + "%, 최대 " + t.mentalMax + "%", 19, Ui.Dim, TextAnchor.UpperLeft);
+            int i = 0; long now = MetaState.Clock();
+            foreach (var o in Relations.Partners(c.id))
+            {
+                var oc = Meta.Owned(o); var who = Data.Character(o); var b = Meta.FindBond(c.id, o); int lv = Relations.BondLevel(Data, b); var (have, need) = Relations.Progress(t.bondExp, b == null ? 0 : b.exp);
+                float y = 420 + i * 305; string oname = who == null ? o : who.name.Replace("조련사 ", "");
+                Ui.Round(p, 1165, y, 670, 290, Ui.Panel);
+                Ui.Label(p, 1190, y + 10, 400, 50, "<b>" + oname + "</b>   " + Ui.Tag(Ui.Accent, "인연 Lv." + lv) + Ui.Tag(Ui.Dim, " / " + t.bondExp.Length), 26, null);
+                Bar(p, 1190, y + 66, 620, 12, have, need, Ui.Accent);
+                bool can = oc != null && Relations.CanTalk(Data, c, now) && Relations.CanTalk(Data, oc, now);
+                string why = oc == null ? "아직 없는 캐릭터" : !Relations.CanTalk(Data, c, now) || !Relations.CanTalk(Data, oc, now) ? "둘 다 교류할 수 있을 때" : "인연 +" + t.duoBond + ", 둘 다 친밀도 +" + t.talkAffinity;
+                string on = o;
+                Ui.Button(p, 1190, y + 92, 260, 70, "함께 교류", () => { if (Meta.TalkTogether(Data, c, on, MetaState.Clock())) { Save(); ShowHub("상세", oname + Wa(oname) + "의 인연이 깊어졌다"); } }, Ui.Hex(0x4a6a9a), can, 24).name = "Duo " + i;
+                Ui.Label(p, 1465, y + 92, 350, 70, why, 19, Ui.Dim, TextAnchor.MiddleLeft);
+                var st = Relations.PairStory(c.id, o);
+                for (int k = 0; k < st.Length && k < t.bondStoryLevels.Length; k++)
+                {
+                    bool open = lv >= t.bondStoryLevels[k]; string body = st[k], title = ShortName(c) + Wa(ShortName(c)) + " " + oname + " " + (k + 1);
+                    Ui.Button(p, 1190 + k * 210, y + 180, 200, 90, open ? "이야기 " + (k + 1) : Ui.Tag(Ui.Dim, "Lv." + t.bondStoryLevels[k] + "에 열림"), () => ShowStory(title, body), Glass, open, 20).name = "Bond story " + i + "-" + k;
+                }
+                i++;
+            }
+        }
+
+        // ---------- 세이브 데이터 ----------
+        void SaveView(Transform p, CharacterState c)
+        {
+            var t = Data.tuning.social;
+            Ui.Label(p, 1170, 230, 660, 50, "세이브 데이터  " + Ui.Tag(Ui.Dim, c.saves.Count + " / " + t.saveSlots), 26, null, TextAnchor.MiddleLeft, true);
+            Ui.Label(p, 1170, 280, 660, 70, "판이 끝나면 결과 화면에서 덱을 저장한다. 면제는 고른 세이브 데이터의 덱으로 자동 전투한다.", 20, Ui.Dim, TextAnchor.UpperLeft);
+            for (int i = 0; i < t.saveSlots; i++)
+            {
+                float y = 365 + i * 215; Ui.Round(p, 1165, y, 670, 200, Ui.Panel);
+                var s = i < c.saves.Count ? c.saves[i] : null;
+                if (s == null) { Ui.Label(p, 1165, y, 670, 200, "빈 칸", 26, Ui.Dim, TextAnchor.MiddleCenter); continue; }
+                int k = i;
+                Ui.Label(p, 1190, y + 10, 460, 44, "<b>" + (i + 1) + ". " + StageName(s.stage) + "</b>", 24, null);
+                Ui.Label(p, 1190, y + 52, 460, 40, "카드 " + s.cards.Count + "장   가치 " + Ui.Tag(Ui.Gold, s.value.ToString()), 22, null);
+                var names = s.cards.Select(id => { var d = Data.Card(id); return d == null ? id : d.name; }).ToList();
+                Ui.Label(p, 1190, y + 95, 630, 100, string.Join(", ", names.Take(10)) + (names.Count > 10 ? " 외 " + (names.Count - 10) : ""), 18, Ui.Dim, TextAnchor.UpperLeft);
+                Ui.Button(p, 1690, y + 12, 130, 50, "삭제", () => { c.saves.RemoveAt(k); Save(); ShowHub("상세", "세이브 데이터를 지웠다"); }, Glass, true, 20).name = "Delete save " + i;
+            }
         }
 
         /// <summary>각성: 탭만 있다. 20성에 열린다.</summary>
