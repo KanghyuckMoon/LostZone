@@ -34,3 +34,12 @@
 - 블렌더 원본은 Assets 밖 `ArtSource/Models/Characters/Mannequin/Mannequin.blend`에 둔다(유니티가 .blend를 가져오려면 블렌더가 깔려 있어야 해서). 다시 만들려면 `Tools/Blender/make_mannequin.py`를 실행한다(파일 맨 위에 명령이 있다).
 - `Prefabs/Characters/Mannequin.prefab`: 씬에 바로 놓을 수 있는 프리팹.
 - 아직 게임 화면에는 쓰지 않는다. 지금 화면의 캐릭터는 2D 도형(`Prefabs/Characters`)이다.
+
+## 3D 전투 무대
+
+- Battle 씬의 `Battle/Stage3D`: 원형 홀(`Hall`), 조명(`Lights`), 내 캐릭터(`Player`), 적(`Enemy`), 무대 카메라(`StageCamera`).
+- 무대 카메라가 그린 그림이 캔버스 맨 뒤 `Stage3DView`(RawImage)에 깔리고, 카드, 체력바, 버튼 UI는 그 위에 그대로 그려진다.
+- 위치, 카메라 구도, 조명, 재질(`Materials/Environment`, `Materials/Characters`)은 씬에서 바로 고치면 된다. `Player`, `Enemy` 오브젝트를 옮기면 그 자리가 기본 위치가 된다.
+- `BattleStage3D`(Stage3D에 붙은 컴포넌트): 적 등급별 크기와 색, 공격할 때 뛰어드는 거리, 내 마네킹 색.
+- 동작(공격, 막기, 피격, 쓰러짐, 숨쉬기)은 `Scripts/Game/BattleStage3D.cs`가 휴머노이드 뼈를 돌려서 만든다. 나중에 애니메이션 클립(`Animations/Characters`)으로 바꿀 수 있다.
+- 처음부터 다시 만들려면 씬의 `Stage3D`와 `Canvas/Stage3DView`를 지우고 메뉴 `LostZone > 그래픽 프리팹과 씬 틀 만들기 (빠진 것만)`을 실행한다(`Scripts/Editor/Stage3DBuilder.cs`).

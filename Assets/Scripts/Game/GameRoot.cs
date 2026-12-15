@@ -195,6 +195,7 @@ namespace LostZone.Game
             root.gameObject.SetActive(true);
             Ui.Begin(root);
             if (battleStage != null) battleStage.SetActive(false);
+            if (frame != null && frame.stage3D != null) frame.stage3D.Hide();
             Screen = n;
             return root;
         }

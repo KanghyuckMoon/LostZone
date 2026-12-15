@@ -16,6 +16,7 @@ namespace LostZone.Game
         [Tooltip("화면 틀들이 놓인 층")] public RectTransform screenLayer;
         [Tooltip("팝업 틀들이 놓인 층")] public RectTransform overlayLayer;
         [Tooltip("전투 무대(Battle 씬만)")] public GameObject battleStage;
+        [Tooltip("3D 전투 무대(Battle 씬만)")] public BattleStage3D stage3D;
 
         static bool booting;
 

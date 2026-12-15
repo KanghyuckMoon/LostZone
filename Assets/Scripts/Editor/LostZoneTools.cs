@@ -294,6 +294,7 @@ namespace LostZone.EditorTools
                 st.name = "BattleStage"; st.SetActive(false);
                 f.battleStage = st;
             }
+            if (stage) Stage3DBuilder.Build(f);
             if (f.screenLayer == null) f.screenLayer = GameRoot.Layer(f.canvas.transform, "Screen");
             if (f.overlayLayer == null) f.overlayLayer = GameRoot.Layer(f.canvas.transform, "Overlay");
             foreach (var prefab in screens)

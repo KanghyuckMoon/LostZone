@@ -49,6 +49,14 @@ namespace LostZone.Game
             figureH[0] = 205; figureH[1] = tier == EnemyTier.Weak ? 165 : tier == EnemyTier.Danger ? 195 : tier == EnemyTier.Despair ? 225 : 245;
             figures[0] = Figure.Trainer(p, FigureX[0], FloorY - 8, figureH[0], Look(Run.character));
             figures[1] = Figure.Enemy(p, FigureX[1], FloorY - 8, figureH[1], Fight.enemy);
+            var s3 = Stage3D;
+            if (s3 != null) // 3D 무대가 있으면 2D 캐릭터와 무대 바닥 대신 그것을 보여 준다
+            {
+                s3.speed = speed;
+                s3.Show((int)tier, Figure.Accent(Look(Run.character)));
+                figures[0].gameObject.SetActive(false); figures[1].gameObject.SetActive(false);
+                if (battleStage != null) foreach (var n in new[] { "Stage", "Floor" }) { var c = battleStage.transform.Find(n); if (c != null) c.gameObject.SetActive(false); }
+            }
             hpLayer.SetAsLastSibling(); // 체력바는 캐릭터 위에 그린다
             banner = Ui.Label(p, 775, 390, 370, 190, "", 26, null, TextAnchor.MiddleCenter, true);
             logText = Ui.Label(p, 1500, 306, 400, 316, "", 16, null, TextAnchor.LowerLeft);
@@ -266,6 +274,7 @@ namespace LostZone.Game
             if (r != BattleResult.None) // 쓰러진 쪽을 눕힌다
             {
                 int loser = r == BattleResult.Win ? 1 : 0;
+                if (Stage3D != null) Stage3D.Fall(loser);
                 if (figureMove[loser] != null) StopCoroutine(figureMove[loser]);
                 var arm = Figure.ArmOf(figures[loser]); if (arm != null) arm.localRotation = Quaternion.identity; figures[loser].localScale = figureScale[loser];
                 bool beast = loser == 1 && Fight.enemy.shape == FigureShape.Beast; // 짐승은 뒤집어 눕힌다
@@ -460,8 +469,11 @@ namespace LostZone.Game
 
         readonly Vector3[] figureScale = new Vector3[2];
         /// <summary>캐릭터의 몸짓. 공격은 뛰어들어 휘두르고, 막기는 몸을 굳히고, 방어 실패는 휘청이고, 직접 맞으면 크게 밀려난다.</summary>
+        BattleStage3D Stage3D { get { return frame != null && frame.stage3D != null ? frame.stage3D : null; } }
+
         void Act(int side, Pose pose)
         {
+            if (Stage3D != null) { Stage3D.speed = speed; Stage3D.Act(side, (BattleStage3D.Pose)(int)pose); }
             if (figureMove[side] != null) StopCoroutine(figureMove[side]);
             if (figureScale[side] == Vector3.zero) figureScale[side] = figures[side].localScale;
             if (pose == Pose.Guard || pose == Pose.Break) StartCoroutine(Shield(side, pose == Pose.Break));
