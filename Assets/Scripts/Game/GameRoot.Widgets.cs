@@ -10,11 +10,11 @@ namespace LostZone.Game
     /// <summary>거점 화면들이 함께 쓰는 부품: 아이콘, 캐릭터 카드, 팝업, 스크롤.</summary>
     public partial class GameRoot
     {
-        static readonly Color Glass = new Color(0.09f, 0.11f, 0.16f, 0.86f), Clear = new Color(1, 1, 1, 0.004f);
-        static readonly Color Crystal = Ui.Hex(0x7fe0e8), Seal = Ui.Hex(0xf0a0c0), NoteColor = Ui.Hex(0xd8d2b0), Deployed = Ui.Hex(0xd0562f);
+        static readonly Color Glass = new Color(0.13f, 0.10f, 0.08f, 0.86f), Clear = new Color(1, 1, 1, 0.004f);
+        static readonly Color Crystal = Ui.Hex(0xc6dbea), Seal = Ui.Hex(0xf0a0c0), NoteColor = Ui.Hex(0xd8d2b0), Deployed = Ui.Hex(0xd0562f);
         static readonly Color[] LineColors = { Ui.Hex(0x6f86a8), Ui.Hex(0xb0892c), Ui.Hex(0x9560a8), Ui.Hex(0x4f9350), Ui.Hex(0xb04a3a) };
-        static readonly Color[] GradeColors = { Ui.Hex(0xc9ccd4), Ui.Hex(0x8fd18b), Ui.Hex(0x7fb8f0), Ui.Hex(0xc99af0), Ui.Hex(0xf0a860) };
-        static readonly Color[] GradeTint = { Ui.Hex(0xc9ccd4), Ui.Hex(0x7fb8f0), Ui.Hex(0xc99af0), Ui.Hex(0xf2c14e) };
+        static readonly Color[] GradeColors = { Ui.Hex(0xc9ccd4), Ui.Hex(0xa7bf97), Ui.Hex(0x9fbace), Ui.Hex(0xd3abc6), Ui.Hex(0xf0a860) };
+        static readonly Color[] GradeTint = { Ui.Hex(0xc9ccd4), Ui.Hex(0x9fbace), Ui.Hex(0xd3abc6), Ui.Hex(0xf2c14e) };
 
         static Color LineColor(int mat) { return LineColors[Mats.Legend(mat) ? 4 : mat / Mats.Grades]; }
         static string MatName(int m) { return Ui.Tag(GradeColors[Mats.Grade(m)], Mats.Name(m)); }
@@ -41,7 +41,7 @@ namespace LostZone.Game
             scrolls.TryGetValue(key, out float at); ScrollTo(c, key, Mathf.Clamp(at, 0, max), across);
             if (max < 2) return c;
             var track = across ? Ui.Round(p, x, y + h + 4, w, 12, Ui.Hex(0x0c0e14), true) : Ui.Round(p, x + w + 4, y, 12, h, Ui.Hex(0x0c0e14), true);
-            var handle = Ui.Round(track.transform, 0, 0, 12, 12, Ui.Hex(0x7a849c), true);
+            var handle = Ui.Round(track.transform, 0, 0, 12, 12, Ui.Hex(0xad9171), true);
             handle.rectTransform.anchorMin = Vector2.zero; handle.rectTransform.anchorMax = Vector2.one; handle.rectTransform.sizeDelta = handle.rectTransform.anchoredPosition = Vector2.zero;
             var bar = Ui.Get<Scrollbar>(track); bar.targetGraphic = handle; bar.handleRect = handle.rectTransform; bar.navigation = new Navigation { mode = Navigation.Mode.None };
             bar.direction = across ? Scrollbar.Direction.LeftToRight : Scrollbar.Direction.BottomToTop;
@@ -69,69 +69,41 @@ namespace LostZone.Game
         {
             OverlayPanel("Popup " + caller);
             Ui.Button(overlay, -400, -400, 2720, 1880, "", CloseOverlay, new Color(0, 0, 0, 0.72f)).name = "Shade";
-            var r = Ui.Round(overlay, (1920 - w) / 2, (1080 - h) / 2, w, h, Ui.Hex(0x222836), true).transform;
+            var r = Ui.Round(overlay, (1920 - w) / 2, (1080 - h) / 2, w, h, Ui.Panel, true).transform;
             Ui.Label(r, 40, 18, w - 160, 64, title, 32, null, TextAnchor.MiddleLeft, true);
             Ui.Button(r, w - 88, 20, 64, 60, "X", CloseOverlay, Ui.PanelHi, true, 26).name = "Close";
             return r;
         }
 
         // ---------- 아이콘 ----------
-        static void Gem(Transform p, float cx, float cy, float s, Color c, float rot = 45)
-        {
-            Ui.Box(p, cx - s / 2, cy - s / 2, s, s, c, "Gem").rectTransform.localRotation = Quaternion.Euler(0, 0, rot);
-        }
-        /// <summary>재화 기호. kind는 gold, crystal, notes, orb, seal, bp(설계도), m+재료 번호, e+장비 id.</summary>
         void Glyph(Transform p, float cx, float cy, float s, string kind)
         {
-            switch (kind)
+            var icon = kind switch
             {
-                case "gold": Ui.Disc(p, cx, cy, s, Ui.Hex(0xb88a2a)); Ui.Disc(p, cx, cy, s * 0.76f, Ui.Gold); return;
-                case "crystal": Gem(p, cx, cy, s * 0.66f, Ui.Hex(0x3fa8b8)); Gem(p, cx, cy, s * 0.42f, Crystal); return;
-                case "orb": Ui.Disc(p, cx, cy, s, Ui.Hex(0x3f7fb0)); Ui.Disc(p, cx - s * 0.06f, cy - s * 0.06f, s * 0.7f, Ui.Orb); return;
-                case "seal": Ui.Disc(p, cx, cy, s, Ui.Hex(0x9a4a72)); Gem(p, cx, cy, s * 0.42f, Seal); return;
-                case "notes": case "bp":
-                    var c = kind == "bp" ? Ui.Hex(0x4a7fd0) : NoteColor;
-                    Ui.Round(p, cx - s * 0.36f, cy - s * 0.46f, s * 0.72f, s * 0.92f, c);
-                    for (int i = 0; i < 3; i++) Ui.Box(p, cx - s * 0.22f, cy - s * 0.24f + i * s * 0.2f, s * (i == 2 ? 0.28f : 0.44f), s * 0.06f, new Color(0, 0, 0, 0.45f));
-                    return;
-            }
-            if (kind[0] == 'x')
+                "gold" => "Gold", "crystal" => "Crystal", "orb" => "Orb", "seal" => "Seal",
+                "notes" => "Quest", "bp" => "Blueprint", _ => null
+            };
+            bool mirror = false;
+            if (icon == null)
             {
-                // 모듈: 육각 보석. 종류마다 색이 다르다.
-                var md = Gear.Module(kind.Substring(1)); var mc = ModuleColor(md);
-                Gem(p, cx, cy, s * 0.8f, Color.Lerp(mc, Color.black, 0.35f), 0); Gem(p, cx, cy, s * 0.8f, Color.Lerp(mc, Color.black, 0.35f), 30);
-                Gem(p, cx, cy, s * 0.58f, mc, 0); Gem(p, cx, cy, s * 0.58f, mc, 30); Ui.Disc(p, cx - s * 0.1f, cy - s * 0.1f, s * 0.18f, Color.Lerp(mc, Color.white, 0.6f));
-                return;
-            }
-            if (kind[0] == 'g')
-            {
-                var g = Relations.Gift(kind.Substring(1)); var gc = StarColor(g == null ? 1 : g.star);
-                if (g != null && g.food) { Ui.Round(p, cx - s * 0.5f, cy, s, s * 0.36f, Ui.Hex(0xd8c8a8)); Ui.Disc(p, cx, cy, s * 0.8f, gc); Ui.Disc(p, cx - s * 0.12f, cy - s * 0.12f, s * 0.3f, Color.Lerp(gc, Color.white, 0.5f)); }
-                else { Ui.Round(p, cx - s * 0.4f, cy - s * 0.3f, s * 0.8f, s * 0.7f, gc); Ui.Box(p, cx - s * 0.06f, cy - s * 0.3f, s * 0.12f, s * 0.7f, Ui.Hex(0xf0d080)); Ui.Box(p, cx - s * 0.4f, cy - s * 0.02f, s * 0.8f, s * 0.1f, Ui.Hex(0xf0d080)); }
-                return;
-            }
-            if (kind[0] == 'm')
-            {
-                int m = int.Parse(kind.Substring(1)); var col = LineColor(m); var hi = Color.Lerp(col, Color.white, 0.45f);
-                if (Mats.Legend(m)) { Ui.Disc(p, cx, cy, s * 0.95f, col); Gem(p, cx, cy, s * 0.5f, GradeColors[4]); return; }
-                switch ((MatLine)(m / Mats.Grades))
+                switch (kind[0])
                 {
-                    case MatLine.Metal: Gem(p, cx, cy, s * 0.62f, col, 20); Gem(p, cx + s * 0.1f, cy - s * 0.08f, s * 0.34f, hi, 20); break;
-                    case MatLine.Electronic:
-                        Ui.Box(p, cx - s * 0.36f, cy - s * 0.36f, s * 0.72f, s * 0.72f, col);
-                        for (int i = -1; i <= 1; i++) { Ui.Box(p, cx - s * 0.48f, cy + i * s * 0.22f - s * 0.03f, s * 0.96f, s * 0.06f, hi); }
-                        Ui.Box(p, cx - s * 0.2f, cy - s * 0.2f, s * 0.4f, s * 0.4f, Ui.Hex(0x2a2620)); break;
-                    case MatLine.Fabric: for (int i = 0; i < 3; i++) Ui.Round(p, cx - s * 0.42f + i * s * 0.06f, cy - s * 0.36f + i * s * 0.24f, s * 0.72f, s * 0.24f, i % 2 == 0 ? col : hi); break;
-                    default: Ui.Disc(p, cx, cy + s * 0.12f, s * 0.56f, col); for (int i = -1; i <= 1; i++) Ui.Disc(p, cx + i * s * 0.27f, cy - s * (i == 0 ? 0.34f : 0.2f), s * 0.24f, hi); break;
+                    case 'x': icon = "Crystal"; break;
+                    case 'g': icon = Relations.Gift(kind.Substring(1))?.food == true ? "Meal" : "Gift"; break;
+                    case 'm':
+                        int m = int.Parse(kind.Substring(1));
+                        icon = Mats.Legend(m) ? "Recruit" : ((MatLine)(m / Mats.Grades)).ToString();
+                        break;
+                    default:
+                        int slot = (int)Data.Equip(kind.Substring(1)).slot;
+                        icon = slot == 0 ? "Head" : slot == 1 ? "Body" : slot < 4 ? "Arm" : "Boot";
+                        mirror = slot == 3 || slot == 5;
+                        break;
                 }
-                return;
             }
-            // 장비: 사람 모양에서 해당 부위만 칠한다.
-            var e = Data.Equip(kind.Substring(1)); int slot = (int)e.slot; var on = StarColor(e.star); var off = new Color(1, 1, 1, 0.14f);
-            Ui.Disc(p, cx, cy - s * 0.36f, s * 0.26f, slot == 0 ? on : off);
-            Ui.Round(p, cx - s * 0.15f, cy - s * 0.2f, s * 0.3f, s * 0.38f, slot == 1 ? on : off);
-            Ui.Round(p, cx - s * 0.32f, cy - s * 0.2f, s * 0.14f, s * 0.36f, slot == 2 ? on : off); Ui.Round(p, cx + s * 0.18f, cy - s * 0.2f, s * 0.14f, s * 0.36f, slot == 3 ? on : off);
-            Ui.Round(p, cx - s * 0.15f, cy + s * 0.2f, s * 0.14f, s * 0.32f, slot == 4 ? on : off); Ui.Round(p, cx + s * 0.01f, cy + s * 0.2f, s * 0.14f, s * 0.32f, slot == 5 ? on : off);
+            var glyph = Ui.Art(p, icon, cx - s / 2, cy - s / 2, s, s);
+            glyph.transform.localScale = new Vector3(mirror ? -1 : 1, 1, 1);
+            if (kind[0] == 'x') glyph.color = ModuleColor(Gear.Module(kind.Substring(1)));
         }
         Color KindColor(string kind)
         {
@@ -145,11 +117,11 @@ namespace LostZone.Game
         void Item(Transform p, float x, float y, float s, string kind, int count = 0)
         {
             var c = KindColor(kind);
-            Ui.Round(p, x, y, s, s, c); Ui.Round(p, x + 4, y + 4, s - 8, s - 8, Color.Lerp(Ui.Hex(0x1a1f2b), c, 0.22f));
+            Ui.Round(p, x, y, s, s, c); Ui.Round(p, x + 4, y + 4, s - 8, s - 8, Color.Lerp(Ui.Hex(0x251f1a), c, 0.09f));
             Glyph(p, x + s / 2, y + s * (count > 0 ? 0.43f : 0.5f), s * 0.5f, kind);
             if (count > 0) Ui.Label(p, x + 4, y + s * 0.7f, s - 14, s * 0.28f, count.ToString("N0"), Mathf.RoundToInt(Mathf.Clamp(s * 0.19f, 16, 28)), Color.white, TextAnchor.MiddleRight, true);
         }
-        void Red(Transform p, float x, float y) { Ui.Disc(p, x, y, 26, Ui.Hex(0xff5348)); }
+        void Red(Transform p, float x, float y) { Ui.Art(p, "Alert", x - 12, y - 12, 24, 24); }
         static Color ModuleColor(ModuleDef m) { return m == null ? Ui.Dim : m.kind == 'H' ? Ui.Hex(0xe05a5a) : m.kind == 'D' ? Ui.Hex(0x4a9ae0) : Ui.Hex(0xe0a040); }
         /// <summary>장비의 모듈 칸: 끼운 것은 종류 색, 빈 칸은 어둡게.</summary>
         void SocketDots(Transform p, float x, float y, float d, string key)
@@ -164,6 +136,31 @@ namespace LostZone.Game
         }
 
         // ---------- 캐릭터 카드 ----------
+        // The atlas is indexed by character ID, independently of roster order.
+        static readonly string[] PortraitIds = { "H1", "H3", "H5", "H7", "H8", "H2", "H4", "H6", "H9" };
+        void Portrait(Transform parent, int look, float cx, float top, float height)
+        {
+            var atlas = Ui.S.Find("Trainers");
+            int cell = look < 0 || look >= Data.characters.Count ? -1 : Array.IndexOf(PortraitIds, Data.characters[look].id);
+            if (cell < 0 || atlas == null)
+            {
+                Figure.Trainer(parent, cx, top + height, height, look, false);
+                return;
+            }
+            if (cell == 0 && Ui.S.Find("Arin") != null)
+            {
+                Ui.Art(parent, "Arin", cx - height / 2, top, height, height);
+                return;
+            }
+            var r = Ui.Rect(parent, "PortraitArt", cx - height / 2, top, height, height);
+            var image = Ui.Get<RawImage>(r);
+            image.raycastTarget = false;
+            image.texture = atlas.texture;
+            // Exclude the adjoining cells at bilinear sample boundaries.
+            const float inset = .0035f;
+            image.uvRect = new Rect(cell % 3 / 3f + inset, (2 - cell / 3) / 3f + inset, 1f / 3 - 2 * inset, 1f / 3 - 2 * inset);
+        }
+
         /// <summary>상반신만 보이는 캐릭터 카드. 이름과 짧은 한 줄만 쓴다.</summary>
         Button Bust(Transform p, float x, float y, float w, float h, int look, Grade g, string name, string sub, Action onClick, bool selected = false, bool ready = true)
         {
@@ -172,10 +169,9 @@ namespace LostZone.Game
             var m = Ui.Rect(b.transform, "Mask", 4, 4, w - 8, h - 8); Ui.Get<RectMask2D>(m);
             float iw = w - 8, ih = h - 8, bar = Mathf.Clamp(h * 0.2f, 44, 84);
             var a = Figure.Accent(look);
-            Ui.Box(m, 0, 0, iw, ih, Color.Lerp(Ui.Hex(0x1a1f2b), a, 0.28f));
-            Ui.Disc(m, iw / 2, ih * 0.4f, Mathf.Min(iw, ih) * 0.95f, new Color(a.r, a.g, a.b, 0.22f));
-            Figure.Trainer(m, iw / 2 - ih * 0.04f, ih * 1.45f, ih * 1.4f, look, false);
-            Ui.Box(m, 0, ih - bar, iw, bar, new Color(0.04f, 0.05f, 0.08f, 0.82f));
+            Ui.Box(m, 0, 0, iw, ih, Color.Lerp(Ui.Panel, a, 0.06f));
+            Portrait(m, look, iw / 2, 0, Mathf.Max(ih, iw * .84f));
+            Ui.Box(m, 0, ih - bar, iw, bar, new Color(0.095f, 0.072f, 0.061f, 0.82f));
             int size = Mathf.RoundToInt(Mathf.Clamp(bar * 0.4f, 19, 30));
             Ui.Label(m, 8, ih - bar, iw - 16, sub == "" ? bar : bar * 0.56f, name, size, null, TextAnchor.MiddleCenter, true);
             if (sub != "") Ui.Label(m, 8, ih - bar * 0.48f, iw - 16, bar * 0.44f, sub, Mathf.Max(16, size - 8), null, TextAnchor.MiddleCenter);

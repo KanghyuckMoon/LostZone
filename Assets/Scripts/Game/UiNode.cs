@@ -91,17 +91,20 @@ namespace LostZone.Game
         public void SetText(Text t, int size, Color color, TextAnchor align, bool bold)
         {
             if (t == null) return;
-            if (t.font == null) t.font = Ui.Font;
+            t.font = bold && Ui.S.heading != null ? Ui.S.heading : Ui.Font;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = Mathf.Min(14, size);
+            t.resizeTextMaxSize = size;
             if (baked && hasText)
             {
                 Capture();
                 t.fontSize = size == codeSize ? bFontSize : size;
                 t.color = Near(color, codeTextColor) ? bTextColor : color;
                 t.alignment = (int)align == codeAlign ? bAlign : align;
-                t.fontStyle = bold == codeBold ? bStyle : bold ? FontStyle.Bold : FontStyle.Normal;
+                t.fontStyle = FontStyle.Normal;
                 return;
             }
-            t.fontSize = size; t.color = color; t.alignment = align; t.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            t.fontSize = size; t.color = color; t.alignment = align; t.fontStyle = FontStyle.Normal;
             if (!baked) { codeSize = size; codeTextColor = color; codeAlign = (int)align; codeBold = bold; hasText = true; }
         }
     }

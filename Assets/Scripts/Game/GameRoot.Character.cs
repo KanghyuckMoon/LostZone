@@ -32,16 +32,16 @@ namespace LostZone.Game
         {
             var c = Sel; var who = Data.Character(c.id); int n = Meta.characters.Count;
             // 트릭컬 배치: 왼쪽 세로 메뉴, 가운데 캐릭터와 이름 띠, 오른쪽 위 레벨과 전투력, 그 아래 고른 항목
-            Figure.Trainer(p, 730, 1130, 1000, Look(c), false);
+            Portrait(p, Look(c), 699, 130, 985);
             Ui.Button(p, 345, 440, 80, 120, "<", () => { selChar = (selChar + n - 1) % n; ShowHub("상세"); }, Glass, true, 40).name = "Char prev";
             Ui.Button(p, 1020, 440, 80, 120, ">", () => { selChar = (selChar + 1) % n; ShowHub("상세"); }, Glass, true, 40).name = "Char next";
             Ui.Round(p, 360, 925, 730, 115, new Color(0.08f, 0.1f, 0.14f, 0.92f));
             Ui.Disc(p, 425, 982, 92, Ui.Gold); Ui.Disc(p, 425, 982, 76, Ui.Hex(0x1a1f2b)); Ui.Label(p, 379, 936, 92, 92, c.rank.ToString(), 34, Ui.Gold, TextAnchor.MiddleCenter, true);
             Ui.Label(p, 490, 930, 380, 105, GradeText(GradeOf(c)) + "  <b>" + ShortName(c) + "</b>", 44, null, TextAnchor.MiddleLeft);
-            Ui.Round(p, 880, 955, 190, 54, Ui.Hex(0x2f4a6a)); Ui.Label(p, 880, 955, 190, 54, who == null ? "" : who.style, 23, null, TextAnchor.MiddleCenter, true);
+            Ui.Round(p, 880, 955, 190, 54, Ui.Hex(0x544436)); Ui.Label(p, 880, 955, 190, 54, who == null ? "" : who.style, 23, null, TextAnchor.MiddleCenter, true);
             // 오른쪽 위: 레벨, 승급 별, 전투력
             Ui.Label(p, 1120, 105, 420, 56, "Lv. " + c.level + "  " + Ui.Tag(Ui.Gold, "<size=26>" + new string('★', Mathf.Min(5, (c.rank + 3) / 4)) + "</size>") + Ui.Tag(Ui.Dim, "<size=22> " + c.rank + "성</size>"), 34, null, TextAnchor.MiddleLeft, true);
-            Ui.Round(p, 1540, 108, 340, 54, Ui.Hex(0x2f6a3a)); Ui.Label(p, 1540, 108, 340, 54, "전투력  " + CpOf(c).ToString("N0"), 26, null, TextAnchor.MiddleCenter, true);
+            Ui.Round(p, 1540, 108, 340, 54, Ui.Hex(0x494532)); Ui.Label(p, 1540, 108, 340, 54, "전투력  " + CpOf(c).ToString("N0"), 26, null, TextAnchor.MiddleCenter, true);
             Ui.Label(p, 1120, 158, 760, 44, ShortName(c) + "  " + Ui.Tag(Ui.Dim, CharViews[View("char")]), 24, Ui.Dim, TextAnchor.MiddleLeft);
             // 왼쪽 세로 메뉴. 딸린 항목(레벨, 카드, 각성)은 들여 쓴다.
             for (int i = 0; i < CharViews.Length; i++)
@@ -49,7 +49,7 @@ namespace LostZone.Game
                 int k = i; bool on = View("char") == i, sub = i == 1 || i == 4 || i == 6; float x = sub ? 75 : 30, y = 108 + i * 94;
                 if (on) Ui.Round(p, x + 30, y + 14, 230, 62, Ui.Primary);
                 Ui.Button(p, x, y, 260, 90, "", () => { views["char"] = k; ShowHub("상세"); }, new Color(0, 0, 0, 0), true).name = "View " + i;
-                Ui.Disc(p, x + 44, y + 45, 80, on ? Ui.Gold : Ui.Hex(0x2a3446)); Ui.Disc(p, x + 44, y + 45, 68, on ? Ui.Hex(0x3a4a2a) : Ui.Hex(0x1d2431));
+                Ui.Art(p, "Diamond", x + 5, y + 6, 78, 78);
                 MenuIcon(p, x + 44, y + 45, 40, i);
                 Ui.Label(p, x + 95, y, 165, 90, CharViews[i], 27, on ? Ui.Text : Ui.Dim, TextAnchor.MiddleLeft, true);
                 if (i == 5 && c.coins >= Meta.RankCost(Data, c) && Meta.RankCost(Data, c) > 0 && Meta.accountLevel >= G.unlockRank) Red(p, x + 72, y + 8);
@@ -71,20 +71,10 @@ namespace LostZone.Game
         }
 
         /// <summary>왼쪽 메뉴의 작은 그림</summary>
-        void MenuIcon(Transform p, float cx, float cy, float s, int i)
+        static readonly string[] MenuIcons = { "Hero", "Orb", "Guard", "Cards", "Blueprint", "Seal", "Recruit", "Power", "Feast", "Quest" };
+        static void MenuIcon(Transform p, float cx, float cy, float s, int i)
         {
-            switch (i)
-            {
-                case 0: DockIcon(p, cx, cy, s, "캐릭터"); break;
-                case 1: Glyph(p, cx, cy, s, "orb"); break;
-                case 2: DockIcon(p, cx, cy, s, "제작"); break;
-                case 3: case 4: Ui.Round(p, cx - s * 0.42f, cy - s * 0.36f, s * 0.56f, s * 0.76f, Ui.Hex(0x9aa4b8)); Ui.Round(p, cx - s * 0.14f, cy - s * 0.42f, s * 0.56f, s * 0.76f, i == 3 ? Ui.Hex(0xe8eef0) : Ui.Gold); break;
-                case 5: Gem(p, cx, cy, s * 0.8f, Ui.Gold); break;
-                case 6: Gem(p, cx, cy, s * 0.8f, Ui.Hex(0xb07ae0)); break;
-                case 7: DockIcon(p, cx, cy, s, "개조"); break;
-                case 8: DockIcon(p, cx, cy, s, "연회"); break;
-                default: Glyph(p, cx, cy, s, "notes"); break;
-            }
+            Ui.Art(p, MenuIcons[i], cx - s / 2, cy - s / 2, s, s);
         }
 
         void InfoView(Transform p, CharacterState c, CharacterDef who)

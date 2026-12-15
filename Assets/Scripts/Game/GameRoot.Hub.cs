@@ -75,7 +75,7 @@ namespace LostZone.Game
             if (done.Count > 0) { Save(); if (message == "") message = string.Join(", ", done); }
             if (Meta.Refresh(Data, DateTime.Now, hubRng)) Save();
             var p = NewScreen("Hub", HubVariant(tab)); clocks.Clear();
-            Backdrop(p, tab == "모집" ? Ui.Hex(0x6a4a9a) : Figure.Accent(Look(Sel)));
+            Backdrop(p, tab == "로비" ? 0.12f : tab == "모집" || tab == "편성" ? 0.55f : 0.75f);
             switch (tab)
             {
                 case "캐릭터": RosterPage(p); break;
@@ -103,12 +103,19 @@ namespace LostZone.Game
                 Ui.Label(p, 155, 22, 500, 66, Title(tab), 34, null, TextAnchor.MiddleLeft, true);
                 Ui.Button(p, 1780, 22, 110, 66, "홈", () => ShowHub(), Glass, true, 25).name = "Home";
             }
-            else Ui.Button(p, 1780, 22, 110, 66, "메뉴", ShowMenu, Glass, true, 25).name = "Menu";
+            else
+            {
+                Ui.Button(p, 1750, 22, 144, 65, "", ShowMenu, Clear).name = "Menu";
+                Ui.Art(p, "Currency", 1750, 22, 144, 65);
+                Ui.Art(p, "Menu", 1767, 34, 40, 40);
+                Ui.Label(p, 1811, 22, 65, 65, "메뉴", 24);
+            }
             var money = Money(tab);
             for (int i = 0; i < money.Length; i++)
             {
-                string kind = money[i]; float x = 1760 - (money.Length - i) * 250;
-                Ui.Button(p, x, 25, 235, 60, "", kind == "crystal" ? () => { views["shop"] = 2; ShowHub("상점"); } : (Action)null, Glass).name = "Money " + kind;
+                string kind = money[i]; float x = 1740 - (money.Length - i) * 250;
+                Ui.Button(p, x, 25, 235, 60, "", kind == "crystal" ? () => { views["shop"] = 2; ShowHub("상점"); } : (Action)null, Clear).name = "Money " + kind;
+                Ui.Art(p, "Currency", x, 25, 235, 60);
                 Glyph(p, x + 36, 55, 38, kind);
                 Ui.Label(p, x + 60, 25, kind == "crystal" ? 120 : 155, 60, Have(kind).ToString("N0"), 26, null, TextAnchor.MiddleRight, true);
                 if (kind == "crystal") Ui.Label(p, x + 185, 25, 44, 58, "+", 34, Crystal, TextAnchor.MiddleCenter, true);
@@ -140,12 +147,10 @@ namespace LostZone.Game
             }
         }
 
-        static void Backdrop(Transform p, Color accent)
+        static void Backdrop(Transform p, float shade)
         {
-            var tint = Color.Lerp(Ui.Bg, accent, 0.2f);
-            Ui.Box(p, -400, 0, 2720, 1080, Color.Lerp(Ui.Bg, accent, 0.07f), "Back");
-            Ui.Box(p, 380, -300, 520, 1700, new Color(tint.r, tint.g, tint.b, 0.7f), "Band").rectTransform.localRotation = Quaternion.Euler(0, 0, -18);
-            Ui.Box(p, 1000, -300, 120, 1700, new Color(tint.r, tint.g, tint.b, 0.45f), "Band").rectTransform.localRotation = Quaternion.Euler(0, 0, -18);
+            Ui.Art(p, "Hall", 0, 0, 1920, 1080);
+            Ui.Box(p, 0, 0, 1920, 1080, new Color(.075f, .05f, .04f, shade));
         }
 
         // ---------- 로비 ----------
@@ -167,50 +172,67 @@ namespace LostZone.Game
 
         void LobbyPage(Transform p)
         {
-            var c = Sel;
-            Figure.Trainer(p, 800, 1270, 1160, Look(c), false);
-            string line = Meta.escapes == 0 ? "나가는 길을 찾자." : "이번엔 더 깊이 가 볼까?";
-            Ui.Round(p, 1190, 290, 480, 92, Glass); Ui.Label(p, 1210, 290, 440, 92, line, 26, null, TextAnchor.MiddleCenter);
+            Portrait(p, Look(Sel), 609, 9, 1075);
+            Ui.Art(p, "Dialogue", 1155, 318, 552, 112);
+            Ui.Label(p, 1200, 316, 460, 95, Meta.escapes == 0 ? "나가는 길을 찾자." : "이번엔 더 깊이 가 볼까?", 28, Ui.Text, TextAnchor.MiddleCenter);
+            Ui.Art(p, "Divider", 1290, 397, 235, 14);
 
-            // 계정
-            Ui.Round(p, 40, 28, 360, 92, Glass);
-            Ui.Disc(p, 88, 74, 76, Ui.Hex(0x8a6a2a)); Ui.Label(p, 50, 36, 76, 76, Meta.accountLevel.ToString(), 34, Color.white, TextAnchor.MiddleCenter, true);
-            Ui.Label(p, 145, 34, 240, 44, "계정 레벨", 23);
-            Ui.Box(p, 145, 86, 230, 12, Ui.Hex(0x0c0e14)); Ui.Box(p, 145, 86, 230 * Mathf.Clamp01(Meta.accountExp / (float)Meta.AccountNeed(Data)), 12, Ui.Gold);
+            Ui.Art(p, "Level", 54, 16, 128, 128);
+            Ui.Label(p, 54, 16, 128, 128, Meta.accountLevel.ToString(), 51, Ui.Text, TextAnchor.MiddleCenter);
+            Ui.Label(p, 191, 26, 244, 47, "계정 레벨", 26);
+            Ui.Art(p, "Meter", 191, 80, 226, 16);
+            float xp = Mathf.Clamp01(Meta.accountExp / (float)Meta.AccountNeed(Data));
+            if (xp > 0) Ui.Art(p, "Fill", 193, 82, 222 * xp, 12);
 
-            // 출전
-            Ui.Button(p, 1390, 660, 490, 200, "", () => ShowHub("출전"), Deployed).name = "Dock 출전";
-            Ui.Label(p, 1430, 680, 410, 100, "출전", 62, Color.white, TextAnchor.MiddleLeft, true);
-            Ui.Label(p, 1430, 780, 410, 50, StageName(selStage), 24, new Color(1, 0.9f, 0.82f));
+            Shortcut(175, "Mail", "퀘스트");
+            Shortcut(275, "Calendar", "상점");
+            Shortcut(375, "Bond", "연회");
+            Shortcut(475, "Map", "출전");
+            void Shortcut(float y, string icon, string tab)
+            {
+                Ui.Button(p, 68, y, 92, 92, "", () => { if (tab == "상점") views["shop"] = 0; ShowHub(tab); }, Clear).name = "Shortcut " + tab;
+                Ui.Art(p, "Diamond", 68, y, 92, 92);
+                Ui.Art(p, icon, 90, y + 22, 48, 48);
+                if (Alert(tab)) Red(p, 143, y + 14);
+            }
 
+            Ui.Button(p, 1180, 525, 704, 260, "", () => ShowHub("출전"), Clear).name = "Dock 출전";
+            Ui.Art(p, "Departure", 1180, 525, 704, 260);
+            Color ink = Ui.Hex(0x281a14);
+            Ui.Label(p, 1253, 563, 295, 106, "출전", 79, ink, TextAnchor.MiddleLeft, true);
+            Ui.Box(p, 1253, 679, 264, 1, new Color(.22f, .12f, .07f, .42f));
+            Ui.Label(p, 1253, 681, 275, 62, StageName(selStage) + "   ▶", 25, ink, TextAnchor.MiddleLeft, true);
+
+            Ui.Art(p, "Dock", 48, 934, 1824, 98);
             for (int i = 0; i < Dock.Length; i++)
             {
-                var t = Dock[i]; float x = 40 + i * 309;
-                Ui.Button(p, x, 925, 296, 125, "", () => ShowHub(t), Glass).name = "Dock " + t;
-                DockIcon(p, x + 76, 987, 60, t);
-                Ui.Label(p, x + 128, 925, 165, 125, t, 33, null, TextAnchor.MiddleLeft, true);
-                if (Alert(t)) Red(p, x + 278, 940);
+                var t = Dock[i]; float x = 48 + i * 304;
+                var button = Ui.Button(p, x, 934, 304, 98, "", () => ShowHub(t), Clear);
+                button.name = "Dock " + t;
+                var glow = Ui.Art(button.transform, "Active", 0, 0, 304, 98);
+                button.targetGraphic = glow;
+                var colors = button.colors;
+                colors.normalColor = new Color(1, 1, 1, i == 0 ? .7f : 0f);
+                colors.highlightedColor = Color.white;
+                colors.fadeDuration = .09f;
+                button.colors = colors;
+                glow.canvasRenderer.SetColor(colors.normalColor);
+                DockIcon(p, x + 76, 983, 58, t);
+                Ui.Label(p, x + 129, 934, 165, 98, t, 30, Ui.Text, TextAnchor.MiddleLeft, true);
+                if (i > 0) Ui.Box(p, x, 959, 1, 48, new Color(.92f, .78f, .6f, .36f));
+                if (Alert(t)) Red(p, x + 278, 949);
             }
         }
 
-        void DockIcon(Transform p, float cx, float cy, float s, string kind)
+        static void DockIcon(Transform p, float cx, float cy, float s, string kind)
         {
-            switch (kind)
+            string icon = kind switch
             {
-                case "캐릭터": Ui.Round(p, cx - s * 0.42f, cy + s * 0.04f, s * 0.84f, s * 0.46f, Ui.Accent); Ui.Disc(p, cx, cy - s * 0.2f, s * 0.5f, Ui.Hex(0xe8c9a8)); break;
-                case "거점": Gem(p, cx, cy - s * 0.12f, s * 0.6f, Ui.Hex(0xc8744a)); Ui.Box(p, cx - s * 0.36f, cy - s * 0.1f, s * 0.72f, s * 0.58f, Ui.Hex(0xd8c8a8)); Ui.Box(p, cx - s * 0.1f, cy + s * 0.16f, s * 0.2f, s * 0.32f, Ui.Hex(0x5a4030)); break;
-                case "상점": Ui.Disc(p, cx, cy - s * 0.2f, s * 0.5f, Ui.Gold); Ui.Disc(p, cx, cy - s * 0.2f, s * 0.32f, Ui.Hex(0x1a1f2b)); Ui.Round(p, cx - s * 0.42f, cy - s * 0.18f, s * 0.84f, s * 0.66f, Ui.Gold); break;
-                case "모집": Gem(p, cx, cy, s * 0.66f, Ui.Hex(0x8a5ac0)); Gem(p, cx, cy, s * 0.66f, new Color(0.79f, 0.6f, 0.94f, 0.8f), 0); Ui.Disc(p, cx, cy, s * 0.3f, Color.white); break;
-                case "퀘스트": Glyph(p, cx, cy, s, "notes"); break;
-                case "연회": Ui.Round(p, cx - s * 0.46f, cy, s * 0.92f, s * 0.3f, Ui.Hex(0xd8c8a8)); Ui.Disc(p, cx, cy - s * 0.02f, s * 0.8f, Ui.Hex(0xe07a9a)); Ui.Disc(p, cx, cy - s * 0.02f, s * 0.5f, Ui.Hex(0xf0b0c0)); break;
-                case "제작": Ui.Round(p, cx - s * 0.44f, cy - s * 0.44f, s * 0.88f, s * 0.36f, Ui.Hex(0xa9afbb)); Ui.Round(p, cx - s * 0.1f, cy - s * 0.2f, s * 0.2f, s * 0.72f, Ui.Hex(0x9a6a40)); break;
-                case "개조": Ui.Disc(p, cx, cy, s * 0.9f, Ui.Hex(0xb07ae0)); for (int i = 0; i < 4; i++) Gem(p, cx, cy, s * 0.72f, Ui.Hex(0xb07ae0), i * 22.5f); Ui.Disc(p, cx, cy, s * 0.4f, Ui.Hex(0x1a1f2b)); break;
-                case "연구소": Ui.Box(p, cx - s * 0.12f, cy - s * 0.48f, s * 0.24f, s * 0.4f, Ui.Hex(0xbfe6ee)); Ui.Disc(p, cx, cy + s * 0.14f, s * 0.74f, Ui.Hex(0xbfe6ee)); Ui.Disc(p, cx, cy + s * 0.2f, s * 0.56f, Ui.Hex(0x3fa8b8)); break;
-                case "본부": DockIcon(p, cx, cy, s, "거점"); break;
-                case "탐사": Ui.Disc(p, cx, cy, s * 0.9f, Ui.Hex(0x5a9a6a)); Ui.Disc(p, cx, cy, s * 0.72f, Ui.Hex(0x1a2b22)); Gem(p, cx, cy - s * 0.12f, s * 0.36f, Ui.Bad); Gem(p, cx, cy + s * 0.12f, s * 0.36f, Ui.Hex(0xe8eef0)); break;
-                case "치료시설": Ui.Round(p, cx - s * 0.46f, cy - s * 0.46f, s * 0.92f, s * 0.92f, Ui.Hex(0xe8eef0)); Ui.Box(p, cx - s * 0.1f, cy - s * 0.32f, s * 0.2f, s * 0.64f, Ui.Bad); Ui.Box(p, cx - s * 0.32f, cy - s * 0.1f, s * 0.64f, s * 0.2f, Ui.Bad); break;
-                default: Ui.Round(p, cx - s * 0.46f, cy - s * 0.36f, s * 0.92f, s * 0.76f, Ui.Hex(0x9a7a5a)); Ui.Box(p, cx - s * 0.46f, cy - s * 0.1f, s * 0.92f, s * 0.08f, Ui.Hex(0x4a3828)); Ui.Box(p, cx - s * 0.08f, cy - s * 0.16f, s * 0.16f, s * 0.22f, Ui.Gold); break;
-            }
+                "캐릭터" => "Hero", "연회" => "Feast", "상점" => "Shop", "모집" => "Recruit",
+                "퀘스트" => "Quest", "제작" => "Power", "개조" => "Menu", "연구소" => "Faith",
+                "탐사" => "Map", "창고" => "Shop", _ => "Base"
+            };
+            Ui.Art(p, icon, cx - s / 2, cy - s / 2, s, s);
         }
 
         void ShowMenu()
@@ -331,7 +353,7 @@ namespace LostZone.Game
         void SquadPage(Transform p)
         {
             var c = Sel; int gear = c.equipped.Count(e => e != "");
-            Figure.Trainer(p, 640, 1060, 960, Look(c), false);
+            Portrait(p, Look(c), 620, 52, 1050);
             Ui.Label(p, 1180, 150, 700, 50, StageName(selStage) + "   적정 전투력 " + Data.tuning.stages[selStage].recommendCp, 27, Ui.Dim, TextAnchor.MiddleRight);
             Ui.Label(p, 1180, 200, 700, 100, ShortName(c), 66, null, TextAnchor.MiddleRight, true);
             Ui.Label(p, 1180, 300, 700, 50, "Lv." + c.level + "     " + Ui.Tag(Ui.Gold, "전투력 " + CpOf(c)), 28, null, TextAnchor.MiddleRight);
@@ -479,8 +501,8 @@ namespace LostZone.Game
             Save();
 
             var p = NewScreen("Result");
-            Backdrop(p, emergency ? Ui.Hex(0xb08a3a) : escaped ? Ui.Hex(0x4fa06a) : Ui.Hex(0xa04040));
-            Figure.Trainer(p, 420, 1150, 980, Look(Run.character));
+            Backdrop(p, .74f);
+            Portrait(p, Look(Run.character), 342, 140, 980);
             Ui.Label(p, 800, 90, 1060, 120, headline, 70, emergency ? Ui.Gold : escaped ? Ui.Good : Ui.Bad, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 805, 235, 1000, 50, escaped ? "얻은 것" : "잃은 것", 28, Ui.Dim, TextAnchor.MiddleLeft, true);
             const int cols = 8; const float s = 120; scrolls.Remove("result");

@@ -39,12 +39,21 @@ namespace LostZone.Game
             if (edge != null) edge.color = selected ? selectedEdge : s.shield ? shieldEdge : s.taunt ? tauntEdge : uq ? Ui.UniqueEdge : normalEdge;
             if (body != null)
             {
-                body.color = enemy ? Ui.Enemy : Ui.KindColor(s.def);
+                string frame = enemy ? "CardEnemy" : uq ? "CardUnique" : s.def.creed == Creed.Violence ? "CardViolence"
+                    : s.def.creed == Creed.Faith ? "CardFaith" : "CardCommon";
+                body.sprite = Ui.S.Find(frame);
+                body.color = body.sprite != null ? Color.white : enemy ? Ui.Enemy : Ui.KindColor(s.def);
+                if (powerBox != null) powerBox.color = Color.clear;
+                if (durabilityBox != null) durabilityBox.color = Color.clear;
+                if (stars != null) stars.color = Ui.Dim;
+                if (title != null) { title.font = Ui.S.heading; title.color = Ui.Text; }
+                if (description != null) description.color = Ui.Text;
+                if (tags != null) tags.color = Ui.Gold;
                 float bw = selected || s.shield || s.taunt || uq ? strongEdgeWidth : edgeWidth;
                 var rt = body.rectTransform;
                 rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = new Vector2(bw, bw); rt.offsetMax = new Vector2(-bw, -bw);
             }
-            if (uniqueDeco != null) uniqueDeco.SetActive(uq);
+            if (uniqueDeco != null) uniqueDeco.SetActive(uq && Ui.S.Find("CardUnique") == null);
 
             if (title != null) title.text = s.def.name + (s.upgrade > 0 ? Ui.Tag(Ui.Gold, " +" + s.upgrade) : "");
             if (stars != null) stars.text = Ui.Stars(s.def.star) + (enemy ? "" : uq ? Ui.Tag(Ui.UniqueEdge, "  ◆ 고유") : Ui.Tag(Ui.Dim, "  " + s.def.Kind));

@@ -44,7 +44,14 @@ namespace LostZone.Game
         {
             var p = NewScreen(screen);
             hpLayer = Ui.Rect(p, "Hp", 0, 0, 1920, 1080);
-            if (battleStage != null) battleStage.SetActive(true); else BuildBattleStage(p);
+            // The legacy opaque stage sits behind the screen. Draw transparent slots over the ruins.
+            for (int side = 0; side < 2; side++)
+                for (int i = 0; i < 6; i++)
+                {
+                    var at = SlotPos(side, i);
+                    Ui.Art(p, "Panel", at.x, at.y, Ui.CardW, Ui.CardH).color = new Color(1, 1, 1, .66f);
+                    Ui.Label(p, at.x, at.y, Ui.CardW, Ui.CardH, "빈 슬롯\n<size=16>맞으면 본체 피해</size>", 20, Ui.Dim, TextAnchor.MiddleCenter);
+                }
             var tier = Fight.enemy.tier;
             figureH[0] = 205; figureH[1] = tier == EnemyTier.Weak ? 165 : tier == EnemyTier.Danger ? 195 : tier == EnemyTier.Despair ? 225 : 245;
             figures[0] = Figure.Trainer(p, FigureX[0], FloorY - 8, figureH[0], Look(Run.character));
@@ -142,7 +149,7 @@ namespace LostZone.Game
             Ui.Label(p, 250, 1032, 900, 36, Fight.mulliganAvailable ? "카드를 누르면 교체 대상으로 고른다. 교체는 한 번뿐이다." : Fight.PileCount == 0 ? "뽑기 더미가 비어 있어 배치만 바꿀 수 있다." : "교체를 이미 사용했다.", 19, Ui.Dim);
             Ui.Button(p, 700, 958, 200, 70, "규칙", ShowRules);
             if (Fight.turn == 1) UltimateButton(p);
-            Ui.Button(p, 1210, 958, 460, 100, "전투 시작", BeginFight, Ui.Hex(0x9a4a32), true, 34);
+            Ui.Button(p, 1210, 958, 460, 100, "전투 시작", BeginFight, Deployed, true, 34);
         }
 
         public void ToggleMulligan(int slot)
@@ -287,7 +294,9 @@ namespace LostZone.Game
             b = Ui.Button(p, x, y, w, h, auto ? "AUTO 켬" : "AUTO", () =>
             {
                 auto = !auto; autoAt = Time.unscaledTime + 0.3f;
-                b.GetComponentInChildren<Text>().text = auto ? "AUTO 켬" : "AUTO"; b.GetComponent<Image>().color = auto ? Ui.Good : Glass;
+                b.GetComponentInChildren<Text>().text = auto ? "AUTO 켬" : "AUTO"; b.transition = Selectable.Transition.ColorTint;
+                b.image.overrideSprite = null;
+                b.image.sprite = Ui.S.Find(auto ? "ButtonSelected" : "ButtonIdle");
             }, auto ? Ui.Good : Glass, true, size);
             b.name = "Auto";
         }

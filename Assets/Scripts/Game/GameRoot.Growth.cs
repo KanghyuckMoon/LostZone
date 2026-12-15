@@ -114,7 +114,7 @@ namespace LostZone.Game
         {
             var top = Pool.Where(c => c.grade == Grade.SSR).ToList(); banner0 = (banner0 + top.Count) % top.Count; var w = top[banner0]; int look = Data.characters.IndexOf(w);
             Ui.Disc(p, 1180, 520, 980, new Color(1, 1, 1, 0.015f)); Ui.Disc(p, 1180, 520, 700, new Color(1, 1, 1, 0.02f));
-            Figure.Trainer(p, 1180, 1200, 1080, look, false);
+            Portrait(p, look, 1160, 90, 1120);
             Ui.Label(p, 110, 220, 700, 60, GradeText(Grade.SSR), 46, null, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 105, 280, 800, 160, w.name.Substring(w.name.LastIndexOf(' ') + 1), 120, Color.white, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 110, 450, 640, 100, w.text, 28);
@@ -153,7 +153,7 @@ namespace LostZone.Game
             for (int k = 0; k < (int)r.who.grade * 2 + 2; k++) Ui.Box(overlay, 900, -300, 120, 1700, new Color(tint.r, tint.g, tint.b, 0.07f), "Ray").rectTransform.localRotation = Quaternion.Euler(0, 0, k * 180f / ((int)r.who.grade * 2 + 2) + 15);
             var art = Ui.Rect(overlay, "Art", 460, 40, 1000, 1000);
             Ui.Disc(art, 500, 480, 760, new Color(tint.r, tint.g, tint.b, 0.18f));
-            Figure.Trainer(art, 500, 1000, 900, Data.characters.IndexOf(r.who));
+            Portrait(art, Data.characters.IndexOf(r.who), 500, 80, 940);
             StartCoroutine(PopIn(art));
             Ui.Label(overlay, 110, 700, 500, 90, GradeText(r.who.grade), 76, null, TextAnchor.MiddleLeft, true);
             Ui.Label(overlay, 110, 790, 700, 120, r.who.name.Substring(r.who.name.LastIndexOf(' ') + 1), 92, Color.white, TextAnchor.MiddleLeft, true);

@@ -12,24 +12,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a93114c25eb29da4d89ee56a918706c6, type: 3}
   m_Name: LostZoneSkin
   m_EditorClassIdentifier: LostZone.Game::LostZone.Game.UiSkin
-  font: {fileID: 12800000, guid: ede5131de2dffc242b6a25131b94e3dd, type: 3}
-  background: {r: 0.078431375, g: 0.08627451, b: 0.10980392, a: 1}
-  panel: {r: 0.13725491, g: 0.15294118, b: 0.19607843, a: 1}
-  panelHi: {r: 0.20392157, g: 0.23137255, b: 0.29803923, a: 1}
-  text: {r: 0.9098039, g: 0.9019608, b: 0.8745098, a: 1}
-  dim: {r: 0.5647059, g: 0.5921569, b: 0.6509804, a: 1}
-  good: {r: 0.49803922, g: 0.81960785, b: 0.54509807, a: 1}
-  bad: {r: 0.9098039, g: 0.4392157, b: 0.37254903, a: 1}
-  gold: {r: 0.9411765, g: 0.78039217, b: 0.36862746, a: 1}
-  accent: {r: 0.43529412, g: 0.7019608, b: 0.9098039, a: 1}
-  primary: {r: 0.23921569, g: 0.43529412, b: 0.65882355, a: 1}
-  orb: {r: 0.56078434, g: 0.84705883, b: 1, a: 1}
-  violenceCard: {r: 0.41568628, g: 0.2901961, b: 0.13333334, a: 1}
-  faithCard: {r: 0.17254902, g: 0.27058825, b: 0.4, a: 1}
-  commonCard: {r: 0.21568628, g: 0.27058825, b: 0.37254903, a: 1}
-  enemyCard: {r: 0.37254903, g: 0.20392157, b: 0.20392157, a: 1}
-  uniqueCard: {r: 0.18431373, g: 0.3529412, b: 0.27058825, a: 1}
-  uniqueEdge: {r: 0.49803922, g: 0.8901961, b: 0.76862746, a: 1}
+  font: {fileID: 12800000, guid: 52093bcf25ce8af10d367ea4928a5582, type: 3}
+  background: {r: 0.129412, g: 0.105882, b: 0.094118, a: 1}
+  panel: {r: 0.188235, g: 0.156863, b: 0.141176, a: 1}
+  panelHi: {r: 0.317647, g: 0.266667, b: 0.231373, a: 1}
+  text: {r: 0.941176, g: 0.866667, b: 0.764706, a: 1}
+  dim: {r: 0.737255, g: 0.682353, b: 0.619608, a: 1}
+  good: {r: 0.650980, g: 0.749020, b: 0.596078, a: 1}
+  bad: {r: 0.937255, g: 0.509804, b: 0.443137, a: 1}
+  gold: {r: 0.831373, g: 0.709804, b: 0.584314, a: 1}
+  accent: {r: 0.901961, g: 0.662745, b: 0.403922, a: 1}
+  primary: {r: 0.407843, g: 0.180392, b: 0.152941, a: 1}
+  orb: {r: 0.729412, g: 0.807843, b: 0.850980, a: 1}
+  violenceCard: {r: 0.317647, g: 0.149020, b: 0.141176, a: 1}
+  faithCard: {r: 0.180392, g: 0.223529, b: 0.254902, a: 1}
+  commonCard: {r: 0.223529, g: 0.192157, b: 0.168627, a: 1}
+  enemyCard: {r: 0.219608, g: 0.121569, b: 0.152941, a: 1}
+  uniqueCard: {r: 0.188235, g: 0.262745, b: 0.235294, a: 1}
+  uniqueEdge: {r: 0.733333, g: 0.835294, b: 0.741176, a: 1}
   rounded: {fileID: 21300000, guid: c04fd564bcef54243ba4495820618a40, type: 3}
   circle: {fileID: 21300000, guid: 5c261c1918e7b1f48939e775b20465ee, type: 3}
   button: {fileID: 8854943712942169892, guid: 3b934a3974e73224687ff804c58c0ea5, type: 3}
@@ -76,3 +76,71 @@ MonoBehaviour:
     prefab: {fileID: 6798601286592689877, guid: 9d03d1d56500416449af49f7f4aeddea, type: 3}
   - id: B1
     prefab: {fileID: 474000387674931035, guid: d54b48141d310a64cbf14a5caf48750e, type: 3}
+  heading: {fileID: 12800000, guid: 6f099f5334bd4eced1a79f6781faddea, type: 3}
+  artwork:
+  - {fileID: 21300000, guid: be20be7c7b917584a64002ade488164c, type: 3}
+  - {fileID: 21300000, guid: 92336e9a5dba16f03de83a9e38e9d76c, type: 3}
+  - {fileID: 21300000, guid: af168bbedc7504990f65715a19541ace, type: 3}
+  - {fileID: 21300000, guid: 7a739194e453b26628cd34b1c0c989ca, type: 3}
+  - {fileID: 21300000, guid: 1a478617fd9fb71d0a8cb0a54763538c, type: 3}
+  - {fileID: 21300000, guid: 8b37b8e06f4244cac87da6f57ee2047c, type: 3}
+  - {fileID: 21300000, guid: 9b69c1ee7acf8d193768eb461d26af3c, type: 3}
+  - {fileID: 21300000, guid: c2f91a924b22173ce4da363612385eb4, type: 3}
+  - {fileID: 21300000, guid: 30ea38702f4342349d3f793a6228104f, type: 3}
+  - {fileID: 21300000, guid: 3023c5a8e40d3db2d3b1fa87a4b92219, type: 3}
+  - {fileID: 21300000, guid: 781cc163a5bb27eb0d45aae06ad49d24, type: 3}
+  - {fileID: 21300000, guid: e5052ef604a9267573cdf48df39bed49, type: 3}
+  - {fileID: 21300000, guid: cc71d4bb7eda185c0c730055093ca723, type: 3}
+  - {fileID: 21300000, guid: b068ce6bb365fa40546837fde5dfbc0a, type: 3}
+  - {fileID: 21300000, guid: 23503513e8008cabf184ad8bb4766d9a, type: 3}
+  - {fileID: 21300000, guid: f9a9937f6da2079b640ad1b4fe6ca901, type: 3}
+  - {fileID: 21300000, guid: 990c6967c9c78d8fe7a87450217ca0b9, type: 3}
+  - {fileID: 21300000, guid: 94368e50b9fbede9e30162c68f458fe1, type: 3}
+  - {fileID: 21300000, guid: 517cbda0ddefc1389a85b66aabcd8784, type: 3}
+  - {fileID: 21300000, guid: 0ac1b50a9403a56f96e5244602430125, type: 3}
+  - {fileID: 21300000, guid: 7e100195807445d72834dc58b415f9cf, type: 3}
+  - {fileID: 21300000, guid: 325ef905fa7f28dc9b78af0d68b041fe, type: 3}
+  - {fileID: 21300000, guid: e4e377f6aa80e7848dfc4db25a42b9a0, type: 3}
+  - {fileID: 21300000, guid: d430fce493e3d695248c5808cd36b49f, type: 3}
+  - {fileID: 21300000, guid: 64a11f828c9a674ba310bc00b4b69044, type: 3}
+  - {fileID: 21300000, guid: 10402be1e9aa821c0abc3fd638399059, type: 3}
+  - {fileID: 21300000, guid: 0f330edd6acd33258829fa45feb168de, type: 3}
+  - {fileID: 21300000, guid: 7fa684a8d8cb60f6ee54bf61d2674667, type: 3}
+  - {fileID: 21300000, guid: 8e88f47941abaeaf9ffaf2ffebaee240, type: 3}
+  - {fileID: 21300000, guid: 6f5f82e46048a75a03f93298167ac822, type: 3}
+  - {fileID: 21300000, guid: d5c63b6977a18c171ad8a5abb027280e, type: 3}
+  - {fileID: 21300000, guid: f11c29d7d2c1300f37bec530808a728a, type: 3}
+  - {fileID: 21300000, guid: dd6f77eb13cfc83e1eb5c65a7a031efb, type: 3}
+  - {fileID: 21300000, guid: 64669d78a33a3ed6350cf3e3bc43014f, type: 3}
+  - {fileID: 21300000, guid: fe204cb0f8605d9f6b81cefb45a92352, type: 3}
+  - {fileID: 21300000, guid: 220716656ad3570a79489fe5cefca738, type: 3}
+  - {fileID: 21300000, guid: 614712897e9cdbd1c5f1606084c87bc4, type: 3}
+  - {fileID: 21300000, guid: b418bd0a244fe1f564154580bf91b9f7, type: 3}
+  - {fileID: 21300000, guid: 6c52760bf742270958ff7493216009a5, type: 3}
+  - {fileID: 21300000, guid: 106ca4440fc8ea44d84911290d3e910a, type: 3}
+  - {fileID: 21300000, guid: 81c703411bb410d1efcdc7d8ddf36ffe, type: 3}
+  - {fileID: 21300000, guid: 9b158f95e09d07de16b3634eb29bc6c6, type: 3}
+  - {fileID: 21300000, guid: fd0bdadfc97b72b8411f123ddcb4315c, type: 3}
+  - {fileID: 21300000, guid: 61502072837faadcb576c59c1088ef2b, type: 3}
+  - {fileID: 21300000, guid: 9ffc707e0aee596e85ccfb415229a730, type: 3}
+  - {fileID: 21300000, guid: 1417844543f01a3b5fae8b96b383e3d7, type: 3}
+  - {fileID: 21300000, guid: ecf1800dafdf16592565de2de89976a4, type: 3}
+  - {fileID: 21300000, guid: 1cb9a73f26a8dacc2115bf2900ec6ac2, type: 3}
+  - {fileID: 21300000, guid: 3ea1393e060438a980012b37ae4d4729, type: 3}
+  - {fileID: 21300000, guid: 49659b140773706025f4bb0f7f1b31d0, type: 3}
+  - {fileID: 21300000, guid: 67d60a389862e66714d780906de51381, type: 3}
+  - {fileID: 21300000, guid: 55eb36301402101810dc6152cf177f28, type: 3}
+  - {fileID: 21300000, guid: 38c42bbc040d577ae5ae10568ca1c100, type: 3}
+  - {fileID: 21300000, guid: a7d55d83879db04553cca58f10b97bca, type: 3}
+  - {fileID: 21300000, guid: 8dcf22e59a04192277e2a1f4bd23d84c, type: 3}
+  - {fileID: 21300000, guid: 39f3d61e2589dbaebc47e240756e9d52, type: 3}
+  - {fileID: 21300000, guid: dbb6c1add1c1061ef3b653ef5e399593, type: 3}
+  - {fileID: 21300000, guid: 7b413f8f558bc2252599c01f676f8430, type: 3}
+  - {fileID: 21300000, guid: cb9e76ad10ae0a5a88c23b67f2a19255, type: 3}
+  - {fileID: 21300000, guid: 8c724c8a3a15f86bf53ce4e018863885, type: 3}
+  - {fileID: 21300000, guid: 07fd83bde31098fb672ddd342c4bab76, type: 3}
+  - {fileID: 21300000, guid: 87c706eeb7f10ed70aadc8435f957b3a, type: 3}
+  - {fileID: 21300000, guid: 2ff97368079f056328e3dfef3c0e5bd8, type: 3}
+  - {fileID: 21300000, guid: bc32142b87a459c4e03347c7966f2d39, type: 3}
+  - {fileID: 21300000, guid: 639bf9d7ab6b918609229efe8436eed8, type: 3}
+  - {fileID: 21300000, guid: 943658b89bc2c7da13983b3291dece92, type: 3}

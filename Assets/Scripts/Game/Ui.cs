@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace LostZone.Game
 {
-    /// <summary>플레이스홀더 UI를 코드로 만드는 도구. 좌표는 1920x1080 기준, 부모의 왼쪽 위가 원점이다.</summary>
+    /// <summary>공통 UI를 코드로 만드는 도구. 좌표는 1920x1080 기준, 부모의 왼쪽 위가 원점이다.</summary>
     public static class Ui
     {
         /// <summary>그래픽 설정(Resources/LostZoneSkin). 없으면 기본값.</summary>
@@ -39,10 +39,10 @@ namespace LostZone.Game
             }
         }
 
-        /// <summary>프리팹의 Text 중 글꼴이 비어 있는 것에 기본 글꼴을 넣는다.</summary>
+        /// <summary>기존 씬에 저장된 프리팹도 현재 스킨 글꼴로 표시한다.</summary>
         public static void ApplyFont(GameObject g)
         {
-            foreach (var t in g.GetComponentsInChildren<UnityEngine.UI.Text>(true)) if (t.font == null) t.font = Font;
+            foreach (var t in g.GetComponentsInChildren<UnityEngine.UI.Text>(true)) t.font = Font;
         }
 
         // ---------- 씬에 배치된 요소 다시 쓰기 ----------
@@ -225,6 +225,16 @@ namespace LostZone.Game
             return (RectTransform)Node(parent, "Rect", name, x, y, w, h, out _).transform;
         }
 
+        public static Image Art(Transform parent, string key, float x, float y, float w, float h)
+        {
+            var image = Get<Image>(Node(parent, "Art", key, x, y, w, h, out _));
+            image.sprite = S.Find(key);
+            image.type = image.sprite != null && image.sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            image.color = image.sprite == null ? Color.clear : Color.white;
+            image.raycastTarget = false;
+            return image;
+        }
+
         public static Image Box(Transform parent, float x, float y, float w, float h, Color c, string name = "Box", bool raycast = false)
         {
             var n = Node(parent, "Box", name, x, y, w, h, out bool fresh);
@@ -233,7 +243,7 @@ namespace LostZone.Game
             return i;
         }
 
-        // 플레이스홀더용 도형. 부드러운 가장자리를 위해 작은 텍스처를 한 번만 만든다.
+        // 보조 도형. 부드러운 가장자리를 위해 작은 텍스처를 한 번만 만든다.
         static Sprite circle, rounded;
         public static Sprite Circle { get { return S.circle != null ? S.circle : circle != null ? circle : circle = Shape(512, 256, Vector4.zero); } }
         public static Sprite Rounded { get { return S.rounded != null ? S.rounded : rounded != null ? rounded : rounded = Shape(48, 14, Vector4.one * 16); } }
@@ -260,7 +270,13 @@ namespace LostZone.Game
         {
             var n = Node(parent, "Round", "Round", x, y, w, h, out bool fresh);
             var i = Get<Image>(n);
-            if (fresh) { i.sprite = Rounded; i.type = Image.Type.Sliced; }
+            if (w >= 148 && h >= 80 && c.a > 0.6f && c.maxColorComponent < 0.4f && S.Find("Panel") != null)
+            {
+                i.sprite = S.Find("Panel"); i.type = Image.Type.Sliced;
+                i.color = new Color(1, 1, 1, c.a); i.raycastTarget = raycast;
+                return i;
+            }
+            i.sprite = Rounded; i.type = Image.Type.Sliced;
             n.SetColor(i, c); i.raycastTarget = raycast;
             return i;
         }
@@ -296,11 +312,32 @@ namespace LostZone.Game
             n.gameObject.name = "Button";
             var b = n.GetComponent<Button>();
             n.SetColor(b.targetGraphic, c ?? PanelHi);
+            var image = b.GetComponent<Image>();
+            b.targetGraphic = image;
+            var tint = c ?? PanelHi;
+            if (S.Find("ButtonIdle") != null)
+            {
+                // Invisible hit targets, the popup shade and map nodes keep their own art.
+                bool plain = tint.a < 0.05f || w > 2000 || (w == h && w <= 110 && s.Length == 0);
+                bool danger = tint == Enemy || tint == Hex(0x9a4a32);
+                bool active = tint == Primary || tint == Good || tint == Hex(0x3a5a8a) || tint == Hex(0x9a7a2a);
+                bool paper = enabled && tint == Hex(0xd0562f);
+                string key = !enabled ? "ButtonDisabled" : paper ? "ButtonPaper" : danger ? "ButtonDanger"
+                    : active ? "ButtonSelected" : h > 152 ? "Panel" : "ButtonIdle";
+                image.sprite = plain ? null : S.Find(key);
+                image.type = plain ? Image.Type.Simple : Image.Type.Sliced;
+                image.color = plain ? tint : Color.white;
+                b.transition = key == "ButtonIdle" && !plain ? Selectable.Transition.SpriteSwap : Selectable.Transition.ColorTint;
+                b.spriteState = new SpriteState { highlightedSprite = S.Find("ButtonHover"), pressedSprite = S.Find("ButtonPressed"),
+                    selectedSprite = S.Find("ButtonSelected"), disabledSprite = S.Find("ButtonDisabled") };
+                image.overrideSprite = null;
+                image.canvasRenderer.SetColor(Color.white);
+            }
             b.interactable = enabled;
             b.onClick.RemoveAllListeners();
             if (onClick != null) b.onClick.AddListener(() => onClick());
             var t = n.Txt;
-            if (t != null) { t.text = s; n.SetText(t, size, enabled ? Text : Dim, a, false); }
+            if (t != null) { t.text = s; n.SetText(t, size, !enabled ? Dim : tint == Hex(0xd0562f) ? Hex(0x241913) : Text, a, tint == Hex(0xd0562f)); }
             return b;
         }
 
@@ -330,9 +367,9 @@ namespace LostZone.Game
 
         public static void Bar(Transform parent, float x, float y, float w, float h, int value, int max, Color c, string label)
         {
-            Box(parent, x, y, w, h, Panel);
+            Art(parent, "Meter", x, y, w, h);
             float f = max <= 0 ? 0 : Mathf.Clamp01((float)value / max);
-            if (f > 0) Box(parent, x, y, w * f, h, c);
+            if (f > 0) Box(parent, x + 3, y + 3, (w - 6) * f, h - 6, c);
             Label(parent, x, y, w, h, label + "  " + value + " / " + max, 24, Color.white, TextAnchor.MiddleCenter, true);
         }
 

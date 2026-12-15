@@ -70,6 +70,34 @@ public class SmokeTest
         Directory.CreateDirectory(shots); File.WriteAllBytes(Path.Combine(shots, name + ".png"), t.EncodeToPNG());
     }
 
+    [UnityTest] public IEnumerator 성소_로비를_다시_열어도_버튼과_장식이_유지된다()
+    {
+        if (Ui.Baking) Assert.Ignore("화면을 저장할 때는 실행하지 않는다");
+        foreach (string key in new[] { "Hall", "Ruins", "Trainers", "Arin", "Departure", "Panel", "CardCommon", "CardUnique", "ButtonSelected" })
+            Assert.IsNotNull(Ui.S.Find(key), key);
+        for (int i = 0; i < 2; i++)
+        {
+            yield return null;
+            var lobby = g.ScreenLayer.Find("Hub 로비");
+            Assert.AreEqual(1, lobby.GetComponentsInChildren<Image>().Count(x => x.sprite == Ui.S.Find("Departure")));
+            Assert.AreEqual(6, lobby.GetComponentsInChildren<Image>().Count(x => x.sprite == Ui.S.Find("Active")));
+            var buttons = lobby.GetComponentsInChildren<Button>();
+            Assert.AreEqual(7, buttons.Count(b => b.name.StartsWith("Dock ")));
+            foreach (var b in buttons.Where(b => b.name.StartsWith("Dock ")))
+            {
+                var cam = g.Canvas.worldCamera;
+                var point = RectTransformUtility.WorldToScreenPoint(cam, b.transform.position);
+                var hits = new System.Collections.Generic.List<RaycastResult>();
+                EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+                Assert.IsNotEmpty(hits, b.name);
+                Assert.AreEqual(b.gameObject, ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject), b.name);
+            }
+            Name("Shortcut 상점");
+            Assert.AreEqual("상점", g.Tab);
+            Name("Home");
+        }
+    }
+
     [UnityTest, Timeout(600000)] public IEnumerator 여러_판을_버튼만으로_끝까지_진행한다()
     {
         Time.timeScale = 20;
