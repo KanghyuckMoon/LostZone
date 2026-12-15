@@ -193,9 +193,11 @@ namespace LostZone.Core
         /// <summary>필살기 위력: 소모할 누적 수치 / ultPerK (최소 1)</summary>
         public int UltPower { get { return Math.Max(1, Stack / Math.Max(1, T.ultPerK)); } }
         /// <summary>필살기를 쓴다. 게이지와 누적 수치를 모두 소모하고 위력을 돌려준다.</summary>
+        /// <summary>마지막으로 쓴 필살기가 소비한 누적 수치</summary>
+        public int lastUltSpent;
         public int UseUltimate()
         {
-            int k = UltPower; gauge = 0; howls = prayers = 0; ultsUsed++;
+            int k = UltPower; lastUltSpent = Stack; gauge = 0; howls = prayers = 0; ultsUsed++;
             return k;
         }
         /// <summary>전투를 하나 마쳤다: 게이지가 차고 상점 등급 올리기가 싸진다.</summary>

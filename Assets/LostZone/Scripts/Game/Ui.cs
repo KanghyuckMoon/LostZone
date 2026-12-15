@@ -20,7 +20,9 @@ namespace LostZone.Game
         }
 
         /// <summary>카드 바탕색: 고유, 폭력 사상, 신앙 사상, 공용</summary>
-        public static Color KindColor(CardDef d) { return d.unique ? Unique : d.creed == Creed.Violence ? Hex(0x6a4a22) : d.creed == Creed.Faith ? Hex(0x2c4566) : Common; }
+        public static readonly Color UniqueEdge = Hex(0x7fe3c4);
+        /// <summary>고유 카드는 사상 카드와 같은 바탕색에 고유 무늬(마름모)와 민트색 이중 테두리를 더한다.</summary>
+        public static Color KindColor(CardDef d) { return d.creed == Creed.Violence ? Hex(0x6a4a22) : d.creed == Creed.Faith ? Hex(0x2c4566) : Common; }
         public static Color Hex(int v) { return new Color(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f); }
         public static string Tag(Color c, string s) { return "<color=#" + ColorUtility.ToHtmlStringRGB(c) + ">" + s + "</color>"; }
         public static string Stars(int n) { return Tag(Gold, new string('★', n)); }
@@ -122,13 +124,27 @@ namespace LostZone.Game
         public static RectTransform Card(Transform parent, float x, float y, CardSnap s, bool enemy = false, bool selected = false)
         {
             var root = Rect(parent, "Card " + s.def.id, x, y, CardW, CardH);
-            var edge = selected ? Bad : s.shield ? Gold : s.taunt ? Hex(0xb9bec9) : Hex(0x0b0c10);
-            float bw = selected || s.shield || s.taunt ? 6 : 3;
+            bool uq = !enemy && s.def.unique;
+            var edge = selected ? Bad : s.shield ? Gold : s.taunt ? Hex(0xb9bec9) : uq ? UniqueEdge : Hex(0x0b0c10);
+            float bw = selected || s.shield || s.taunt || uq ? 6 : 3;
             Box(root, 0, 0, CardW, CardH, edge, "Edge", true);
             var body = Box(root, bw, bw, CardW - bw * 2, CardH - bw * 2, enemy ? Enemy : KindColor(s.def), "Body");
             float w = CardW - bw * 2, h = CardH - bw * 2;
+            if (uq)
+            {
+                // 고유 무늬: 바탕 전체에 옅은 마름모, 안쪽에 민트색 테두리 한 줄 더
+                var pat = new Color(UniqueEdge.r, UniqueEdge.g, UniqueEdge.b, 0.07f);
+                string row = "◇     ◇     ◇", row2 = "    ◇     ◇    ";
+                var rows = new System.Text.StringBuilder();
+                for (int i = 0; i < 7; i++) rows.Append(i % 2 == 0 ? row : row2).Append('\n');
+                Label(body.transform, 0, 0, w, h, rows.ToString(), 22, pat, TextAnchor.MiddleCenter).raycastTarget = false;
+                var line = new Color(UniqueEdge.r, UniqueEdge.g, UniqueEdge.b, 0.85f);
+                Box(body.transform, 4, 4, w - 8, 2, line); Box(body.transform, 4, h - 6, w - 8, 2, line);
+                Box(body.transform, 4, 4, 2, h - 8, line); Box(body.transform, w - 6, 4, 2, h - 8, line);
+                foreach (var (cx, cy) in new[] { (0f, 0f), (w - 22, 0f), (0f, h - 24), (w - 22, h - 24) }) Label(body.transform, cx, cy, 22, 24, "◆", 16, UniqueEdge, TextAnchor.MiddleCenter).raycastTarget = false;
+            }
             Label(body.transform, 8, 4, w - 16, 34, s.def.name + (s.upgrade > 0 ? Tag(Gold, " +" + s.upgrade) : ""), 22, Text, TextAnchor.MiddleCenter, true);
-            Label(body.transform, 8, 36, w - 16, 24, Stars(s.def.star) + (enemy ? "" : Tag(Dim, "  " + s.def.Kind)), 16, Dim, TextAnchor.MiddleCenter);
+            Label(body.transform, 8, 36, w - 16, 24, Stars(s.def.star) + (enemy ? "" : uq ? Tag(UniqueEdge, "  ◆ 고유") : Tag(Dim, "  " + s.def.Kind)), 16, Dim, TextAnchor.MiddleCenter);
 
             var tags = Names.Keywords(s.def.keywords);
             if (s.taunt && (s.def.keywords & Keyword.Taunt) == 0) tags += (tags == "" ? "" : " · ") + "도발";

@@ -51,14 +51,14 @@ namespace LostZone.Core
             l.Add(P(V, "U01", "첫 울음", 1, 3, 3, K.Rally, F.FirstHand, 0, F.RallyHowl, 1, "매 전투 첫 손패에 반드시 포함. 집결: 울음 {w}회"));
             l.Add(P(V, "U02", "수풀 파수", 1, 2, 4, K.Taunt | K.Deathrattle, F.HowlOnDeath, 1, text: "도발. 메아리: 울음 {v}회"));
             l.Add(P(V, "U03", "발톱 추격자", 1, 2, 3, K.None, F.HowlOnKill, 1, text: "적 카드를 파괴하면 울음 {v}회"));
-            l.Add(P(V, "U04", "산울림", 1, 1, 3, K.Deathrattle, F.HowlOnDeath, 1, F.GrowSelfOnDeath, 1, "메아리: 울음 {v}회. 그 뒤 이번 스테이지 동안 이 카드가 울 때마다 {w}번 더 운다"));
+            l.Add(P(V, "U04", "산울림", 1, 1, 3, K.Deathrattle, F.HowlOnDeath, 1, F.GrowSelfOnDeath, 1, "메아리: 울음 {v}회. 그 뒤 스테이지 동안 울 때마다 {w}번 더 운다"));
             l.Add(P(V, "U05", "질주하는 새끼", 1, 2, 2, K.Windfury | K.Rally, F.RallyHowl, 1, text: "질풍. 집결: 울음 {v}회"));
-            l.Add(P(V, "U06", "길잡이 야수", 1, 2, 4, K.Rally, F.RallyHowl, 1, F.GrowSelfOnSurvive, 1, "집결: 울음 {v}회. 전투에서 살아남으면 이번 스테이지 동안 이 카드가 울 때마다 {w}번 더 운다"));
-            l.Add(P(V, "U07", "송곳니 전령", 2, 2, 4, K.Battlecry, F.BattlecryGrowLeft, 1, text: "함성: 이번 스테이지 동안 왼쪽 카드가 울 때마다 {v}번 더 운다"));
+            l.Add(P(V, "U06", "길잡이 야수", 1, 2, 4, K.Rally, F.RallyHowl, 1, F.GrowSelfOnSurvive, 1, "집결: 울음 {v}회. 전투에서 살아남으면 스테이지 동안 울 때마다 {w}번 더 운다"));
+            l.Add(P(V, "U07", "송곳니 전령", 2, 2, 4, K.Battlecry, F.BattlecryGrowLeft, 1, text: "함성: 스테이지 동안 왼쪽 카드는 울 때마다 {v}번 더 운다"));
             l.Add(P(V, "U08", "피 냄새 추적자", 3, 3, 3, K.Rally, F.RallyHowlIfLeftOwn, 2, text: "집결: 왼쪽에 폭력 카드가 있으면 울음 {v}회"));
             l.Add(P(V, "U09", "반향 수호수", 3, 2, 5, K.Tough | K.Taunt, F.HowlOnHit, 1, text: "튼튼함, 도발. 공격받을 때마다 울음 {v}회"));
             l.Add(P(V, "U10", "쌍울음 사냥개", 4, 3, 3, K.Windfury, F.RallyDoubleRight, 0, text: "질풍. 오른쪽 카드의 집결이 두 번 발동한다"));
-            l.Add(P(V, "U11", "검은 갈기", 5, 3, 4, K.Reborn | K.Deathrattle, F.HowlOnDeath, 2, F.GrowSelfOnReborn, 1, "환생. 메아리: 울음 {v}회. 환생하면 이번 스테이지 동안 이 카드가 울 때마다 {w}번 더 운다"));
+            l.Add(P(V, "U11", "검은 갈기", 5, 3, 4, K.Reborn | K.Deathrattle, F.HowlOnDeath, 2, F.GrowSelfOnReborn, 1, "환생. 메아리: 울음 {v}회. 환생하면 스테이지 동안 울 때마다 {w}번 더 운다"));
             l.Add(P(V, "U12", "무리의 우두머리", 6, 3, 5, K.Rally, F.RallyHowl, 2, F.AuraHowlPlus, 1, "집결: 울음 {v}회. 살아 있는 동안 아군이 울 때마다 {w}번 더 운다"));
 
             // 신앙 사상 카드: 기도가 일어나는 횟수를 늘린다. 기도는 보호막이 피해를 막을 때, 도발 카드가 공격받을 때, 회복 효과가 날 때 일어나고, 적 6자리 중 하나에 피해 1을 준다.

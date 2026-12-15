@@ -20,7 +20,7 @@ namespace LostZone.Core
         public string ultName = "", ultText = "";
         /// <summary>예전 데이터의 캐릭터별 카드 변형. 지금은 쓰지 않는다(고유 카드는 GameData.cards에 owner로 들어간다).</summary>
         public List<CardDef> cards = new List<CardDef>();
-        public string UltDescribe(int k) { return ultText.Replace("{k}", k.ToString()).Replace("{2k}", (2 * k).ToString()).Replace("{3k}", (3 * k).ToString()); }
+        public string UltDescribe(int k, int n = -1) { return ultText.Replace("{n}", n < 0 ? "소비한 수" : n.ToString()).Replace("{k}", k.ToString()).Replace("{2k}", (2 * k).ToString()).Replace("{3k}", (3 * k).ToString()); }
     }
 
     /// <summary>캐릭터 9명. 폭력 5명, 신앙 4명. 각자 고유 카드 2~3장과 필살기를 가진다.</summary>
@@ -40,10 +40,10 @@ namespace LostZone.Core
             const string pray = "기도 피해 +{k}. ";
 
             // ---------- 폭력: 울음을 쌓는다 ----------
-            Who("H1", "아린", Grade.Base, Creed.Violence, "균형", "울음을 고르게 낸다", UltKind.HowlGrowBoth, "무리의 맹세", "이번 전투 동안 울음마다 그 카드 위력 +{k}, 내구도 +{k}");
+            Who("H1", "아린", Grade.Base, Creed.Violence, "균형", "울음을 고르게 낸다", UltKind.HowlGrowBoth, "무리의 맹세", "누적 울음을 모두 소비해, 이번 전투 동안 내 폭력 사상 카드 전부에 위력 +{n}, 내구도 +{n}");
             n = 0;
             U("아린의 늑대", 1, 3, 4, K.Rally, F.RallyHowl, 1, text: "집결: 울음 {v}회");
-            U("무리 지도자", 3, 3, 5, K.Battlecry, F.BattlecryGrowSides, 1, text: "함성: 이번 스테이지 동안 양옆 카드가 울 때마다 {v}번 더 운다");
+            U("무리 지도자", 3, 3, 5, K.Battlecry, F.BattlecryGrowSides, 1, text: "함성: 스테이지 동안 양옆 카드는 울 때마다 {v}번 더 운다");
 
             Who("H3", "세라", Grade.Base, Creed.Violence, "질주", "질풍으로 몰아치며 울음을 낸다", UltKind.HowlPower, "질주 본능", "이번 전투 동안 울음마다 그 카드 위력 +{2k}. 위력 단계가 2 이상이면 울음을 낸 카드가 질풍을 얻는다");
             n = 0;
@@ -58,8 +58,8 @@ namespace LostZone.Core
             Who("H7", "태오", Grade.SR, Creed.Violence, "사냥", "적 카드를 사냥할 때마다 울음을 낸다", UltKind.KillHowlPower, "사냥꾼의 포효", "이번 전투 동안 적 카드를 파괴해 낸 울음마다 그 카드 위력 +{3k}");
             n = 0;
             U("추적 매", 1, 4, 2, K.None, F.HowlOnKill, 1, text: "적 카드를 파괴하면 울음 {v}회");
-            U("덫 사냥꾼", 3, 3, 4, K.Battlecry, F.BattlecryGrowRight, 1, text: "함성: 이번 스테이지 동안 오른쪽 카드가 울 때마다 {v}번 더 운다");
-            U("우두머리 사냥꾼", 5, 5, 5, K.None, F.HowlOnKill, 1, F.GrowSelfOnKill, 1, "적 카드를 파괴하면 울음 {v}회. 그 뒤 이번 스테이지 동안 이 카드가 울 때마다 {w}번 더 운다");
+            U("덫 사냥꾼", 3, 3, 4, K.Battlecry, F.BattlecryGrowRight, 1, text: "함성: 스테이지 동안 오른쪽 카드는 울 때마다 {v}번 더 운다");
+            U("우두머리 사냥꾼", 5, 5, 5, K.None, F.HowlOnKill, 1, F.GrowSelfOnKill, 1, "적 카드를 파괴하면 울음 {v}회. 그 뒤 스테이지 동안 울 때마다 {w}번 더 운다");
 
             Who("H8", "이레", Grade.SSR, Creed.Violence, "울음 폭주", "울음 횟수를 크게 늘린다", UltKind.HowlAll, "울음 폭주", "이번 전투 동안 울음마다 모든 아군 폭력 카드 위력 +{k}");
             n = 0;

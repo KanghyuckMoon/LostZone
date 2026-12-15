@@ -27,6 +27,8 @@ namespace LostZone.Core
         // 이번 전투만
         public bool shield, battleTaunt, battleTough, battleWindfury, shieldRegenUsed;
         public int nextAttackBonus, battleDamageBonus, battleDurability, battlePower;
+        /// <summary>필살기로 받은 이번 전투 내구도. 턴마다 초기화되지 않는다.</summary>
+        public int ultDurability;
 
         public CardInstance(CardDef d) { def = d; }
 
@@ -52,7 +54,7 @@ namespace LostZone.Core
                 return powerPenalty > 0 ? Math.Max(Math.Min(1, p), p - powerPenalty) : Math.Max(0, p);
             }
         }
-        public int MaxDurability { get { return Math.Max(1, Scale(def.durability, eqDurFlat, eqDurPct) + permDurability + battleDurability); } }
+        public int MaxDurability { get { return Math.Max(1, Scale(def.durability, eqDurFlat, eqDurPct) + permDurability + battleDurability + ultDurability); } }
         public int Durability { get { return destroyed ? 0 : MaxDurability - missing; } }
         public bool Alive { get { return !destroyed; } }
 
@@ -69,7 +71,7 @@ namespace LostZone.Core
         public void ClearBattleState()
         {
             shield = battleTaunt = battleTough = battleWindfury = shieldRegenUsed = false;
-            nextAttackBonus = battleDamageBonus = battleDurability = battlePower = 0;
+            nextAttackBonus = battleDamageBonus = battleDurability = battlePower = ultDurability = 0;
             ClampAlive();
         }
 

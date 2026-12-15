@@ -210,6 +210,18 @@ public class RuleTests
         r.howls = 1; r.gauge = 3; var lo = new Battle(r, Enemy(1), 6); lo.UseUltimate(); Assert.AreEqual(1, lo.ultK); // 최소 1
     }
 
+    [Test] public void 아린_필살기는_소비한_울음만큼_폭력_사상_카드에_위력과_내구도를_준다()
+    {
+        EnemyCard("W", 0, 9999, Keyword.Taunt);
+        var uq = d.cards.First(c => c.owner == "H1"); var r = Run(1, "U05", "U02", "C01", uq.id); r.howls = 12;
+        var b = new Battle(r, Enemy(1), 1); Assert.IsTrue(b.UseUltimate()); Assert.AreEqual(12, b.ultSpent); Assert.AreEqual(0, r.Stack);
+        var u5 = r.deck.First(c => c.def.id == "U05"); var u2 = r.deck.First(c => c.def.id == "U02"); var c1 = r.deck.First(c => c.def.id == "C01"); var q = r.deck.First(c => c.def == uq);
+        Assert.AreEqual(d.Card("U05").power + 12, u5.Power); Assert.AreEqual(d.Card("U05").durability + 12, u5.MaxDurability);
+        Assert.AreEqual(d.Card("U02").power + 12, u2.Power); Assert.AreEqual(d.Card("C01").power, c1.Power); Assert.AreEqual(uq.power, q.Power); // 공용, 고유는 아니다
+        b.Fight(); Assert.AreEqual(BattleResult.Win, b.result);
+        Assert.AreEqual(d.Card("U05").durability, u5.MaxDurability, "전투가 끝나면 사라진다"); Assert.AreEqual(0, u5.battlePower);
+    }
+
     [Test] public void 카드_상점은_판_골드로_사고_팔고_다시_뽑고_등급을_올린다()
     {
         var r = Run(1); var t = d.tuning.shop; r.rerolls = 0; r.gold = 100;
@@ -533,7 +545,7 @@ public class RuleTests
             Assert.AreEqual(20 + 12 + mine.Count, l.Count, w.name);
             Assert.IsTrue(l.All(c => !c.Own || c.creed == w.creed)); Assert.IsTrue(l.Where(c => c.unique).All(c => c.owner == w.id));
             Assert.IsTrue(l.All(c => !c.Describe(0).Contains("{")));
-            Assert.IsFalse(w.ultText.Replace("{k}", "").Replace("{2k}", "").Replace("{3k}", "").Contains("{")); Assert.AreNotEqual(UltKind.None, w.ult);
+            Assert.IsFalse(w.ultText.Replace("{n}", "").Replace("{k}", "").Replace("{2k}", "").Replace("{3k}", "").Contains("{")); Assert.AreNotEqual(UltKind.None, w.ult);
             var r = new RunState(d, new CharacterState { id = w.id }, 0, 5); Assert.IsTrue(r.deck.All(c => l.Contains(c.def))); Assert.AreEqual(6, r.deck.Count);
             Assert.AreEqual(w.creed, r.creed);
             for (int i = 0; i < 50; i++) Assert.Contains(r.RollCard(new[] { 1, 1, 1, 1, 1, 1 }), l);

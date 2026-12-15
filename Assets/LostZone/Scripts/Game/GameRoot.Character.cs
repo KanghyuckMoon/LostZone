@@ -99,7 +99,7 @@ namespace LostZone.Game
             if (who == null) return;
             Stat(665, "사상", Names.Creed(who.creed) + "  <size=24>" + Ui.Tag(Ui.Dim, "누적 " + Names.Stack(who.creed)) + "</size>");
             Ui.Label(p, 1170, 750, 660, 50, "필살기  " + Ui.Tag(Ui.Gold, who.ultName), 28, null, TextAnchor.MiddleLeft, true);
-            Ui.Label(p, 1170, 800, 660, 100, who.ultText.Replace("{2k}", "2k").Replace("{3k}", "3k").Replace("{k}", "k") + "\n<size=19>" + Ui.Tag(Ui.Dim, "게이지가 차면(전투 " + Data.tuning.ultGauge + "번) 쓸 수 있다. k = 소모한 누적 " + Names.Stack(who.creed) + " / " + Data.tuning.ultPerK + "(최소 1)") + "</size>", 22, null, TextAnchor.UpperLeft);
+            Ui.Label(p, 1170, 800, 660, 100, who.ultText.Replace("{n}", "(소비한 수)").Replace("{2k}", "2k").Replace("{3k}", "3k").Replace("{k}", "k") + "\n<size=19>" + Ui.Tag(Ui.Dim, "게이지가 차면(전투 " + Data.tuning.ultGauge + "번) 쓸 수 있다. k = 소모한 누적 " + Names.Stack(who.creed) + " / " + Data.tuning.ultPerK + "(최소 1)") + "</size>", 22, null, TextAnchor.UpperLeft);
             Ui.Label(p, 1170, 920, 660, 60, who.text, 24, Ui.Dim, TextAnchor.MiddleLeft);
         }
 

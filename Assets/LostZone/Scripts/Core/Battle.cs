@@ -81,11 +81,18 @@ namespace LostZone.Core
 
         UltKind Ult { get { return ultimate ? run.who.ult : UltKind.None; } }
         /// <summary>전투 시작 전, 게이지가 차고 누적 수치가 1 이상이면 쓸 수 있다.</summary>
+        /// <summary>이번 전투에 쓴 필살기가 소비한 누적 수치</summary>
+        public int ultSpent;
         public bool CanUltimate { get { return !started && !ultimate && result == BattleResult.None && run.UltReady && run.who.ult != UltKind.None; } }
         public bool UseUltimate()
         {
             if (!CanUltimate) return false;
-            ultK = run.UseUltimate(); ultimate = true;
+            ultK = run.UseUltimate(); ultSpent = run.lastUltSpent; ultimate = true;
+            if (Ult == UltKind.HowlGrowBoth)
+            {
+                // 아린: 소비한 울음만큼 내 사상 카드 전부(필드와 뽑기 더미) 위력과 내구도 +, 이번 전투만
+                foreach (var c in run.deck) if (c.Alive && c.def.creed == run.creed && !c.def.unique) { c.battlePower += ultSpent; c.ultDurability += ultSpent; }
+            }
             return true;
         }
 
@@ -122,7 +129,7 @@ namespace LostZone.Core
             events = new List<BattleEvent>();
             pointer[0] = pointer[1] = 0;
             Log(EventType.TurnStart, text: turn + "번째 자동 전투");
-            if (ultimate && !started) Log(EventType.Ultimate, text: "필살기 " + run.who.ultName + " (위력 " + ultK + ")");
+            if (ultimate && !started) Log(EventType.Ultimate, text: "필살기 " + run.who.ultName + ": " + run.who.UltDescribe(ultK, ultSpent));
             started = true;
             StartEffects();
             if (!CheckEnd())
@@ -417,13 +424,12 @@ namespace LostZone.Core
                 src.permPower += T.howlPower; src.permDurability += T.howlDurability;
                 switch (Ult)
                 {
-                    case UltKind.HowlGrowBoth: src.battlePower += k; src.battleDurability += k; break;
                     case UltKind.HowlPower: src.battlePower += 2 * k; if (k >= 2) src.battleWindfury = true; break;
                     case UltKind.KillHowlPower: if (kill) src.battlePower += 3 * k; break;
                     case UltKind.HowlAll: for (int j = 0; j < Slots; j++) if (Alive(0, j) && Mine[j].def.Own) Mine[j].battlePower += k; break;
                 }
             }
-            Log(EventType.Howl, 0, slot, amount: n, text: "야수 울음 " + n + "회: 위력 +" + n * T.howlPower);
+            Log(EventType.Howl, 0, slot, amount: n, text: "울음 " + n + "회: 이 카드 위력 +" + n * T.howlPower);
             if (Ult == UltKind.HowlStrike)
                 for (int i = 0; i < n && result == BattleResult.None; i++)
                 {

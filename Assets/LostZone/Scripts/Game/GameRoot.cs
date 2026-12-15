@@ -141,7 +141,7 @@ namespace LostZone.Game
         {
             var s = Battle.Snap(c);
             string d = s.durability < s.maxDurability ? Ui.Tag(Ui.Bad, s.durability.ToString()) : s.durability.ToString();
-            return Ui.Stars(c.def.star) + " " + c.def.name + (c.upgrade > 0 ? "+" + c.upgrade : "") + "   " + Ui.Tag(Ui.Accent, s.power + "/" + d + "(" + s.maxDurability + ")")
+            return Ui.Stars(c.def.star) + " " + (c.def.unique ? Ui.Tag(Ui.UniqueEdge, "◆ ") : "") + c.def.name + (c.upgrade > 0 ? "+" + c.upgrade : "") + "   " + Ui.Tag(Ui.Accent, s.power + "/" + d + "(" + s.maxDurability + ")")
                 + "\n<size=16>" + Ui.Tag(Ui.Dim, c.def.Kind + "  " + (c.howlBonus > 0 ? "울음 횟수+" + c.howlBonus + "  " : "") + c.def.Describe(c.upgrade)) + "</size>";
         }
 
@@ -219,7 +219,9 @@ namespace LostZone.Game
                 Ui.Tag(Ui.Gold, "도발") + " 적의 공격을 자신에게 끈다     " + Ui.Tag(Ui.Gold, "보호막") + " 피해를 한 번 막는다. 전투마다 충전     " + Ui.Tag(Ui.Gold, "튼튼함") + " 공격 피해 절반(올림)\n" +
                 Ui.Tag(Ui.Gold, "질풍") + " 한 차례에 두 번 공격     " + Ui.Tag(Ui.Gold, "환생") + " 파괴되면 내구도 1로 한 번 부활(스테이지당 1회)     " + Ui.Tag(Ui.Gold, "집결") + " 공격할 때 발동\n" +
                 Ui.Tag(Ui.Gold, "함성") + " 전투에 처음 투입될 때     " + Ui.Tag(Ui.Gold, "메아리") + " 파괴될 때     " + Ui.Tag(Ui.Gold, "임무") + " 조건을 채우면 한 번 보상\n\n" +
-                Ui.Tag(Ui.Good, "야수 울음") + "  살아 있는 모든 고유 카드가 위력 +1, 내구도 +1. 스테이지 동안 누적된다.   공용 카드는 기초 수치가 높은 대신 울음으로 자라지 않는다.", 24, null, TextAnchor.UpperLeft);
+                Ui.Tag(Ui.Good, "울음(폭력)") + "  울음을 낸 그 카드의 위력 +1. 스테이지 동안 남는다(내구도는 그대로). 울 때마다 누적 울음 +1.\n" +
+                Ui.Tag(Ui.Gold, "기도(신앙)") + "  지킬 때(도발 카드가 공격받음, 보호막이 깨짐, 회복) 난다. 적 6자리 중 무작위 한 곳에 피해 1, 빈 자리면 적 본체.\n" +
+                Ui.Tag(Ui.Hex(0xc08cff), "필살기") + "  전투를 이길 때마다 게이지 +1(최대 3, 스테이지 시작은 3). 찼으면 전투 준비 화면에서 누적 울음/기도를 모두 소비해 쓴다. 효과는 그 전투에만.", 24, null, TextAnchor.UpperLeft);
         }
     }
 }
