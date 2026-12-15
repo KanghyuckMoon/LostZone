@@ -14,6 +14,13 @@ namespace LostZone.Game
     public partial class GameRoot : MonoBehaviour
     {
         public LostZoneConfig config;
+        [Header("그래픽 (비우면 Resources/LostZoneSkin)")]
+        public UiSkin skin;
+        [Header("씬에 미리 둔 화면 틀 (비우면 실행할 때 만든다)")]
+        public Canvas canvas;
+        [Tooltip("화면 내용이 그려지는 층")] public RectTransform screenLayer;
+        [Tooltip("팝업이 그려지는 층")] public RectTransform overlayLayer;
+        [Tooltip("전투 화면에서만 켜는 무대(바닥, 빈 슬롯)")] public GameObject battleStage;
         /// <summary>테스트가 실제 세이브를 건드리지 않도록 바꿀 수 있다.</summary>
         public static string SaveDir;
         public static int? ForcedSeed;
@@ -37,12 +44,41 @@ namespace LostZone.Game
             if (config == null) config = Resources.Load<LostZoneConfig>("LostZoneConfig");
             Data = config != null ? config.data : DefaultContent.Create();
             Data.Migrate();
+            if (skin == null) skin = Resources.Load<UiSkin>("LostZoneSkin");
+            Ui.Skin = skin;
+            Figure.CharacterIds = Data.characters.Select(x => x.id).ToList();
             BuildCanvas();
             Load();
             ShowHub();
         }
 
         void BuildCanvas()
+        {
+            if (canvas != null && screenLayer != null && overlayLayer != null)
+            {
+                // 씬에 배치해 둔 틀을 그대로 쓴다.
+                Canvas = canvas; root = screenLayer; overlay = overlayLayer;
+                EnsureEventSystem();
+            }
+            else CreateCanvas();
+            if (battleStage == null && Ui.S.battleStage != null)
+            {
+                battleStage = Instantiate(Ui.S.battleStage, root.parent, false);
+                battleStage.name = "BattleStage"; Ui.ApplyFont(battleStage);
+                battleStage.transform.SetSiblingIndex(root.GetSiblingIndex());
+            }
+            if (battleStage != null) battleStage.SetActive(false);
+        }
+
+        void EnsureEventSystem()
+        {
+            if (FindAnyObjectByType<EventSystem>() != null) return;
+            var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            es.transform.SetParent(transform);
+            es.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+        }
+
+        void CreateCanvas()
         {
             var cam = Camera.main;
             if (cam == null)
@@ -58,19 +94,15 @@ namespace LostZone.Game
             var sc = go.GetComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080);
             sc.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            if (FindAnyObjectByType<EventSystem>() == null)
-            {
-                var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-                es.transform.SetParent(transform);
-                es.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
-            }
+            EnsureEventSystem();
             root = Layer("Screen"); overlay = Layer("Overlay");
         }
 
         // 화면비가 16:9가 아니어도 1920x1080 영역을 가운데에 둔다.
-        Transform Layer(string n)
+        Transform Layer(string n) { return Layer(Canvas.transform, n); }
+        public static RectTransform Layer(Transform parent, string n)
         {
-            var rt = Ui.Rect(Canvas.transform, n, 0, 0, 1920, 1080);
+            var rt = Ui.Rect(parent, n, 0, 0, 1920, 1080);
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.anchoredPosition = Vector2.zero;
             return rt;
         }
@@ -84,6 +116,7 @@ namespace LostZone.Game
         {
             StopAllCoroutines();
             Wipe(root); Wipe(overlay);
+            if (battleStage != null) battleStage.SetActive(false);
             Screen = n;
             return root;
         }

@@ -44,15 +44,7 @@ namespace LostZone.Game
         {
             var p = NewScreen(screen);
             hpLayer = Ui.Rect(p, "Hp", 0, 0, 1920, 1080);
-            for (int side = 0; side < 2; side++)
-                for (int i = 0; i < 6; i++)
-                {
-                    var s = SlotPos(side, i);
-                    Ui.Box(p, s.x, s.y, Ui.CardW, Ui.CardH, Ui.Hex(0x1c2029), "Slot");
-                    Ui.Label(p, s.x, s.y, Ui.CardW, Ui.CardH, "빈 슬롯\n<size=16>맞으면 본체 피해</size>", 20, Ui.PanelHi, TextAnchor.MiddleCenter);
-                }
-            Ui.Box(p, 0, 300, 1920, FloorY - 300, Ui.Hex(0x1a1e28), "Stage");
-            Ui.Box(p, 0, FloorY - 14, 1920, 20, Ui.Hex(0x2c3242), "Floor");
+            if (battleStage != null) battleStage.SetActive(true); else BuildBattleStage(p);
             var tier = Fight.enemy.tier;
             figureH[0] = 205; figureH[1] = tier == EnemyTier.Weak ? 165 : tier == EnemyTier.Danger ? 195 : tier == EnemyTier.Despair ? 225 : 245;
             figures[0] = Figure.Trainer(p, FigureX[0], FloorY - 8, figureH[0], Look(Run.character));
@@ -64,6 +56,22 @@ namespace LostZone.Game
             System.Array.Clear(cardViews, 0, 12); System.Array.Clear(shown, 0, 12); System.Array.Clear(figureScale, 0, 2);
             DrawLog();
             return p;
+        }
+
+        /// <summary>전투 무대의 기본 모양(무대, 바닥, 빈 슬롯 12칸). 에디터가 이것으로 BattleStage 프리팹을 굽는다.</summary>
+        public static GameObject BuildBattleStage(Transform parent)
+        {
+            var g = Layer(parent, "BattleStage");
+            Ui.Box(g, 0, 300, 1920, FloorY - 300, Ui.Hex(0x1a1e28), "Stage");
+            Ui.Box(g, 0, FloorY - 14, 1920, 20, Ui.Hex(0x2c3242), "Floor");
+            for (int side = 0; side < 2; side++)
+                for (int i = 0; i < 6; i++)
+                {
+                    var s = SlotPos(side, i);
+                    var slot = Ui.Box(g, s.x, s.y, Ui.CardW, Ui.CardH, Ui.Hex(0x1c2029), (side == 0 ? "MySlot " : "EnemySlot ") + i);
+                    Ui.Label(slot.transform, 0, 0, Ui.CardW, Ui.CardH, "빈 슬롯\n<size=16>맞으면 본체 피해</size>", 20, Ui.PanelHi, TextAnchor.MiddleCenter);
+                }
+            return g.gameObject;
         }
 
         void DrawLog() { logText.text = string.Join("\n", battleLog.Skip(Mathf.Max(0, battleLog.Count - 14))); }
@@ -258,7 +266,7 @@ namespace LostZone.Game
             {
                 int loser = r == BattleResult.Win ? 1 : 0;
                 if (figureMove[loser] != null) StopCoroutine(figureMove[loser]);
-                var arm = figures[loser].Find("Arm"); if (arm != null) arm.localRotation = Quaternion.identity; figures[loser].localScale = figureScale[loser];
+                var arm = Figure.ArmOf(figures[loser]); if (arm != null) arm.localRotation = Quaternion.identity; figures[loser].localScale = figureScale[loser];
                 bool beast = loser == 1 && Fight.enemy.shape == FigureShape.Beast; // 짐승은 뒤집어 눕힌다
                 figures[loser].localRotation = Quaternion.Euler(0, 0, beast ? 180 : loser == 0 ? 80 : -80);
                 figures[loser].anchoredPosition = new Vector2(FigureX[loser], -(FloorY - 8) + (beast ? figureH[loser] * 0.6f : 20));
@@ -395,11 +403,14 @@ namespace LostZone.Game
         /// <summary>맞은 자리에 남는 베기 자국</summary>
         IEnumerator Slash(Vector2 c, Color col)
         {
-            var g = Ui.Rect(root, "Slash", c.x, c.y, 0, 0); var lines = new List<Image>();
-            for (int i = -1; i <= 1; i++)
+            RectTransform g; List<Image> lines;
+            if (Ui.S.slash != null)
             {
-                var l = Ui.Box(g, -90, i * 26 - 4, 180, 8, col); l.rectTransform.localRotation = Quaternion.Euler(0, 0, 35); lines.Add(l);
+                g = Ui.Place(Ui.S.slash, root, "Slash", c.x, c.y, 0, 0);
+                lines = g.GetComponentsInChildren<Image>().ToList();
             }
+            else { g = Ui.Rect(root, "Slash", c.x, c.y, 0, 0); lines = BuildSlash(g); }
+            col = col == Color.white && lines.Count > 0 ? lines[0].color : col; // 카드를 벤 자국은 프리팹 색을 따른다
             for (float s = 0; s < 1; s += Time.deltaTime * speed / 0.3f)
             {
                 g.localScale = new Vector3(0.3f + s, 1, 1);
@@ -409,13 +420,28 @@ namespace LostZone.Game
             Destroy(g.gameObject);
         }
 
+        /// <summary>베기 자국의 기본 모양(사선 세 줄). 에디터가 이것으로 Slash 프리팹을 굽는다.</summary>
+        public static List<Image> BuildSlash(Transform g)
+        {
+            var lines = new List<Image>();
+            for (int i = -1; i <= 1; i++)
+            {
+                var l = Ui.Box(g, -90, i * 26 - 4, 180, 8, Color.white, "Line"); l.rectTransform.localRotation = Quaternion.Euler(0, 0, 35); lines.Add(l);
+            }
+            return lines;
+        }
+
         /// <summary>캐릭터 앞에 세우는 방어막. 부서지면 조각이 흩어진다.</summary>
         IEnumerator Shield(int side, bool broken)
         {
             float dir = side == 0 ? 1 : -1, h = figureH[side] * 0.95f, cx = FigureX[side] + dir * 95, top = FloorY - 8 - h;
             var g = Ui.Rect(root, "Guard", cx - 20, top, 40, h); var col = new Color(0.62f, 0.86f, 1f, 0.8f);
             var parts = new List<Image>();
-            for (int i = 0; i < 4; i++) parts.Add(Ui.Round(g, 0, i * h / 4, 40, h / 4 - 3, col));
+            for (int i = 0; i < 4; i++)
+            {
+                if (Ui.S.guardPiece != null) { var pc = Ui.Place(Ui.S.guardPiece, g, "Piece", 0, i * h / 4, 40, h / 4 - 3).GetComponent<Image>(); col = pc.color; parts.Add(pc); }
+                else parts.Add(Ui.Round(g, 0, i * h / 4, 40, h / 4 - 3, col));
+            }
             for (float s = 0; s < 1; s += Time.deltaTime * speed / (broken ? 0.6f : 0.45f))
             {
                 for (int i = 0; i < 4; i++)
@@ -441,7 +467,7 @@ namespace LostZone.Game
         }
         IEnumerator PoseMotion(int side, Pose pose)
         {
-            var f = figures[side]; var arm = f.Find("Arm"); var home = new Vector2(FigureX[side], -(FloorY - 8)); float dir = side == 0 ? 1 : -1;
+            var f = figures[side]; var arm = Figure.ArmOf(f); var home = new Vector2(FigureX[side], -(FloorY - 8)); float dir = side == 0 ? 1 : -1;
             var baseScale = figureScale[side]; float dur = pose == Pose.Attack ? 0.55f : pose == Pose.Guard ? 0.4f : 0.65f;
             for (float s = 0; s < 1; s += Time.deltaTime * speed / dur)
             {
@@ -481,8 +507,17 @@ namespace LostZone.Game
 
         void FloatAt(float cx, float cy, string s, Color c, int size)
         {
-            var t = Ui.Label(root, cx - 130, cy - 45, 260, 90, s, size, c, TextAnchor.MiddleCenter, true);
-            t.gameObject.AddComponent<Outline>().effectDistance = new Vector2(3, -3);
+            Text t;
+            if (Ui.S.floatText != null)
+            {
+                t = Ui.Place(Ui.S.floatText, root, "Float", cx - 130, cy - 45, 260, 90).GetComponent<Text>();
+                t.text = s; t.fontSize = size; t.color = c;
+            }
+            else
+            {
+                t = Ui.Label(root, cx - 130, cy - 45, 260, 90, s, size, c, TextAnchor.MiddleCenter, true);
+                t.gameObject.AddComponent<Outline>().effectDistance = new Vector2(3, -3);
+            }
             StartCoroutine(FloatUp(t));
         }
         IEnumerator FloatUp(Text t)

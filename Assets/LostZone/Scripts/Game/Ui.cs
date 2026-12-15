@@ -9,20 +9,60 @@ namespace LostZone.Game
     /// <summary>플레이스홀더 UI를 코드로 만드는 도구. 좌표는 1920x1080 기준, 부모의 왼쪽 위가 원점이다.</summary>
     public static class Ui
     {
-        public static readonly Color Bg = Hex(0x14161c), Panel = Hex(0x232732), PanelHi = Hex(0x343b4c), Text = Hex(0xe8e6df), Dim = Hex(0x9097a6),
-            Good = Hex(0x7fd18b), Bad = Hex(0xe8705f), Gold = Hex(0xf0c75e), Accent = Hex(0x6fb3e8),
-            Unique = Hex(0x2f5a45), Common = Hex(0x37455f), Enemy = Hex(0x5f3434), Primary = Hex(0x3d6fa8), Orb = Hex(0x8fd8ff);
+        /// <summary>그래픽 설정(Resources/LostZoneSkin). 없으면 기본값.</summary>
+        public static UiSkin Skin;
+        static UiSkin fallback;
+        public static UiSkin S { get { return Skin != null ? Skin : fallback != null ? fallback : fallback = ScriptableObject.CreateInstance<UiSkin>(); } }
 
-        static Font font;
+        public static Color Bg { get { return S.background; } }
+        public static Color Panel { get { return S.panel; } }
+        public static Color PanelHi { get { return S.panelHi; } }
+        public static Color Text { get { return S.text; } }
+        public static Color Dim { get { return S.dim; } }
+        public static Color Good { get { return S.good; } }
+        public static Color Bad { get { return S.bad; } }
+        public static Color Gold { get { return S.gold; } }
+        public static Color Accent { get { return S.accent; } }
+        public static Color Unique { get { return S.uniqueCard; } }
+        public static Color Common { get { return S.commonCard; } }
+        public static Color Enemy { get { return S.enemyCard; } }
+        public static Color Primary { get { return S.primary; } }
+        public static Color Orb { get { return S.orb; } }
+
+        static Font osFont;
         public static Font Font
         {
-            get { return font != null ? font : font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 24); }
+            get
+            {
+                if (S.font != null) return S.font;
+                return osFont != null ? osFont : osFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 24);
+            }
+        }
+
+        /// <summary>프리팹의 Text 중 글꼴이 비어 있는 것에 기본 글꼴을 넣는다.</summary>
+        public static void ApplyFont(GameObject g)
+        {
+            foreach (var t in g.GetComponentsInChildren<UnityEngine.UI.Text>(true)) if (t.font == null) t.font = Font;
+        }
+
+        /// <summary>프리팹을 부모 아래에 찍고 Rect와 같은 방식(왼쪽 위 기준)으로 놓는다.</summary>
+        public static RectTransform Place(GameObject prefab, Transform parent, string name, float x, float y, float w, float h)
+        {
+            var g = UnityEngine.Object.Instantiate(prefab, parent, false);
+            g.name = name; g.SetActive(true);
+            var rt = (RectTransform)g.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(w, h);
+            rt.anchoredPosition = new Vector2(x + w / 2, -y - h / 2);
+            ApplyFont(g);
+            return rt;
         }
 
         /// <summary>카드 바탕색: 고유, 폭력 사상, 신앙 사상, 공용</summary>
-        public static readonly Color UniqueEdge = Hex(0x7fe3c4);
+        public static Color UniqueEdge { get { return S.uniqueEdge; } }
         /// <summary>고유 카드는 사상 카드와 같은 바탕색에 고유 무늬(마름모)와 민트색 이중 테두리를 더한다.</summary>
-        public static Color KindColor(CardDef d) { return d.creed == Creed.Violence ? Hex(0x6a4a22) : d.creed == Creed.Faith ? Hex(0x2c4566) : Common; }
+        public static Color KindColor(CardDef d) { return d.creed == Creed.Violence ? S.violenceCard : d.creed == Creed.Faith ? S.faithCard : Common; }
         public static Color Hex(int v) { return new Color(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f); }
         public static string Tag(Color c, string s) { return "<color=#" + ColorUtility.ToHtmlStringRGB(c) + ">" + s + "</color>"; }
         public static string Stars(int n) { return Tag(Gold, new string('★', n)); }
@@ -49,9 +89,15 @@ namespace LostZone.Game
 
         // 플레이스홀더용 도형. 부드러운 가장자리를 위해 작은 텍스처를 한 번만 만든다.
         static Sprite circle, rounded;
-        public static Sprite Circle { get { return circle != null ? circle : circle = Shape(512, 256, Vector4.zero); } }
-        static Sprite Rounded { get { return rounded != null ? rounded : rounded = Shape(48, 14, Vector4.one * 16); } }
+        public static Sprite Circle { get { return S.circle != null ? S.circle : circle != null ? circle : circle = Shape(512, 256, Vector4.zero); } }
+        public static Sprite Rounded { get { return S.rounded != null ? S.rounded : rounded != null ? rounded : rounded = Shape(48, 14, Vector4.one * 16); } }
         static Sprite Shape(int size, float radius, Vector4 border)
+        {
+            var t = ShapeTexture(size, radius);
+            return Sprite.Create(t, new UnityEngine.Rect(0, 0, size, size), Vector2.one / 2, 100, 0, SpriteMeshType.FullRect, border);
+        }
+        /// <summary>둥근 사각형(또는 원) 텍스처. 에디터가 스프라이트 파일로 굽는 데도 쓴다.</summary>
+        public static Texture2D ShapeTexture(int size, float radius)
         {
             var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[size * size]; float h = size / 2f;
@@ -62,7 +108,7 @@ namespace LostZone.Game
                     px[y * size + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f)));
                 }
             t.SetPixels32(px); t.Apply();
-            return Sprite.Create(t, new UnityEngine.Rect(0, 0, size, size), Vector2.one / 2, 100, 0, SpriteMeshType.FullRect, border);
+            return t;
         }
         public static Image Round(Transform parent, float x, float y, float w, float h, Color c, bool raycast = false)
         {
@@ -87,19 +133,40 @@ namespace LostZone.Game
             return t;
         }
 
+        /// <summary>버튼. 모양은 스킨의 button 프리팹(Image + Button + 자식 Text)을 따르고, 색과 글자는 코드가 넣는다.</summary>
         public static Button Button(Transform parent, float x, float y, float w, float h, string s, Action onClick, Color? c = null, bool enabled = true, int size = 24, TextAnchor a = TextAnchor.MiddleCenter)
         {
-            var img = Round(parent, x, y, w, h, c ?? PanelHi, true);
-            img.name = "Button";
-            var b = img.gameObject.AddComponent<Button>();
-            b.targetGraphic = img; b.interactable = enabled;
+            Button b;
+            if (S.button != null) b = Place(S.button, parent, "Button", x, y, w, h).GetComponent<Button>();
+            else
+            {
+                var r = Rect(parent, "Button", x, y, w, h);
+                BuildButton(r.gameObject);
+                b = r.GetComponent<Button>();
+            }
+            var img = (Image)b.targetGraphic;
+            img.color = c ?? PanelHi;
+            b.interactable = enabled;
+            if (onClick != null) b.onClick.AddListener(() => onClick());
+            var t = b.GetComponentInChildren<UnityEngine.UI.Text>(true);
+            if (t != null) { t.text = s; t.fontSize = size; t.color = enabled ? Text : Dim; t.alignment = a; }
+            return b;
+        }
+
+        /// <summary>버튼의 기본 모양을 g 위에 만든다. 에디터가 이것으로 버튼 프리팹을 굽는다.</summary>
+        public static void BuildButton(GameObject g)
+        {
+            var img = g.AddComponent<Image>();
+            img.sprite = Rounded; img.type = Image.Type.Sliced; img.color = PanelHi; img.raycastTarget = true;
+            var b = g.AddComponent<Button>();
+            b.targetGraphic = img;
             var cb = b.colors;
             cb.highlightedColor = new Color(1.25f, 1.25f, 1.25f); cb.pressedColor = new Color(0.8f, 0.8f, 0.8f); cb.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.6f);
             cb.colorMultiplier = 1; cb.fadeDuration = 0.05f; b.colors = cb;
             b.navigation = new Navigation { mode = Navigation.Mode.None };
-            if (onClick != null) b.onClick.AddListener(() => onClick());
-            Label(img.transform, 10, 2, w - 20, h - 4, s, size, enabled ? Text : Dim, a);
-            return b;
+            var t = Label(g.transform, 0, 0, 0, 0, "", 24, Text, TextAnchor.MiddleCenter);
+            t.rectTransform.anchorMin = Vector2.zero; t.rectTransform.anchorMax = Vector2.one;
+            t.rectTransform.offsetMin = new Vector2(10, 2); t.rectTransform.offsetMax = new Vector2(-10, -2);
         }
 
         public static void Line(Transform parent, Vector2 a, Vector2 b, float width, Color c)
@@ -120,54 +187,18 @@ namespace LostZone.Game
 
         public const float CardW = 220, CardH = 280;
 
-        /// <summary>카드 한 장. 좌표는 왼쪽 위.</summary>
+        /// <summary>카드 한 장. 좌표는 왼쪽 위. 모양은 스킨의 card 프리팹(CardView), 내용 채우기는 CardView.Set.</summary>
         public static RectTransform Card(Transform parent, float x, float y, CardSnap s, bool enemy = false, bool selected = false)
         {
-            var root = Rect(parent, "Card " + s.def.id, x, y, CardW, CardH);
-            bool uq = !enemy && s.def.unique;
-            var edge = selected ? Bad : s.shield ? Gold : s.taunt ? Hex(0xb9bec9) : uq ? UniqueEdge : Hex(0x0b0c10);
-            float bw = selected || s.shield || s.taunt || uq ? 6 : 3;
-            Box(root, 0, 0, CardW, CardH, edge, "Edge", true);
-            var body = Box(root, bw, bw, CardW - bw * 2, CardH - bw * 2, enemy ? Enemy : KindColor(s.def), "Body");
-            float w = CardW - bw * 2, h = CardH - bw * 2;
-            if (uq)
-            {
-                // 고유 무늬: 바탕 전체에 옅은 마름모, 안쪽에 민트색 테두리 한 줄 더
-                var pat = new Color(UniqueEdge.r, UniqueEdge.g, UniqueEdge.b, 0.07f);
-                string row = "◇     ◇     ◇", row2 = "    ◇     ◇    ";
-                var rows = new System.Text.StringBuilder();
-                for (int i = 0; i < 7; i++) rows.Append(i % 2 == 0 ? row : row2).Append('\n');
-                Label(body.transform, 0, 0, w, h, rows.ToString(), 22, pat, TextAnchor.MiddleCenter).raycastTarget = false;
-                var line = new Color(UniqueEdge.r, UniqueEdge.g, UniqueEdge.b, 0.85f);
-                Box(body.transform, 4, 4, w - 8, 2, line); Box(body.transform, 4, h - 6, w - 8, 2, line);
-                Box(body.transform, 4, 4, 2, h - 8, line); Box(body.transform, w - 6, 4, 2, h - 8, line);
-                foreach (var (cx, cy) in new[] { (0f, 0f), (w - 22, 0f), (0f, h - 24), (w - 22, h - 24) }) Label(body.transform, cx, cy, 22, 24, "◆", 16, UniqueEdge, TextAnchor.MiddleCenter).raycastTarget = false;
-            }
-            Label(body.transform, 8, 4, w - 16, 34, s.def.name + (s.upgrade > 0 ? Tag(Gold, " +" + s.upgrade) : ""), 22, Text, TextAnchor.MiddleCenter, true);
-            Label(body.transform, 8, 36, w - 16, 24, Stars(s.def.star) + (enemy ? "" : uq ? Tag(UniqueEdge, "  ◆ 고유") : Tag(Dim, "  " + s.def.Kind)), 16, Dim, TextAnchor.MiddleCenter);
-
-            var tags = Names.Keywords(s.def.keywords);
-            if (s.taunt && (s.def.keywords & Keyword.Taunt) == 0) tags += (tags == "" ? "" : " · ") + "도발";
-            if (s.tough && (s.def.keywords & Keyword.Tough) == 0) tags += (tags == "" ? "" : " · ") + "튼튼함";
-            if (s.shield && (s.def.keywords & Keyword.Shield) == 0) tags += (tags == "" ? "" : " · ") + "보호막";
-            if (s.windfury && (s.def.keywords & Keyword.Windfury) == 0) tags += (tags == "" ? "" : " · ") + "질풍";
-            if (s.howlBonus > 0) tags += (tags == "" ? "" : " · ") + Tag(Good, "울음 횟수+" + s.howlBonus);
-            Label(body.transform, 6, 62, w - 12, 26, tags, 17, Gold, TextAnchor.MiddleCenter, true);
-            string t = s.def.effect == CardEffect.None && s.def.keywords != Keyword.None ? KeywordHelp(s.def.keywords) : s.def.Describe(s.upgrade);
-            if (s.def.questGoal > 0 && (s.def.keywords & Keyword.Quest) != 0) t += s.questDone ? "\n(완료)" : "\n(" + s.questProgress + "/" + s.def.questGoal + ")";
-            if ((s.def.keywords & Keyword.Reborn) != 0) t += s.rebornReady ? "" : "\n(환생 소모됨)";
-            Label(body.transform, 10, 90, w - 20, h - 160, t, 18, Text, TextAnchor.MiddleCenter);
-
-            Box(body.transform, 8, h - 64, 78, 56, Hex(0x9a4a32));
-            Label(body.transform, 8, h - 64, 78, 56, s.power.ToString(), 36, s.power > s.def.power ? Hex(0xb8ffb8) : Color.white, TextAnchor.MiddleCenter, true);
-            Box(body.transform, w - 106, h - 64, 98, 56, Hex(0x2d5a7a));
-            string d = s.durability < s.maxDurability ? Tag(Hex(0xffb0a0), s.durability.ToString()) : s.durability.ToString();
-            Label(body.transform, w - 106, h - 64, 98, 56, d + "<size=20>/" + s.maxDurability + "</size>", 34, s.maxDurability > s.def.durability ? Hex(0xb8ffb8) : Color.white, TextAnchor.MiddleCenter, true);
-            return root;
+            CardView v;
+            if (S.card != null) v = Place(S.card, parent, "Card " + s.def.id, x, y, CardW, CardH).GetComponent<CardView>();
+            else v = CardView.Build(Rect(parent, "Card " + s.def.id, x, y, CardW, CardH).gameObject);
+            v.Set(s, enemy, selected);
+            return (RectTransform)v.transform;
         }
 
         /// <summary>키워드만 있는 카드는 같은 말을 반복하는 대신 뜻을 적는다.</summary>
-        static string KeywordHelp(Keyword k)
+        public static string KeywordHelp(Keyword k)
         {
             var l = new System.Collections.Generic.List<string>();
             if ((k & Keyword.Taunt) != 0) l.Add("적의 공격을 끌어온다");

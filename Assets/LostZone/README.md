@@ -105,3 +105,28 @@
 - 카드 상점 `CardShopTuning`: 전투 보상의 카드 선택 대신, 전투 뒤 판 골드로 구매, 판매, 다시 뽑기, 동결, 등급 올리기(1~6).
 - 인연: 같은 사상끼리 9쌍. 인연 Lv.`shareBondLevel`(1)이면 상대의 고유 카드를 함께 쓴다.
 - 임시로 정한 것: 상점 가격(구매 12, 판매 4, 다시 뽑기 4, 등급 20~52, 전투마다 4 할인), 회복 한 번에 기도 1회, 보호막은 어떤 피해로 깨져도 기도, 인연 쌍 구성.
+
+## 그래픽 수정 안내
+
+게임 규칙(`Scripts/Core`)은 건드리지 않고 겉모습만 고칠 수 있게, 그래픽은 씬, 프리팹, 스킨 에셋으로 나뉘어 있다.
+
+### 에셋 (유니티에서 바로 고친다)
+- `Resources/LostZoneSkin.asset`: 그래픽 설정 한 곳. 색(배경, 패널, 글자, 카드 바탕, 고유 테두리), 글꼴, 기본 스프라이트, 아래 프리팹 연결.
+- `Scenes/LostZone.unity`: `LostZone/Canvas` 아래에 `Background`(배경), `BattleStage`(전투 무대, 전투 때만 켜짐), `Screen`(화면 내용), `Overlay`(팝업)가 미리 놓여 있다. 카메라도 씬에 있다.
+- `Art/Prefabs/UI/Button.prefab`: 모든 버튼. 색과 글자는 코드가 넣는다.
+- `Art/Prefabs/UI/Card.prefab`: 카드 한 장(`CardView`). 칸 배치, 스프라이트, 글꼴, 상태 색(선택, 보호막, 도발)을 고친다.
+- `Art/Prefabs/UI/BattleStage.prefab`: 전투 무대 바닥과 빈 슬롯 12칸.
+- `Art/Prefabs/Characters/H1_…prefab`: 캐릭터별 모습. 키 200, 발 중앙이 원점. 루트의 `FigureView`에 휘두를 팔(`arm`)과 동료(`companion`)를 연결한다.
+- `Art/Prefabs/Enemies/W1_…prefab`: 적별 모습. 왼쪽을 보도록 x 크기가 -1이다.
+- `Art/Prefabs/Effects/`: `FloatText`(떠오르는 글자), `Slash`(베기 자국), `GuardPiece`(방어막 조각).
+- `Art/Sprites/`: 둥근 사각형, 원.
+
+메뉴 `LostZone/그래픽 프리팹과 씬 틀 만들기 (빠진 것만)`은 빠진 프리팹과 씬 오브젝트만 새로 만든다. 고친 파일은 덮어쓰지 않는다. 캐릭터나 적을 새로 추가했을 때 실행한다.
+
+### 스크립트 (그래픽만 담당)
+- `Scripts/Game/UiSkin.cs`: 스킨 에셋의 항목.
+- `Scripts/Game/Ui.cs`: 버튼, 라벨, 패널, 막대 같은 기본 부품과 배치 도구.
+- `Scripts/Game/CardView.cs`: 카드에 무엇을 어떤 색으로 보여 줄지.
+- `Scripts/Game/Figure.cs`, `FigureView.cs`: 캐릭터와 적 모습을 찍는 곳, 프리팹이 없을 때의 기본 모습.
+- `Scripts/Game/GameRoot.Battle.cs`: 전투 화면 배치(맨 위 상수 `RowX`, `EnemyY`, `MyY`, `StepX`, `FloorY`, `FigureX`)와 전투 연출(`Replay`, `Aim`, `Slash`, `Shield`, `PoseMotion`, `FloatAt`).
+- `Scripts/Game/GameRoot.Hub.cs`, `GameRoot.Character.cs`, `GameRoot.Stage.cs`, `GameRoot.Base.cs`, `GameRoot.Facility.cs`, `GameRoot.Banquet.cs`, `GameRoot.Growth.cs`, `GameRoot.Widgets.cs`: 화면별 배치. 각 화면은 열릴 때 `Screen` 층 아래에 다시 그려진다.

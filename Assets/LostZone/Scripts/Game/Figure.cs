@@ -1,12 +1,56 @@
+using System.Collections.Generic;
 using LostZone.Core;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace LostZone.Game
 {
-    /// <summary>원과 사각형으로 만든 플레이스홀더 캐릭터. 아트가 생기면 Draw만 바꾸면 된다.</summary>
+    /// <summary>
+    /// 캐릭터와 적의 모습. 스킨에 캐릭터(id)나 적(id) 프리팹이 있으면 그것을 찍고,
+    /// 없으면 원과 사각형으로 만든 기본 모습을 그린다. 프리팹은 키 200 기준, 발 중앙이 원점이다.
+    /// </summary>
     public static class Figure
     {
+        /// <summary>캐릭터 순번(도감 순서)을 id로 바꾸는 표. GameRoot가 채운다.</summary>
+        public static List<string> CharacterIds = new List<string>();
+
+        static RectTransform FromPrefab(GameObject prefab, Transform p, float x, float footY, float height, string name)
+        {
+            var g = Object.Instantiate(prefab, p, false);
+            g.name = name; g.SetActive(true);
+            var rt = (RectTransform)g.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0, 1); rt.sizeDelta = Vector2.zero;
+            rt.anchoredPosition = new Vector2(x, -footY);
+            float s = height / 200f; var b = prefab.transform.localScale;
+            rt.localScale = new Vector3(b.x * s, b.y * s, 1);
+            Ui.ApplyFont(g);
+            return rt;
+        }
+
+        /// <summary>야수 조련사와 작은 짐승 동료. index는 도감 순서.</summary>
+        public static RectTransform Trainer(Transform p, float x, float footY, float height, int index, bool companion = true)
+        {
+            var prefab = index >= 0 && index < CharacterIds.Count ? Ui.S.Character(CharacterIds[index]) : null;
+            if (prefab == null) return BuildTrainer(p, x, footY, height, index, companion);
+            var r = FromPrefab(prefab, p, x, footY, height, "Trainer");
+            var v = r.GetComponent<FigureView>();
+            if (v != null && v.companion != null) v.companion.SetActive(companion);
+            return r;
+        }
+
+        public static RectTransform Enemy(Transform p, float x, float footY, float height, EnemyDef e)
+        {
+            var prefab = Ui.S.Enemy(e.id);
+            return prefab == null ? BuildEnemy(p, x, footY, height, e) : FromPrefab(prefab, p, x, footY, height, "Enemy");
+        }
+
+        /// <summary>팔(휘두르는 부분). 프리팹은 FigureView.arm, 기본 모습은 "Arm" 자식.</summary>
+        public static Transform ArmOf(Transform figure)
+        {
+            var v = figure.GetComponent<FigureView>();
+            return v != null && v.arm != null ? v.arm : figure.Find("Arm");
+        }
+
         static readonly Color[] Accents = { Ui.Hex(0x58a6d8), Ui.Hex(0xe59a4a), Ui.Hex(0xb07ae0), Ui.Hex(0x6fc48a), Ui.Hex(0x9aa0b0), Ui.Hex(0xe8d070), Ui.Hex(0xd05a4a), Ui.Hex(0xe070b0), Ui.Hex(0x58d0c8) };
         public static Color Accent(int i) { return Accents[i % Accents.Length]; }
 
@@ -30,7 +74,7 @@ namespace LostZone.Game
         static Color Dark(Color c, float f = 0.6f) { return new Color(c.r * f, c.g * f, c.b * f); }
 
         /// <summary>야수 조련사와 작은 짐승 동료.</summary>
-        public static RectTransform Trainer(Transform p, float x, float footY, float height, int index, bool companion = true)
+        public static RectTransform BuildTrainer(Transform p, float x, float footY, float height, int index, bool companion = true)
         {
             var r = Root(p, x, footY, height, false, "Trainer");
             var a = Accent(index); var skin = Ui.Hex(0xe8c9a8); var cloth = Ui.Hex(0x3a4560);
@@ -56,10 +100,11 @@ namespace LostZone.Game
             if (index >= 3) { Part(r, -22, 182, 14, 30, Dark(a), false, 18); Part(r, 20, 182, 14, 30, Dark(a), false, -18); } // 짐승 귀 머리장식
             if (index >= 3) Part(r, 2, 122, 50, 14, a);                            // 목도리
             Part(r, 10, 150, 6, 9, Ui.Bg, true); Part(r, 22, 150, 6, 9, Ui.Bg, true);
+            var v = r.gameObject.AddComponent<FigureView>(); v.arm = arm; v.companion = companion ? r.Find("Companion").gameObject : null;
             return r;
         }
 
-        public static RectTransform Enemy(Transform p, float x, float footY, float height, EnemyDef e)
+        public static RectTransform BuildEnemy(Transform p, float x, float footY, float height, EnemyDef e)
         {
             var r = Root(p, x, footY, height, true, "Enemy");
             var eye = Ui.Hex(0xff5a48);
@@ -87,6 +132,7 @@ namespace LostZone.Game
                     if (lord) for (int i = -1; i <= 1; i++) Part(r, 2 + i * 18, 174, 14, 32 - Mathf.Abs(i) * 8, Ui.Gold, false, -i * 12);
                     break;
             }
+            r.gameObject.AddComponent<FigureView>().arm = (RectTransform)r.Find("Arm");
             return r;
         }
 
@@ -102,3 +148,4 @@ namespace LostZone.Game
         }
     }
 }
+

@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a93114c25eb29da4d89ee56a918706c6, type: 3}
+  m_Name: LostZoneSkin
+  m_EditorClassIdentifier: LostZone.Game::LostZone.Game.UiSkin
+  font: {fileID: 0}
+  background: {r: 0.078431375, g: 0.08627451, b: 0.10980392, a: 1}
+  panel: {r: 0.13725491, g: 0.15294118, b: 0.19607843, a: 1}
+  panelHi: {r: 0.20392157, g: 0.23137255, b: 0.29803923, a: 1}
+  text: {r: 0.9098039, g: 0.9019608, b: 0.8745098, a: 1}
+  dim: {r: 0.5647059, g: 0.5921569, b: 0.6509804, a: 1}
+  good: {r: 0.49803922, g: 0.81960785, b: 0.54509807, a: 1}
+  bad: {r: 0.9098039, g: 0.4392157, b: 0.37254903, a: 1}
+  gold: {r: 0.9411765, g: 0.78039217, b: 0.36862746, a: 1}
+  accent: {r: 0.43529412, g: 0.7019608, b: 0.9098039, a: 1}
+  primary: {r: 0.23921569, g: 0.43529412, b: 0.65882355, a: 1}
+  orb: {r: 0.56078434, g: 0.84705883, b: 1, a: 1}
+  violenceCard: {r: 0.41568628, g: 0.2901961, b: 0.13333334, a: 1}
+  faithCard: {r: 0.17254902, g: 0.27058825, b: 0.4, a: 1}
+  commonCard: {r: 0.21568628, g: 0.27058825, b: 0.37254903, a: 1}
+  enemyCard: {r: 0.37254903, g: 0.20392157, b: 0.20392157, a: 1}
+  uniqueCard: {r: 0.18431373, g: 0.3529412, b: 0.27058825, a: 1}
+  uniqueEdge: {r: 0.49803922, g: 0.8901961, b: 0.76862746, a: 1}
+  rounded: {fileID: 21300000, guid: c04fd564bcef54243ba4495820618a40, type: 3}
+  circle: {fileID: 21300000, guid: 5c261c1918e7b1f48939e775b20465ee, type: 3}
+  button: {fileID: 8854943712942169892, guid: 3b934a3974e73224687ff804c58c0ea5, type: 3}
+  card: {fileID: 8360806086583450568, guid: fb07a5561ff822a4d940aeaed2df1b40, type: 3}
+  floatText: {fileID: 3835767099296117520, guid: b47c0939ef9c65e4a9b8016ad85124aa, type: 3}
+  slash: {fileID: 8286399110291826121, guid: 79a1f3a0a2a51bd4ab6f7977f61892c8, type: 3}
+  guardPiece: {fileID: 2769068411942170224, guid: 3fa1acbee53be7d42b91ccd6f50e23b8, type: 3}
+  battleStage: {fileID: 7385831662750555557, guid: 6e24b5f27044f0a409fb4820e225094a, type: 3}
+  characters:
+  - id: H1
+    prefab: {fileID: 8359815520458934301, guid: 9566b79357ed25b4e9fa314a3d92b0e4, type: 3}
+  - id: H2
+    prefab: {fileID: 1166178915595956892, guid: ee2f2bda3c0b2324a8dd16590c38f105, type: 3}
+  - id: H3
+    prefab: {fileID: 7821883894323014855, guid: d2c44dc81a0a9434b82ac3e3744e433d, type: 3}
+  - id: H4
+    prefab: {fileID: 147002655199527015, guid: 8866b2cc67932934bb4d7d651d3aa9e7, type: 3}
+  - id: H5
+    prefab: {fileID: 3490372737276972579, guid: eb8727d0209d1504480dcce88339fe0d, type: 3}
+  - id: H6
+    prefab: {fileID: 2838728017310267169, guid: 13be7224b59bb314cbfa145567a25b6b, type: 3}
+  - id: H7
+    prefab: {fileID: 3877367967825331340, guid: 8d14713dbb5059043acd36f1876ceaff, type: 3}
+  - id: H8
+    prefab: {fileID: 2882327496045210908, guid: 49a66a7f612b0a249ac52c3cd302d73d, type: 3}
+  - id: H9
+    prefab: {fileID: 7885685729751281852, guid: cf47b5f829d766b469346668a8399883, type: 3}
+  enemies:
+  - id: W1
+    prefab: {fileID: 6693158334782673872, guid: 835e310eb342d3d42889ff6decf16967, type: 3}
+  - id: W2
+    prefab: {fileID: 2138971958531578604, guid: 6936e13c7635b1f418e0a16fb7f5a569, type: 3}
+  - id: W3
+    prefab: {fileID: 6792067292218103245, guid: 23a0b04b996d4024f8b860a9afae9a95, type: 3}
+  - id: D1
+    prefab: {fileID: 1468635353035412567, guid: 14d799792329bdf429f4579b7604c46c, type: 3}
+  - id: D2
+    prefab: {fileID: 6396434666307876224, guid: 3f7bcbc4d5b848f4da182453b17c9e9a, type: 3}
+  - id: D3
+    prefab: {fileID: 3997685894207904673, guid: a0d3bce81c789ab4ba9ff82723e92898, type: 3}
+  - id: S1
+    prefab: {fileID: 7479979434926321267, guid: 2073a5483aeed404990da2c5208ba559, type: 3}
+  - id: S2
+    prefab: {fileID: 6798601286592689877, guid: 9d03d1d56500416449af49f7f4aeddea, type: 3}
+  - id: B1
+    prefab: {fileID: 474000387674931035, guid: d54b48141d310a64cbf14a5caf48750e, type: 3}
