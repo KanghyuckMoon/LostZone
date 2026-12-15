@@ -36,6 +36,8 @@ namespace LostZone.Core
         public int[] bondStoryLevels = { 1, 3, 5 };
         /// <summary>시작 덱에 넣으려면 필요한 인연 레벨(카드 성급 4, 5, 6). 그 캐릭터의 인연 중 가장 높은 레벨로 본다.</summary>
         public int[] deckBondLevel = { 1, 3, 5 };
+        /// <summary>인연 상대의 고유 카드를 쓰게 되는 인연 레벨</summary>
+        public int shareBondLevel = 1;
         /// <summary>좋아하는 선물은 친밀도가 이만큼(%) 오른다</summary>
         public int likedPct = 150;
         /// <summary>전투에서 선물이 떨어질 확률(%): 일반, 위험, 절망</summary>
@@ -77,8 +79,15 @@ namespace LostZone.Core
         // ---------- 인연 ----------
         public static readonly (string a, string b)[] Pairs =
         {
-            ("H1", "H2"), ("H1", "H3"), ("H2", "H6"), ("H3", "H7"), ("H4", "H6"), ("H4", "H9"), ("H5", "H8"), ("H5", "H9"), ("H7", "H8"),
+            ("H1", "H3"), ("H1", "H5"), ("H3", "H7"), ("H5", "H8"), ("H7", "H8"), // 폭력
+            ("H2", "H6"), ("H2", "H9"), ("H4", "H6"), ("H4", "H9"), // 신앙
         };
+        /// <summary>인연 상대 중 고유 카드를 함께 쓸 수 있는 캐릭터: 같은 사상이고 인연 레벨이 shareBondLevel 이상.</summary>
+        public static List<string> SharedPartners(GameData d, MetaState m, CharacterState c)
+        {
+            if (m == null) return new List<string>();
+            return Partners(c.id).Where(o => BondLevel(d, m.FindBond(c.id, o)) >= d.tuning.social.shareBondLevel && d.CharacterOr(o).creed == d.CharacterOr(c.id).creed).ToList();
+        }
         public static bool IsPair(string a, string b) { return Pairs.Any(p => (p.a == a && p.b == b) || (p.a == b && p.b == a)); }
         public static IEnumerable<string> Partners(string id) { return Pairs.Where(p => p.a == id || p.b == id).Select(p => p.a == id ? p.b : p.a); }
         public static int TopBond(GameData d, MetaState m, CharacterState c) { return Partners(c.id).Select(o => BondLevel(d, m.FindBond(c.id, o))).DefaultIfEmpty(0).Max(); }
@@ -173,14 +182,14 @@ namespace LostZone.Core
 
         public static readonly Dictionary<string, string[]> PairStories = new Dictionary<string, string[]>
         {
-            { "H1H2", new[] { "아린과 도윤은 같은 날 거점에 들어왔다. 둘은 아직도 누가 먼저 문을 넘었는지로 다툰다.", "도윤이 앞을 막으면 아린이 길을 고른다. 말하지 않아도 되는 순서가 둘 사이에 생겼다.", "도윤이 쓰러졌던 날, 아린은 처음으로 균형을 버리고 달려갔다. 그 뒤로 도윤은 아린의 지도를 의심하지 않는다." } },
+            { "H1H5", new[] { "진우는 쓰러진 야수의 마지막 울음을 수첩에 적는다. 아린은 처음에 그 수첩을 불길하다고 여겼다.", "아린이 이름 없이 잃은 늑대의 기록을 진우의 수첩에서 찾았다. 그날 아린은 수첩을 다시 보았다.", "이제 둘은 전투가 끝나면 함께 울음의 수를 센다. 하나도 빠뜨리지 않기 위해서다." } },
             { "H1H3", new[] { "세라는 아린의 신중함이 답답하다고 투덜댄다. 아린은 세라가 너무 빨리 달려 나간다고 걱정한다.", "둘은 내기를 했다. 세라가 먼저 출구를 찾으면 아린이 저녁을 산다. 아린은 아직 한 번도 이기지 못했다.", "세라가 길을 잃었을 때 세라를 찾은 것은 아린이 남긴 표식이었다. 그 뒤로 세라는 갈림길마다 아린의 표식을 찾는다." } },
             { "H2H6", new[] { "방패를 든 둘은 처음에 서로 앞에 서려고 했다. 결국 도윤이 몸을, 소희가 첫 공격을 맡기로 했다.", "소희는 도윤의 흉터 이야기를 모두 들었다. 그 가운데 몇 개는 소희를 지키다 생긴 것이다.", "이제 둘은 서로의 등 뒤를 맡긴다. 앞만 보는 방패가 둘이면 뒤가 빌 일이 없다." } },
             { "H3H7", new[] { "세라와 태오는 같은 사냥감을 두고 자주 부딪친다. 누가 먼저 잡았는지는 늘 애매하다.", "태오는 세라에게 발자국 읽는 법을, 세라는 태오에게 지붕 위의 길을 알려 주었다.", "둘이 함께 나서는 날이면 폐허의 짐승들이 먼저 숨는다는 소문이 돌았다." } },
             { "H4H6", new[] { "소희가 막고 하율이 치료한다. 둘이 함께면 무리가 쉽게 무너지지 않는다.", "하율은 소희의 방패에 작은 약초 주머니를 매어 주었다. 소희는 그것을 부적처럼 여긴다.", "소희가 처음으로 겁이 난다고 털어놓은 사람은 하율이었다. 하율은 노래로 대답했다." } },
             { "H4H9", new[] { "라온의 야수들은 다시 일어나지만 상처는 남는다. 하율은 그 상처를 돌보는 일을 자청했다.", "라온은 하율의 노래를 들으면 심층에서 길을 잃었던 밤이 덜 생각난다고 했다.", "하율은 라온에게 포기하지 않는 법을, 라온은 하율에게 놓아주는 법을 배웠다." } },
             { "H5H8", new[] { "이레의 야수들이 쓰러지면 진우가 그 흔적을 모은다. 이레는 처음에 그게 불쾌했다.", "진우의 수첩에 이레의 무리 이름이 하나씩 늘어 갔다. 이레는 그걸 보고 조금 울었다.", "이제 이레는 싸움이 끝나면 진우에게 먼저 간다. 오늘 잃은 이름을 함께 적기 위해서다." } },
-            { "H5H9", new[] { "끝을 기록하는 진우와 끝을 거부하는 라온. 둘은 처음부터 말이 많았다.", "라온은 진우의 수첩에 자기 이름이 적힐 일은 없을 거라고 장담했다.", "진우는 수첩 맨 뒷장에 라온의 이름을 적어 두었다. 잃은 이름이 아니라 지켜야 할 이름으로." } },
+            { "H2H9", new[] { "도윤은 앞에서 맞고 라온은 쓰러져도 일어난다. 둘은 누가 더 오래 버티는지 내기를 했다.", "내기는 끝나지 않았다. 라온이 일어날 때마다 도윤이 그 앞을 막아 섰기 때문이다.", "둘은 이제 같은 기도를 외운다. 먼저 쓰러지는 쪽이 없도록, 끝까지 서 있도록." } },
             { "H7H8", new[] { "태오의 사나운 무리와 이레의 시끄러운 무리는 처음 만났을 때 크게 싸웠다.", "이레의 울음이 태오의 무리를 깨우고, 태오의 사냥이 이레의 무리를 지킨다. 둘은 생각보다 잘 맞았다.", "태오는 놓친 사냥감 이야기를 이레에게만 했다. 이레는 그 울음을 함께 찾아 주겠다고 했다." } },
         };
         public static string[] PairStory(string a, string b) { return PairStories.TryGetValue(string.CompareOrdinal(a, b) < 0 ? a + b : b + a, out var s) ? s : new string[0]; }

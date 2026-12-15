@@ -66,12 +66,12 @@ namespace LostZone.Core
                         return "카드 획득: " + c.name + " (" + c.star + "성)";
                     }, r => r.Hp > 7)
                     .Add("거절한다", Leave),
-                new GameEvent { title = "짐승의 제단", body = "제단이 제물을 요구한다.\n남은 무리는 그 울음을 기억할 것이다." }
-                    .Add("무작위 덱 카드 1장을 영영 잃는다 (야수 울음 2회)", r =>
+                new GameEvent { title = "짐승의 제단", body = "제단이 제물을 요구한다.\n남은 무리는 그 희생을 기억할 것이다." }
+                    .Add("무작위 덱 카드 1장을 영영 잃는다 (누적 울음 또는 기도 +3)", r =>
                     {
                         var c = r.rng.Pick(r.Usable.ToList()); r.deck.Remove(c); // 제물은 휴식해도 돌아오지 않는다
-                        r.Howl(null); r.Howl(null);
-                        return "바친 카드: " + c.def.name + ". 살아 있는 고유 카드가 +2/+2를 얻었다.";
+                        r.AddStack(3);
+                        return "바친 카드: " + c.def.name + ". 누적 " + r.StackName + " +3.";
                     }, r => r.Usable.Count() > 1)
                     .Add("물러난다", Leave),
                 new GameEvent { title = "속삭이는 어둠", body = "어둠이 힘을 약속한다. 대가는 피다.\n본체는 스테이지 안에서 회복되지 않는다." }

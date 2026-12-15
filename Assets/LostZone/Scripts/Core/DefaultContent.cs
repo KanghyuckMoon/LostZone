@@ -19,12 +19,12 @@ namespace LostZone.Core
 
         static CardDef C(string id, string name, int star, int p, int hp, K k = K.None, F f = F.None, int v = 0, string text = "", int q = 0)
         {
-            return new CardDef { id = id, name = name, star = star, power = p, durability = hp, keywords = k, effect = f, value = v, text = text, questGoal = q, unique = id[0] == 'U' };
+            return new CardDef { id = id, name = name, star = star, power = p, durability = hp, keywords = k, effect = f, value = v, text = text, questGoal = q };
         }
 
         static void Cards(List<CardDef> l)
         {
-            // 공용 카드: 기초 수치가 높아 저점이 높다. 야수 울음으로 자라지 않아 고점은 낮다.
+            // 공용 카드: 모든 캐릭터가 쓴다. 기초 수치가 높아 저점이 높고, 사상 효과로 자라지 않아 고점은 낮다.
             l.Add(C("C01", "규격형 전투원", 1, 4, 5));
             l.Add(C("C02", "미끼 병사", 1, 2, 6, K.Taunt, text: "도발"));
             l.Add(C("C03", "철제 견습병", 1, 3, 6));
@@ -46,19 +46,42 @@ namespace LostZone.Core
             l.Add(C("C19", "철벽 전술가", 5, 6, 10, K.Taunt | K.Tough, text: "도발, 튼튼함"));
             l.Add(C("C20", "기동 지휘관", 5, 6, 9, K.Rally, F.RallyBuffLeft, 1, "집결: 왼쪽 카드의 다음 공격 피해 +{v}"));
 
-            l.Add(C("U01", "첫 울음", 1, 3, 3, K.None, F.FirstHand, 0, "매 전투 첫 손패에 반드시 포함"));
-            l.Add(C("U02", "수풀 파수", 1, 2, 4, K.Taunt, text: "도발"));
-            l.Add(C("U03", "발톱 추격자", 1, 2, 3, K.Rally, F.RallyGrowPower, 1, "집결: 이번 스테이지 동안 이 카드 위력 +{v}"));
-            l.Add(C("U04", "산울림", 1, 1, 3, K.Deathrattle, F.HowlOnDeath, 1, "메아리: 야수 울음 {v}회"));
-            l.Add(C("U05", "질주하는 새끼", 1, 2, 2, K.Windfury, text: "질풍"));
-            l.Add(C("U06", "길잡이 야수", 1, 2, 4, K.Rally, F.RallyGrow, 1, "집결: 이번 스테이지 동안 이 카드 위력 +{v}, 내구도 +{v}"));
-            for (int i = l.Count - 6; i < l.Count; i++) l[i].starter = true;
-            l.Add(C("U07", "송곳니 전령", 2, 2, 4, K.Battlecry, F.BattlecryShieldLeft, 0, "함성: 왼쪽 카드에 이번 전투 보호막 부여"));
-            l.Add(C("U08", "피 냄새 추적자", 3, 3, 3, K.Rally, F.RallyHowlLeftUnique, 1, "집결: 왼쪽에 고유 카드가 있으면 야수 울음 {v}회"));
-            l.Add(C("U09", "반향 수호수", 3, 2, 5, K.Tough | K.Taunt, F.ShieldAtHowls, 0, "튼튼함, 도발. 누적 울음 {q}회 이상이면 보호막", 3));
-            l.Add(C("U10", "쌍울음 사냥개", 4, 2, 3, K.Windfury | K.Rally, F.RallyHowlRightUnique, 1, "질풍, 집결: 오른쪽에 고유 카드가 있으면 야수 울음 {v}회"));
-            l.Add(C("U11", "검은 갈기", 5, 3, 4, K.Reborn | K.Deathrattle, F.HowlOnDeath, 2, "환생, 메아리: 야수 울음 {v}회"));
-            l.Add(C("U12", "무리의 우두머리", 6, 3, 5, K.Rally, F.RallyHowl, 2, "집결: 야수 울음 {v}회"));
+            // 폭력 사상 카드: 울음을 내거나(내기) 울음 횟수를 늘린다(늘리기). 울음 한 번마다 그 카드 위력 +1이 스테이지 동안 남는다.
+            var V = Creed.Violence;
+            l.Add(P(V, "U01", "첫 울음", 1, 3, 3, K.Rally, F.FirstHand, 0, F.RallyHowl, 1, "매 전투 첫 손패에 반드시 포함. 집결: 울음 {w}회"));
+            l.Add(P(V, "U02", "수풀 파수", 1, 2, 4, K.Taunt | K.Deathrattle, F.HowlOnDeath, 1, text: "도발. 메아리: 울음 {v}회"));
+            l.Add(P(V, "U03", "발톱 추격자", 1, 2, 3, K.None, F.HowlOnKill, 1, text: "적 카드를 파괴하면 울음 {v}회"));
+            l.Add(P(V, "U04", "산울림", 1, 1, 3, K.Deathrattle, F.HowlOnDeath, 1, F.GrowSelfOnDeath, 1, "메아리: 울음 {v}회. 그 뒤 이번 스테이지 동안 이 카드의 울음 +{w}"));
+            l.Add(P(V, "U05", "질주하는 새끼", 1, 2, 2, K.Windfury | K.Rally, F.RallyHowl, 1, text: "질풍. 집결: 울음 {v}회"));
+            l.Add(P(V, "U06", "길잡이 야수", 1, 2, 4, K.Rally, F.RallyHowl, 1, F.GrowSelfOnSurvive, 1, "집결: 울음 {v}회. 전투에서 살아남으면 이번 스테이지 동안 이 카드의 울음 +{w}"));
+            l.Add(P(V, "U07", "송곳니 전령", 2, 2, 4, K.Battlecry, F.BattlecryGrowLeft, 1, text: "함성: 이번 스테이지 동안 왼쪽 카드의 울음 +{v}"));
+            l.Add(P(V, "U08", "피 냄새 추적자", 3, 3, 3, K.Rally, F.RallyHowlIfLeftOwn, 2, text: "집결: 왼쪽에 폭력 카드가 있으면 울음 {v}회"));
+            l.Add(P(V, "U09", "반향 수호수", 3, 2, 5, K.Tough | K.Taunt, F.HowlOnHit, 1, text: "튼튼함, 도발. 공격받을 때마다 울음 {v}회"));
+            l.Add(P(V, "U10", "쌍울음 사냥개", 4, 3, 3, K.Windfury, F.RallyDoubleRight, 0, text: "질풍. 오른쪽 카드의 집결이 두 번 발동한다"));
+            l.Add(P(V, "U11", "검은 갈기", 5, 3, 4, K.Reborn | K.Deathrattle, F.HowlOnDeath, 2, F.GrowSelfOnReborn, 1, "환생. 메아리: 울음 {v}회. 환생하면 이번 스테이지 동안 이 카드의 울음 +{w}"));
+            l.Add(P(V, "U12", "무리의 우두머리", 6, 3, 5, K.Rally, F.RallyHowl, 2, F.AuraHowlPlus, 1, "집결: 울음 {v}회. 살아 있는 동안 아군의 울음 +{w}"));
+
+            // 신앙 사상 카드: 기도가 일어나는 횟수를 늘린다. 기도는 보호막이 피해를 막을 때, 도발 카드가 공격받을 때, 회복 효과가 날 때 일어나고, 적 6자리 중 하나에 피해 1을 준다.
+            var R = Creed.Faith;
+            l.Add(P(R, "R01", "촛불지기", 1, 2, 4, K.Battlecry, F.FirstHand, 0, F.BattlecryHealLowest, 1, "매 전투 첫 손패에 반드시 포함. 함성: 내구도가 가장 낮은 아군 {w} 회복"));
+            l.Add(P(R, "R02", "성소 문지기", 1, 1, 5, K.Taunt | K.Shield, text: "도발, 보호막"));
+            l.Add(P(R, "R03", "견습 수도자", 1, 2, 4, K.Rally, F.RallyHealLeft, 1, text: "집결: 왼쪽 카드 내구도 {v} 회복"));
+            l.Add(P(R, "R04", "기도하는 아이", 1, 1, 3, K.Deathrattle, F.DeathHealAdjacent, 1, text: "메아리: 인접 아군 내구도 {v} 회복"));
+            l.Add(P(R, "R05", "은총의 손", 1, 1, 4, K.Battlecry, F.BattlecryShieldLeft, 0, text: "함성: 왼쪽 카드에 이번 전투 보호막 부여"));
+            l.Add(P(R, "R06", "순례자", 1, 2, 4, K.Taunt, F.GrowShieldOnSurvive, 0, text: "도발. 전투에서 살아남으면 이번 스테이지 동안 매 전투 보호막을 얻는다"));
+            l.Add(P(R, "R07", "서약 기사", 2, 2, 5, K.Shield, F.PrayOnShieldBreak, 1, text: "보호막. 이 카드의 보호막이 깨지면 기도 {v}회 더"));
+            l.Add(P(R, "R08", "부활 사제", 3, 2, 5, K.Reborn, F.RebornHealAll, 1, text: "환생. 환생하면 모든 아군 내구도 {v} 회복"));
+            l.Add(P(R, "R09", "신전 수호상", 3, 2, 7, K.Tough | K.Taunt, F.PrayOnHit, 1, text: "튼튼함, 도발. 공격받으면 기도 {v}회 더"));
+            l.Add(P(R, "R10", "순교자", 4, 3, 5, K.Reborn | K.Deathrattle, F.DeathShieldAll, 0, text: "환생. 메아리: 모든 아군에 이번 전투 보호막"));
+            l.Add(P(R, "R11", "대사제", 5, 3, 7, K.Rally, F.RallyHealAll, 1, text: "집결: 모든 아군 내구도 {v} 회복"));
+            l.Add(P(R, "R12", "성인", 6, 4, 8, K.Taunt | K.Shield, F.AuraPrayPlus, 1, text: "도발, 보호막. 살아 있는 동안 아군의 기도 +{v}"));
+            foreach (var c in l) if (c.creed != Creed.None && c.star == 1) c.starter = true;
+        }
+
+        /// <summary>사상 카드(owner 없음)나 고유 카드(owner = 캐릭터 id)</summary>
+        public static CardDef P(Creed creed, string id, string name, int star, int p, int hp, K k = K.None, F f = F.None, int v = 0, F f2 = F.None, int v2 = 0, string text = "", string owner = "")
+        {
+            return new CardDef { id = id, name = name, star = star, power = p, durability = hp, keywords = k, effect = f, value = v, effect2 = f2, value2 = v2, text = text, creed = creed, owner = owner, unique = owner != "" };
         }
 
         static EquipDef E(string id, string name, int star, S s, Q f = Q.None, string text = "", int hp = 0, int hpP = 0, int pow = 0, int powP = 0, int dur = 0, int durP = 0, int v = 1)

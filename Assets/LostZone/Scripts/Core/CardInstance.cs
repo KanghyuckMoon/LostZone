@@ -16,13 +16,17 @@ namespace LostZone.Core
         public int missing;
         public bool destroyed, rebornUsed, questDone;
         public int questProgress;
+        /// <summary>늘리기로 얻은, 이 카드가 울음을 낼 때마다 더 내는 횟수(스테이지 동안)</summary>
+        public int howlBonus;
+        /// <summary>순례자: 스테이지 동안 매 전투 보호막을 얻는다</summary>
+        public bool stageShield;
 
         // 장비/결손 보정 (RunState.Recalc가 채운다)
         public int eqPowFlat, eqPowPct, eqDurFlat, eqDurPct, powerPenalty;
 
         // 이번 전투만
-        public bool shield, battleTaunt, battleTough;
-        public int nextAttackBonus, battleDamageBonus, battleDurability;
+        public bool shield, battleTaunt, battleTough, battleWindfury, shieldRegenUsed;
+        public int nextAttackBonus, battleDamageBonus, battleDurability, battlePower;
 
         public CardInstance(CardDef d) { def = d; }
 
@@ -30,6 +34,8 @@ namespace LostZone.Core
         public bool Taunt { get { return Has(Keyword.Taunt) || battleTaunt; } }
         public bool Tough { get { return Has(Keyword.Tough) || battleTough; } }
         public int Value { get { return def.value + upgrade; } }
+        public int Value2 { get { return def.value2 + upgrade; } }
+        public bool Windfury { get { return Has(Keyword.Windfury) || battleWindfury; } }
 
         /// <summary>(기본+고정) x 퍼센트를 올림. 정수 계산이라 부동소수 오차가 없다.</summary>
         public static int Scale(int baseValue, int flat, int pct)
@@ -42,7 +48,7 @@ namespace LostZone.Core
         {
             get
             {
-                int p = Scale(def.power, eqPowFlat, eqPowPct) + permPower;
+                int p = Scale(def.power, eqPowFlat, eqPowPct) + permPower + battlePower;
                 return powerPenalty > 0 ? Math.Max(Math.Min(1, p), p - powerPenalty) : Math.Max(0, p);
             }
         }
@@ -62,8 +68,8 @@ namespace LostZone.Core
 
         public void ClearBattleState()
         {
-            shield = battleTaunt = battleTough = false;
-            nextAttackBonus = battleDamageBonus = battleDurability = 0;
+            shield = battleTaunt = battleTough = battleWindfury = shieldRegenUsed = false;
+            nextAttackBonus = battleDamageBonus = battleDurability = battlePower = 0;
             ClampAlive();
         }
 

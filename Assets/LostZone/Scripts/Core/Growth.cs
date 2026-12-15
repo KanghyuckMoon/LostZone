@@ -257,13 +257,22 @@ namespace LostZone.Core
         public static int BudgetAt(GameData d, int rank) { var g = d.tuning.growth; return g.deckStars + Math.Max(0, rank - g.deckStarFrom + 1) * g.deckStarPerRank; }
         public static int Budget(GameData d, CharacterState c) { return BudgetAt(d, c.rank); }
         public static bool Awakened(GameData d, CharacterState c) { return c.rank >= d.tuning.growth.awakenRank; }
-        public static List<string> DeckOf(GameData d, CharacterState c) { return c.startDeck.Count > 0 ? c.startDeck : d.cards.Where(x => x.starter).Select(x => x.id).ToList(); }
+        public static List<string> DeckOf(GameData d, CharacterState c) { return c.startDeck.Count > 0 ? c.startDeck : DefaultDeck(d, c.id); }
+        /// <summary>기본 시작 덱: 자기 1성 고유 카드와 같은 사상의 1성 사상 카드로 startDeckSize장.</summary>
+        public static List<string> DefaultDeck(GameData d, string character)
+        {
+            var who = d.CharacterOr(character); int n = d.tuning.growth.startDeckSize;
+            var l = d.cards.Where(x => x.starter && x.owner == who.id).Select(x => x.id).Take(n).ToList();
+            l.AddRange(d.cards.Where(x => x.starter && x.owner == "" && x.creed == who.creed).Select(x => x.id).Take(n - l.Count));
+            return l;
+        }
         public static int Stars(GameData d, IEnumerable<string> deck) { return deck.Sum(id => d.Card(id).star); }
         public bool Collected(GameData d, string id) { return d.Card(id).starter || collected.Contains(id); }
         public bool DeckValid(GameData d, CharacterState c, List<string> deck)
         {
             var g = d.tuning.growth;
-            return deck.Count == g.startDeckSize && deck.All(id => d.cards.Exists(x => x.id == id) && Collected(d, id)) && deck.GroupBy(x => x).All(x => x.Count() <= g.startDeckCopies) && Stars(d, deck) <= Budget(d, c);
+            var can = new HashSet<string>(d.CardsFor(c.id, Relations.SharedPartners(d, this, c)).Select(x => x.id));
+            return deck.Count == g.startDeckSize && deck.All(id => can.Contains(id) && Collected(d, id)) && deck.GroupBy(x => x).All(x => x.Count() <= g.startDeckCopies) && Stars(d, deck) <= Budget(d, c);
         }
         /// <summary>시작 덱의 한 자리를 바꾼다. 별 예산이나 장수 제한을 넘으면 바꾸지 않는다.</summary>
         public bool SwapDeck(GameData d, CharacterState c, int slot, string id)

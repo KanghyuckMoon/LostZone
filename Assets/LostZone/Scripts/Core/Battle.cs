@@ -5,13 +5,13 @@ using System.Linq;
 namespace LostZone.Core
 {
     public enum BattleResult { None, Win, Lose }
-    public enum EventType { TurnStart, Attack, BodyHit, CardHit, Blocked, Destroyed, Reborn, Howl, Effect, Skip, End }
+    public enum EventType { TurnStart, Attack, BodyHit, CardHit, Blocked, Destroyed, Reborn, Howl, Effect, Skip, End, Pray, Ultimate }
 
     public struct CardSnap
     {
         public CardDef def;
-        public int uid, upgrade, power, durability, maxDurability, questProgress;
-        public bool shield, taunt, tough, rebornReady, questDone;
+        public int uid, upgrade, power, durability, maxDurability, questProgress, howlBonus;
+        public bool shield, taunt, tough, rebornReady, questDone, windfury;
     }
 
     /// <summary>연출용 기록. 각 사건 직후의 전장 상태를 함께 담아 화면은 이것만 재생하면 된다.</summary>
@@ -21,6 +21,7 @@ namespace LostZone.Core
         /// <summary>0 = 플레이어, 1 = 적. 슬롯이 없으면 -1.</summary>
         public int side = -1, slot = -1, targetSide = -1, targetSlot = -1, amount;
         public string text = "";
+        /// <summary>howls는 지금 캐릭터 사상의 누적 수치(울음이나 기도)</summary>
         public int playerHp, enemyHp, howls;
         public CardSnap?[] cards = new CardSnap?[12];
     }
@@ -39,6 +40,11 @@ namespace LostZone.Core
         public bool mulliganAvailable;
         public List<BattleEvent> events = new List<BattleEvent>();
         public bool record = true;
+        /// <summary>이번 전투에 필살기를 썼는가, 그 위력 k</summary>
+        public bool ultimate;
+        public int ultK;
+        bool started;
+        int prayDepth;
 
         readonly Rng rng;
         readonly List<CardInstance> pile = new List<CardInstance>();
@@ -56,7 +62,7 @@ namespace LostZone.Core
             rng = seed.HasValue ? new Rng(seed.Value) : run.rng;
             enemyMaxHp = enemyHp = Math.Max(1, (enemy.hp * (run.Stage.enemyHpPct + (int)(Depth * T.enemyHpPctPerRow)) + 99) / 100);
             run.Recalc();
-            foreach (var c in run.AllCards) { c.ClearBattleState(); c.shield = c.Has(Keyword.Shield) || HowlShieldReady(c); }
+            foreach (var c in run.AllCards) { c.ClearBattleState(); c.shield = c.Has(Keyword.Shield) || c.stageShield; }
             for (int i = 0; i < Slots; i++) SpawnEnemy(i);
             run.FillDeck();
             pile.AddRange(run.Usable);
@@ -73,7 +79,15 @@ namespace LostZone.Core
         /// <summary>첫 줄에서 얼마나 깊이 들어왔는지. 스테이지와 보스 배율을 곱한다.</summary>
         float Depth { get { return Math.Max(0, run.map.Current.row - 1) * run.Stage.depthPct * (enemy.tier == EnemyTier.Boss ? T.bossDepthPct : 100) / 10000f; } }
 
-        bool HowlShieldReady(CardInstance c) { return c.def.effect == CardEffect.ShieldAtHowls && run.howls >= c.def.questGoal; }
+        UltKind Ult { get { return ultimate ? run.who.ult : UltKind.None; } }
+        /// <summary>전투 시작 전, 게이지가 차고 누적 수치가 1 이상이면 쓸 수 있다.</summary>
+        public bool CanUltimate { get { return !started && !ultimate && result == BattleResult.None && run.UltReady && run.who.ult != UltKind.None; } }
+        public bool UseUltimate()
+        {
+            if (!CanUltimate) return false;
+            ultK = run.UseUltimate(); ultimate = true;
+            return true;
+        }
 
         void SpawnEnemy(int slot)
         {
@@ -108,6 +122,8 @@ namespace LostZone.Core
             events = new List<BattleEvent>();
             pointer[0] = pointer[1] = 0;
             Log(EventType.TurnStart, text: turn + "번째 자동 전투");
+            if (ultimate && !started) Log(EventType.Ultimate, text: "필살기 " + run.who.ultName + " (위력 " + ultK + ")");
+            started = true;
             StartEffects();
             if (!CheckEnd())
             {
@@ -125,11 +141,30 @@ namespace LostZone.Core
             }
             if (result != BattleResult.None)
             {
+                if (result == BattleResult.Win)
+                {
+                    // 살아남은 카드의 늘리기
+                    for (int i = 0; i < Slots; i++)
+                    {
+                        if (!Alive(0, i)) continue;
+                        var c = Mine[i];
+                        if (c.def.Is(CardEffect.GrowSelfOnSurvive)) { c.howlBonus += ValueOf(c, CardEffect.GrowSelfOnSurvive); Log(EventType.Effect, 0, i, 0, i, text: "살아남음: 울음 +" + ValueOf(c, CardEffect.GrowSelfOnSurvive)); }
+                        if (c.def.Is(CardEffect.GrowShieldOnSurvive) && !c.stageShield) { c.stageShield = true; Log(EventType.Effect, 0, i, 0, i, text: "살아남음: 매 전투 보호막"); }
+                    }
+                    run.battlesWon++; run.BattleDone();
+                    if (run.mend > 0) run.MendCards(run.mend); if (enemy.tier != EnemyTier.Weak) run.dangerKills++;
+                }
                 foreach (var c in run.AllCards) c.ClearBattleState();
-                if (result == BattleResult.Win) { run.battlesWon++; if (run.mend > 0) run.MendCards(run.mend); if (enemy.tier != EnemyTier.Weak) run.dangerKills++; }
                 Log(EventType.End, text: endReason);
             }
             return result;
+        }
+
+        static int ValueOf(CardInstance c, CardEffect f) { return c.def.effect == f ? c.Value : c.def.effect2 == f ? c.Value2 : 0; }
+        static IEnumerable<(CardEffect f, int v)> Effects(CardInstance c)
+        {
+            if (c.def.effect != CardEffect.None) yield return (c.def.effect, c.Value);
+            if (c.def.effect2 != CardEffect.None) yield return (c.def.effect2, c.Value2);
         }
 
         void StartEffects()
@@ -143,7 +178,7 @@ namespace LostZone.Core
                 int l = LeftmostAlive(0);
                 if (l >= 0 && run.EquipValue(EquipEffect.LeftmostShield) > 0) { Mine[l].shield = true; Log(EventType.Effect, 0, l, text: "선봉 부츠: 보호막"); }
                 int heal = run.EquipValue(EquipEffect.HealLowestAtStart);
-                if (heal > 0) HealLowest(0, 0, heal, "전장 응급복");
+                if (heal > 0) HealLowest(0, -1, heal, "전장 응급복");
             }
             for (int side = 0; side < 2; side++)
                 for (int i = 0; i < Slots; i++)
@@ -159,34 +194,59 @@ namespace LostZone.Core
         {
             var f = field[side];
             var left = i > 0 ? f[i - 1] : null; var right = i < Slots - 1 ? f[i + 1] : null;
-            switch (c.def.effect)
-            {
-                case CardEffect.BattlecryTauntRight:
-                    if (right != null) { right.battleTaunt = true; Log(EventType.Effect, side, i, side, i + 1, text: "함성: 도발 부여"); }
-                    break;
-                case CardEffect.BattlecryHealLeft:
-                    if (left != null) { int h = left.Heal(c.Value); Log(EventType.Effect, side, i, side, i - 1, h, "함성: 내구도 " + h + " 회복"); }
-                    break;
-                case CardEffect.BattlecryHealLowest: HealLowest(side, i, c.Value, "함성"); break;
-                case CardEffect.BattlecryShieldLeft:
-                    if (left != null)
-                    {
-                        left.shield = true;
-                        if (side == 0) left.battleDamageBonus += run.EquipValue(EquipEffect.BattlecryShieldDamage);
-                        Log(EventType.Effect, side, i, side, i - 1, text: "함성: 보호막 부여");
-                    }
-                    break;
-            }
+            foreach (var (e, v) in Effects(c))
+                switch (e)
+                {
+                    case CardEffect.BattlecryTauntRight:
+                        if (right != null) { right.battleTaunt = true; Log(EventType.Effect, side, i, side, i + 1, text: "함성: 도발 부여"); }
+                        break;
+                    case CardEffect.BattlecryHealLeft:
+                        if (left != null) { int h = left.Heal(v); Log(EventType.Effect, side, i, side, i - 1, h, "함성: 내구도 " + h + " 회복"); Pray(side, c, 1); }
+                        break;
+                    case CardEffect.BattlecryHealLowest: HealLowest(side, i, v, "함성"); break;
+                    case CardEffect.BattlecryShieldLeft:
+                        if (left != null)
+                        {
+                            left.shield = true;
+                            if (side == 0) left.battleDamageBonus += run.EquipValue(EquipEffect.BattlecryShieldDamage);
+                            Log(EventType.Effect, side, i, side, i - 1, text: "함성: 보호막 부여");
+                        }
+                        break;
+                    case CardEffect.BattlecryShieldSides:
+                        foreach (var (x, at) in new[] { (left, i - 1), (right, i + 1) })
+                            if (x != null) { x.shield = true; if (side == 0) x.battleDamageBonus += run.EquipValue(EquipEffect.BattlecryShieldDamage); Log(EventType.Effect, side, i, side, at, text: "함성: 보호막 부여"); }
+                        break;
+                    case CardEffect.BattlecryGrowLeft: GrowHowl(side, i, left, i - 1, v); break;
+                    case CardEffect.BattlecryGrowRight: GrowHowl(side, i, right, i + 1, v); break;
+                    case CardEffect.BattlecryGrowSides: GrowHowl(side, i, left, i - 1, v); GrowHowl(side, i, right, i + 1, v); break;
+                }
         }
 
-        void HealLowest(int side, int from, int amount, string label)
+        void GrowHowl(int side, int from, CardInstance to, int at, int v)
+        {
+            if (to == null || !to.Alive) return;
+            to.howlBonus += v;
+            Log(EventType.Effect, side, from, side, at, v, "함성: 이번 스테이지 울음 +" + v);
+        }
+
+        bool HealLowest(int side, int from, int amount, string label)
         {
             int best = -1;
             for (int i = 0; i < Slots; i++)
                 if (Alive(side, i) && (best < 0 || field[side][i].Durability < field[side][best].Durability)) best = i;
-            if (best < 0) return;
+            if (best < 0) return false;
             int h = field[side][best].Heal(amount);
             Log(EventType.Effect, side, from, side, best, h, label + ": 내구도 " + h + " 회복");
+            Pray(side, from >= 0 ? field[side][from] : null, 1);
+            return true;
+        }
+
+        /// <summary>모든 아군 회복. 회복 효과 한 번에 기도 한 번.</summary>
+        void HealAll(int side, int from, CardInstance src, int amount, string label)
+        {
+            bool any = false;
+            for (int i = 0; i < Slots; i++) if (Alive(side, i)) { any = true; int h = field[side][i].Heal(amount); if (h > 0) Log(EventType.Effect, side, from, side, i, h, label + ": 내구도 " + h + " 회복"); }
+            if (any) Pray(side, src, 1);
         }
 
         bool Alive(int side, int i) { return i >= 0 && i < Slots && field[side][i] != null && field[side][i].Alive; }
@@ -204,7 +264,7 @@ namespace LostZone.Core
         void TakeTurn(int side, int slot)
         {
             var c = field[side][slot];
-            int n = c.Has(Keyword.Windfury) ? 2 : 1;
+            int n = c.Windfury ? 2 : 1;
             for (int k = 0; k < n; k++)
             {
                 // 첫 공격의 여파로 사라졌다면 두 번째 공격은 취소. 환생했다면 계속한다.
@@ -214,53 +274,72 @@ namespace LostZone.Core
             }
         }
 
+        /// <summary>집결 효과. 하나라도 발동하면 true.</summary>
+        bool Rally(int side, int slot, CardInstance c)
+        {
+            bool rallied = false;
+            var left = Alive(side, slot - 1) ? field[side][slot - 1] : null;
+            foreach (var (e, v) in Effects(c))
+                switch (e)
+                {
+                    case CardEffect.RallyBuffRight: rallied |= BuffNext(side, slot, slot + 1, v); break;
+                    case CardEffect.RallyBuffLeft: rallied |= BuffNext(side, slot, slot - 1, v); break;
+                    case CardEffect.RallyGrow: case CardEffect.RallyGrowPower:
+                        rallied = true; c.permPower += v; if (e == CardEffect.RallyGrow) c.permDurability += v;
+                        Log(EventType.Effect, side, slot, side, slot, v, "집결: 성장 +" + v);
+                        break;
+                    case CardEffect.RallyHowl: rallied = true; Howl(side, c, v); break;
+                    case CardEffect.RallyHowlIfLeftOwn: if (left != null && left.def.Own) { rallied = true; Howl(side, c, v); } break;
+                    case CardEffect.RallyHealLeft:
+                        if (left != null) { rallied = true; int h = left.Heal(v); Log(EventType.Effect, side, slot, side, slot - 1, h, "집결: 내구도 " + h + " 회복"); Pray(side, c, 1); }
+                        break;
+                    case CardEffect.RallyHealAll: rallied = true; HealAll(side, slot, c, v, "집결"); break;
+                    case CardEffect.RallyHealTwoLowest:
+                    {
+                        var l = Enumerable.Range(0, Slots).Where(i => Alive(side, i)).OrderBy(i => field[side][i].Durability).Take(2).ToList();
+                        if (l.Count == 0) break;
+                        rallied = true;
+                        foreach (var i in l) { int h = field[side][i].Heal(v); Log(EventType.Effect, side, slot, side, i, h, "집결: 내구도 " + h + " 회복"); }
+                        Pray(side, c, 1);
+                        break;
+                    }
+                }
+            return rallied;
+        }
+
         void Attack(int side, int slot, CardInstance c, int strike)
         {
             attacksTotal++;
             bool mine = side == 0;
 
-            // 1. 공격 선언: 집결
+            // 1. 공격 선언: 집결. 왼쪽에 쌍울음 사냥개가 있으면 두 번 발동한다.
             int foe = 1 - side, bonus = c.nextAttackBonus + c.battleDamageBonus;
             c.nextAttackBonus = 0;
             bool rallied = false;
-                switch (c.def.effect)
-                {
-                    case CardEffect.RallyBuffRight: rallied = BuffNext(side, slot, slot + 1, c.Value); break;
-                    case CardEffect.RallyBuffLeft: rallied = BuffNext(side, slot, slot - 1, c.Value); break;
-                    case CardEffect.RallyGrow: case CardEffect.RallyGrowPower:
-                        rallied = true; c.permPower += c.Value; if (c.def.effect == CardEffect.RallyGrow) c.permDurability += c.Value;
-                        Log(EventType.Effect, side, slot, side, slot, c.Value, "집결: 성장 +" + c.Value);
-                        break;
-                    case CardEffect.RallyHowl: rallied = true; Howl(side, slot, c.Value); break;
-                    case CardEffect.RallyHowlLeftUnique:
-                        if (Alive(side, slot - 1) && field[side][slot - 1].def.unique) { rallied = true; Howl(side, slot, c.Value); }
-                        break;
-                    case CardEffect.RallyHowlRightUnique:
-                        if (Alive(side, slot + 1) && field[side][slot + 1].def.unique) { rallied = true; Howl(side, slot, c.Value); }
-                        break;
-                }
-            if (mine) Howl(side, slot, run.EquipValue(EquipEffect.AttackHowl));
+            int reps = Alive(side, slot - 1) && field[side][slot - 1].def.Is(CardEffect.RallyDoubleRight) ? 2 : 1;
+            for (int r = 0; r < reps; r++) rallied |= Rally(side, slot, c);
+            if (mine) Howl(side, c, run.EquipValue(EquipEffect.AttackHowl));
 
             // 2. 대상 결정
             int tSide = foe, tSlot = PickTarget(foe);
             var target = Alive(tSide, tSlot) ? field[tSide][tSlot] : null;
 
-            if (c.def.effect == CardEffect.RallyVsTaunt && target != null && target.Taunt) { rallied = true; bonus += c.Value; }
-            if (c.def.effect == CardEffect.RallyVsCard && target != null) { rallied = true; bonus += c.Value; }
+            if (c.def.Is(CardEffect.RallyVsTaunt) && target != null && target.Taunt) { rallied = true; bonus += ValueOf(c, CardEffect.RallyVsTaunt); }
+            if (c.def.Is(CardEffect.RallyVsCard) && target != null) { rallied = true; bonus += ValueOf(c, CardEffect.RallyVsCard); }
             if (mine)
             {
                 if (rallied) bonus += run.EquipValue(EquipEffect.RallyDamage);
-                if (rallied && c.def.unique) bonus += run.EquipValue(EquipEffect.UniqueRallyDamage);
+                if (rallied && c.def.Own) bonus += run.EquipValue(EquipEffect.UniqueRallyDamage);
                 if (LeftmostAlive(0) == slot) bonus += run.EquipValue(EquipEffect.LeftmostDamage);
                 if (strike == 1)
                 {
                     bonus += run.EquipValue(EquipEffect.WindfurySecond);
-                    if (c.def.unique) bonus += run.EquipValue(EquipEffect.UniqueWindfurySecond);
+                    if (c.def.Own) bonus += run.EquipValue(EquipEffect.UniqueWindfurySecond);
                 }
                 if (target != null && target.Taunt) bonus += run.EquipValue(EquipEffect.VsTaunt);
                 if (target == null) bonus += run.EquipValue(EquipEffect.EmptySlotDamage);
             }
-            if (target == null && c.def.effect == CardEffect.EmptySlotBonus) bonus += c.Value;
+            if (target == null && c.def.Is(CardEffect.EmptySlotBonus)) bonus += ValueOf(c, CardEffect.EmptySlotBonus);
 
             int dmg = c.Power + bonus;
             Log(EventType.Attack, side, slot, tSide, tSlot, dmg);
@@ -271,10 +350,25 @@ namespace LostZone.Core
                 if (foe == 0) run.missingHp += dmg; else enemyHp -= dmg;
                 Log(EventType.BodyHit, side, slot, foe, tSlot, dmg);
             }
-            else if (Damage(tSide, tSlot, dmg, true) && tSide == foe)
+            else
             {
-                if (c.Alive && c.def.effect == CardEffect.HowlOnKill) Howl(side, slot, c.Value);
-                if (mine && c.def.unique) Howl(side, slot, run.EquipValue(EquipEffect.UniqueKillHowl));
+                bool taunt = target.Taunt;
+                bool killed = Damage(tSide, tSlot, dmg, true);
+                if (tSide == 0)
+                {
+                    // 아군 카드가 공격받았다: 울음(반향 수호수)과 기도(도발, 신전 수호상)
+                    Howl(0, target, ValueOf(target, CardEffect.HowlOnHit));
+                    Pray(0, target, (taunt ? 1 : 0) + ValueOf(target, CardEffect.PrayOnHit));
+                }
+                else if (killed && mine)
+                {
+                    if (c.Alive && c.def.Is(CardEffect.HowlOnKill))
+                    {
+                        Howl(side, c, ValueOf(c, CardEffect.HowlOnKill), true);
+                        if (c.def.Is(CardEffect.GrowSelfOnKill)) c.howlBonus += ValueOf(c, CardEffect.GrowSelfOnKill);
+                    }
+                    if (c.def.Own) Howl(side, c, run.EquipValue(EquipEffect.UniqueKillHowl), true);
+                }
             }
 
             // 4. 공격 후: 임무
@@ -282,7 +376,7 @@ namespace LostZone.Core
             {
                 if (!Alive(side, i)) continue;
                 var q = field[side][i];
-                bool counts = q.def.effect == CardEffect.QuestAllyAttacks || (q.def.effect == CardEffect.QuestUniqueAttacks && c.def.unique);
+                bool counts = q.def.Is(CardEffect.QuestAllyAttacks) || (q.def.Is(CardEffect.QuestUniqueAttacks) && c.def.Own);
                 if (!counts || q.questDone) continue;
                 if (++q.questProgress < q.def.questGoal) continue;
                 q.questDone = true; q.permPower += q.Value;
@@ -305,15 +399,75 @@ namespace LostZone.Core
             return taunts.Count > 0 ? rng.Pick(taunts) : rng.Next(Slots);
         }
 
-        void Howl(int side, int slot, int times)
+        /// <summary>
+        /// 야수 울음. 한 번 낼 때 횟수 = 효과 수치 + 그 카드의 늘리기 + 무리의 우두머리, 울음의 주인이 있으면 두 배.
+        /// 울음 한 번마다 그 카드 위력 +1(스테이지 동안)과 누적 울음 +1. 필살기를 쓴 전투면 필살기 효과가 더해진다.
+        /// </summary>
+        void Howl(int side, CardInstance src, int times, bool kill = false)
         {
-            if (side != 0) return;
-            for (int i = 0; i < times; i++)
+            if (side != 0 || src == null || times <= 0) return;
+            int n = times + src.howlBonus;
+            for (int i = 0; i < Slots; i++) if (Alive(0, i)) n += ValueOf(Mine[i], CardEffect.AuraHowlPlus);
+            if (Enumerable.Range(0, Slots).Any(i => Alive(0, i) && Mine[i].def.Is(CardEffect.AuraHowlDouble))) n *= 2;
+            int slot = Array.IndexOf(Mine, src);
+            int k = ultK;
+            for (int i = 0; i < n; i++)
             {
-                run.Howl(Mine);
-                foreach (var c in run.AllCards) if (c.Alive && c.def.effect == CardEffect.ShieldAtHowls && run.howls == c.def.questGoal) c.shield = true;
-                Log(EventType.Howl, side, slot, amount: run.howls, text: "야수 울음! 고유 카드 +" + T.howlPower + "/+" + T.howlDurability);
+                run.howls++; run.totalStack++;
+                src.permPower += T.howlPower; src.permDurability += T.howlDurability;
+                switch (Ult)
+                {
+                    case UltKind.HowlGrowBoth: src.battlePower += k; src.battleDurability += k; break;
+                    case UltKind.HowlPower: src.battlePower += 2 * k; if (k >= 2) src.battleWindfury = true; break;
+                    case UltKind.KillHowlPower: if (kill) src.battlePower += 3 * k; break;
+                    case UltKind.HowlAll: for (int j = 0; j < Slots; j++) if (Alive(0, j) && Mine[j].def.Own) Mine[j].battlePower += k; break;
+                }
             }
+            Log(EventType.Howl, 0, slot, amount: n, text: "야수 울음 " + n + "회: 위력 +" + n * T.howlPower);
+            if (Ult == UltKind.HowlStrike)
+                for (int i = 0; i < n && result == BattleResult.None; i++)
+                {
+                    var l = Enumerable.Range(0, Slots).Where(x => Alive(1, x)).ToList();
+                    if (l.Count == 0) break;
+                    int t = rng.Pick(l);
+                    Log(EventType.Effect, 0, slot, 1, t, k, "마지막 울림: 피해 " + k);
+                    Damage(1, t, k, false);
+                }
+        }
+
+        /// <summary>
+        /// 기도(신앙 캐릭터만). 횟수 = times + 성인. 기도 한 번마다 적 6자리 중 무작위 한 곳에 피해, 빈 자리면 적 본체가 맞는다.
+        /// all이면 6자리 모두에 떨어진다(라온의 필살기).
+        /// </summary>
+        void Pray(int side, CardInstance src, int times, bool all = false)
+        {
+            if (side != 0 || times <= 0 || run.creed != Creed.Faith || prayDepth > 8) return;
+            prayDepth++;
+            int n = times;
+            for (int i = 0; i < Slots; i++) if (Alive(0, i)) n += ValueOf(Mine[i], CardEffect.AuraPrayPlus);
+            int dmg = T.prayerDamage + (ultimate ? ultK : 0), from = src == null ? -1 : Array.IndexOf(Mine, src);
+            for (int i = 0; i < n && enemyHp > 0; i++)
+            {
+                run.prayers++; run.totalStack++;
+                if (Ult == UltKind.PrayHeal && run.missingHp > 0) run.missingHp--;
+                if (Ult == UltKind.PrayTaunt && src != null && src.Alive && src.Taunt) src.battleDurability++;
+                if (all) { for (int t = 0; t < Slots; t++) PrayerHit(from, t, dmg); continue; }
+                int at = rng.Next(Slots);
+                if (Ult == UltKind.PraySnipe)
+                {
+                    var l = Enumerable.Range(0, Slots).Where(x => Alive(1, x)).OrderByDescending(x => Theirs[x].Power).ToList();
+                    if (l.Count > 0) at = l[0];
+                }
+                PrayerHit(from, at, dmg);
+            }
+            prayDepth--;
+        }
+
+        void PrayerHit(int from, int at, int dmg)
+        {
+            Log(EventType.Pray, 0, from, 1, at, dmg, "기도");
+            if (Alive(1, at)) Damage(1, at, dmg, false);
+            else { enemyHp -= dmg; Log(EventType.BodyHit, -1, -1, 1, at, dmg); }
         }
 
         /// <summary>카드가 파괴되면 true(환생하더라도 파괴된 것이다).</summary>
@@ -330,6 +484,8 @@ namespace LostZone.Core
                     if (c.Taunt && run.EquipValue(EquipEffect.ShieldBreakTough) > 0) c.battleTough = true;
                 }
                 Log(EventType.Blocked, targetSide: side, targetSlot: slot, text: "보호막");
+                if (c.def.Is(CardEffect.ShieldRegen) && !c.shieldRegenUsed) { c.shieldRegenUsed = true; c.shield = true; Log(EventType.Effect, side, slot, side, slot, text: "보호막이 다시 생겼다"); }
+                Pray(side, c, 1 + ValueOf(c, CardEffect.PrayOnShieldBreak));
                 return false;
             }
             if (isAttack)
@@ -337,7 +493,7 @@ namespace LostZone.Core
                 if (c.Tough) amount = (amount + 1) / 2;
                 if (mine && c.Taunt)
                 {
-                    int cut = run.EquipValue(EquipEffect.TauntReduce) + (c.def.unique ? run.EquipValue(EquipEffect.UniqueTauntReduce) : 0);
+                    int cut = run.EquipValue(EquipEffect.TauntReduce) + (c.def.Own ? run.EquipValue(EquipEffect.UniqueTauntReduce) : 0);
                     if (cut > 0) amount = Math.Max(1, amount - cut);
                 }
             }
@@ -352,28 +508,50 @@ namespace LostZone.Core
                 c.rebornUsed = true; c.destroyed = false;
                 c.missing = c.MaxDurability - 1;
                 Log(EventType.Reborn, targetSide: side, targetSlot: slot, text: "환생");
+                if (mine) Reborn(slot, c);
             }
             else field[side][slot] = null;
             return true;
         }
 
+        void Reborn(int slot, CardInstance c)
+        {
+            if (c.def.Is(CardEffect.GrowSelfOnReborn)) { int v = ValueOf(c, CardEffect.GrowSelfOnReborn); c.howlBonus += v; Log(EventType.Effect, 0, slot, 0, slot, v, "환생: 이번 스테이지 울음 +" + v); }
+            if (c.def.Is(CardEffect.RebornHealAll)) HealAll(0, slot, c, ValueOf(c, CardEffect.RebornHealAll), "환생");
+            for (int i = 0; i < Slots; i++)
+                if (Alive(0, i) && Mine[i].def.Is(CardEffect.HealAllOnAllyReborn)) HealAll(0, i, Mine[i], ValueOf(Mine[i], CardEffect.HealAllOnAllyReborn), "재의 사제");
+            if (Ult == UltKind.PrayReborn) Pray(0, c, 1, true);
+        }
+
         void Deathrattle(int side, int slot, CardInstance c)
         {
-            switch (c.def.effect)
-            {
-                case CardEffect.HowlOnDeath: Howl(side, slot, c.Value); break;
-                case CardEffect.DeathDamage:
-                    var l = Enumerable.Range(0, Slots).Where(i => Alive(1 - side, i)).ToList();
-                    if (l.Count == 0) break;
-                    int t = rng.Pick(l);
-                    Log(EventType.Effect, side, slot, 1 - side, t, c.Value, "메아리: 피해 " + c.Value);
-                    Damage(1 - side, t, c.Value, false);
-                    break;
-                case CardEffect.DeathHealAdjacent:
-                    for (int d = -1; d <= 1; d += 2)
-                        if (Alive(side, slot + d)) { int h = field[side][slot + d].Heal(c.Value); Log(EventType.Effect, side, slot, side, slot + d, h, "메아리: 내구도 " + h + " 회복"); }
-                    break;
-            }
+            foreach (var (e, v) in Effects(c))
+                switch (e)
+                {
+                    case CardEffect.HowlOnDeath:
+                        Howl(side, c, v);
+                        if (side == 0 && c.def.Is(CardEffect.GrowSelfOnDeath)) { int g = ValueOf(c, CardEffect.GrowSelfOnDeath); c.howlBonus += g; Log(EventType.Effect, side, slot, side, slot, g, "메아리: 이번 스테이지 울음 +" + g); }
+                        break;
+                    case CardEffect.DeathDamage:
+                        var l = Enumerable.Range(0, Slots).Where(i => Alive(1 - side, i)).ToList();
+                        if (l.Count == 0) break;
+                        int t = rng.Pick(l);
+                        Log(EventType.Effect, side, slot, 1 - side, t, v, "메아리: 피해 " + v);
+                        Damage(1 - side, t, v, false);
+                        break;
+                    case CardEffect.DeathHealAdjacent:
+                    {
+                        bool any = false;
+                        for (int d = -1; d <= 1; d += 2)
+                            if (Alive(side, slot + d)) { any = true; int h = field[side][slot + d].Heal(v); Log(EventType.Effect, side, slot, side, slot + d, h, "메아리: 내구도 " + h + " 회복"); }
+                        if (any) Pray(side, c, 1);
+                        break;
+                    }
+                    case CardEffect.DeathShieldAll:
+                        for (int i = 0; i < Slots; i++) if (i != slot && Alive(side, i)) field[side][i].shield = true;
+                        Log(EventType.Effect, side, slot, text: "메아리: 모든 아군 보호막");
+                        break;
+                }
         }
 
         bool CheckEnd()
@@ -409,7 +587,7 @@ namespace LostZone.Core
 
         public BattleEvent Snapshot(BattleEvent e)
         {
-            e.playerHp = Math.Max(0, run.Hp); e.enemyHp = Math.Max(0, enemyHp); e.howls = run.howls;
+            e.playerHp = Math.Max(0, run.Hp); e.enemyHp = Math.Max(0, enemyHp); e.howls = run.Stack;
             for (int i = 0; i < 12; i++) { var c = field[i / 6][i % 6]; if (c != null) e.cards[i] = Snap(c); }
             return e;
         }
@@ -420,7 +598,7 @@ namespace LostZone.Core
             {
                 def = c.def, uid = c.uid, upgrade = c.upgrade, power = c.Power, durability = Math.Max(0, c.Durability), maxDurability = c.MaxDurability,
                 questProgress = c.questProgress, questDone = c.questDone, shield = c.shield, taunt = c.Taunt, tough = c.Tough,
-                rebornReady = c.Has(Keyword.Reborn) && !c.rebornUsed
+                rebornReady = c.Has(Keyword.Reborn) && !c.rebornUsed, howlBonus = c.howlBonus, windfury = c.Windfury
             };
         }
     }

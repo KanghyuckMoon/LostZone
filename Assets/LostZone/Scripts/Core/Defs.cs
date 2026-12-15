@@ -11,6 +11,9 @@ namespace LostZone.Core
         Deathrattle = 32, Rally = 64, Quest = 128, Windfury = 256
     }
 
+    /// <summary>사상. 캐릭터의 삶을 대하는 태도. 같은 사상의 캐릭터는 사상 카드와 사상 효과(울음, 기도)를 함께 쓴다.</summary>
+    public enum Creed { None, Violence, Faith }
+
     /// <summary>카드 효과의 종류. 수치는 CardDef.value로 조정한다.</summary>
     public enum CardEffect
     {
@@ -36,7 +39,47 @@ namespace LostZone.Core
         RallyHowl,              // 공격마다 울음 v회
         ShieldAtHowls,          // 누적 울음 questGoal회 이상이면 보호막
         RallyGrowPower,         // 공격할 때마다 스테이지 동안 위력 +v
-        RallyGrow               // 공격할 때마다 스테이지 동안 위력 +v, 내구도 +v
+        RallyGrow,              // 공격할 때마다 스테이지 동안 위력 +v, 내구도 +v
+        // ---------- 사상 개편 ----------
+        RallyHowlIfLeftOwn,     // 집결: 왼쪽에 사상 카드가 있으면 울음 v회
+        HowlOnHit,              // 공격받을 때마다 울음 v회
+        GrowSelfOnDeath,        // 메아리 울음 뒤 스테이지 동안 이 카드 울음 +v
+        GrowSelfOnSurvive,      // 전투에서 살아남으면 스테이지 동안 이 카드 울음 +v
+        GrowSelfOnReborn,       // 환생하면 스테이지 동안 이 카드 울음 +v
+        GrowSelfOnKill,         // 적 카드를 파괴하면 스테이지 동안 이 카드 울음 +v
+        BattlecryGrowLeft,      // 함성: 스테이지 동안 왼쪽 카드 울음 +v
+        BattlecryGrowRight,     // 함성: 스테이지 동안 오른쪽 카드 울음 +v
+        BattlecryGrowSides,     // 함성: 스테이지 동안 양옆 카드 울음 +v
+        RallyDoubleRight,       // 오른쪽 카드의 집결이 두 번 발동
+        AuraHowlPlus,           // 살아 있는 동안 아군의 울음 +v
+        AuraHowlDouble,         // 살아 있는 동안 아군의 울음 두 배
+        RallyHealLeft,          // 집결: 왼쪽 카드 v 회복
+        RallyHealAll,           // 집결: 모든 아군 v 회복
+        RallyHealTwoLowest,     // 집결: 내구도가 낮은 아군 둘 v 회복
+        GrowShieldOnSurvive,    // 전투에서 살아남으면 스테이지 동안 매 전투 보호막
+        PrayOnShieldBreak,      // 이 카드의 보호막이 깨지면 기도 v회 더
+        PrayOnHit,              // 공격받으면 기도 v회 더
+        RebornHealAll,          // 환생하면 모든 아군 v 회복
+        HealAllOnAllyReborn,    // 아군이 환생할 때마다 모든 아군 v 회복
+        DeathShieldAll,         // 메아리: 모든 아군에 이번 전투 보호막
+        BattlecryShieldSides,   // 함성: 양옆 카드에 이번 전투 보호막
+        ShieldRegen,            // 보호막이 깨지면 전투마다 한 번 다시 생긴다
+        AuraPrayPlus            // 살아 있는 동안 아군의 기도 +v
+    }
+
+    /// <summary>캐릭터 필살기. 게이지가 차면 전투 시작 전에 누적 수치를 모두 소모해 그 전투 동안 사상 효과를 키운다.</summary>
+    public enum UltKind
+    {
+        None,
+        HowlGrowBoth,   // 울음마다 그 카드 위력 +k, 내구도 +k
+        HowlPower,      // 울음마다 그 카드 위력 +2k, k가 2 이상이면 질풍
+        HowlStrike,     // 울음마다 무작위 적 카드에 피해 k
+        KillHowlPower,  // 적을 파괴해 낸 울음마다 그 카드 위력 +3k
+        HowlAll,        // 울음마다 모든 사상 카드 위력 +k
+        PrayTaunt,      // 기도 피해 +k, 기도한 도발 카드 내구도 +1
+        PrayHeal,       // 기도 피해 +k, 기도마다 본체 체력 1 회복
+        PraySnipe,      // 기도 피해 +k, 위력이 가장 높은 적 카드를 노린다
+        PrayReborn      // 기도 피해 +k, 아군이 환생하면 적 6자리 모두에 기도
     }
 
     [Serializable]
@@ -48,13 +91,25 @@ namespace LostZone.Core
         public bool unique, starter;
         public CardEffect effect;
         public int value, questGoal;
-        /// <summary>{v}는 효과 수치, {q}는 목표 횟수로 바뀐다.</summary>
+        /// <summary>두 번째 효과. 없으면 None.</summary>
+        public CardEffect effect2;
+        public int value2;
+        /// <summary>사상 카드와 고유 카드의 사상. 공용 카드는 None.</summary>
+        public Creed creed;
+        /// <summary>고유 카드의 주인(캐릭터 id). 공용, 사상 카드는 빈 문자열.</summary>
+        public string owner = "";
+        /// <summary>{v}는 효과 수치, {w}는 두 번째 효과 수치, {q}는 목표 횟수로 바뀐다.</summary>
         public string text = "";
+
+        /// <summary>사상 카드거나 고유 카드</summary>
+        public bool Own { get { return creed != Creed.None; } }
+        public bool Is(CardEffect f) { return effect == f || effect2 == f; }
+        public string Kind { get { return unique ? "고유" : creed != Creed.None ? Names.Creed(creed) : "공용"; } }
 
         public string Describe(int upgrade)
         {
             return string.IsNullOrEmpty(text) ? "효과 없음"
-                : text.Replace("{v}", (value + upgrade).ToString()).Replace("{q}", questGoal.ToString());
+                : text.Replace("{v}", (value + upgrade).ToString()).Replace("{w}", (value2 + upgrade).ToString()).Replace("{q}", questGoal.ToString());
         }
     }
 
@@ -117,6 +172,18 @@ namespace LostZone.Core
         public MatLine[] lines = new MatLine[0];
         /// <summary>보스의 장비 드롭 테이블(장비 id). 보스를 이기면 여기서만 장비가 나온다.</summary>
         public string[] drops = new string[0];
+    }
+
+    /// <summary>전투 후 카드 상점. 그 판에서 얻은 골드로 사고, 팔고, 다시 뽑고, 등급을 올린다.</summary>
+    [Serializable]
+    public class CardShopTuning
+    {
+        public int buy = 12, sell = 4, reroll = 4;
+        /// <summary>등급 n에서 n+1로 올리는 기본 비용. 전투를 한 번 끝낼 때마다 discount씩 싸진다.</summary>
+        public int[] upgrade = { 20, 28, 36, 44, 52 };
+        public int discount = 4;
+        /// <summary>등급별 진열 장수</summary>
+        public int[] offers = { 3, 3, 3, 4, 4, 4 };
     }
 
     [Serializable]
@@ -215,7 +282,13 @@ namespace LostZone.Core
         /// <summary>true면 뽑히지 않은 덱의 고유 카드까지 울음 강화를 받는다.</summary>
         public bool howlAffectsWholeDeck = true;
         /// <summary>야수 울음 한 번에 오르는 위력과 내구도</summary>
-        public int howlPower = 1, howlDurability = 1;
+        public int howlPower = 1, howlDurability = 0;
+        /// <summary>기도 한 번의 피해</summary>
+        public int prayerDamage = 1;
+        /// <summary>필살기: 전투마다 게이지 1, 이만큼 차면 쓴다. 스테이지는 가득 찬 상태로 시작한다. 위력 k = 소모한 누적 수치 / ultPerK (최소 1).</summary>
+        public int ultGauge = 3, ultPerK = 5;
+        /// <summary>전투 후 카드 상점</summary>
+        public CardShopTuning shop = new CardShopTuning();
 
         // 덱
         public int deckMax = 20;
@@ -225,7 +298,7 @@ namespace LostZone.Core
 
         // 화톳불, 강화제단, 상점
         public int upgradePower = 1, upgradeDurability = 2;
-        public int shopCards = 4, shopMats = 3;
+        public int shopCards = 0, shopMats = 3;
         public int cardPriceBase = 12, cardPricePerStar = 9;
         /// <summary>상점에서 한 번에 파는 재료 개수와 가격: 일반, 고급, 희귀</summary>
         public int[] shopMatCount = { 5, 3, 1 }, shopMatPrice = { 14, 28, 34 };
@@ -319,7 +392,7 @@ namespace LostZone.Core
     {
         /// <summary>데이터 형식 버전. 값이 없던 예전 에셋은 0으로 읽힌다.</summary>
         public int version;
-        public const int CurrentVersion = 14;
+        public const int CurrentVersion = 15;
         public GameTuning tuning = new GameTuning();
         public List<CardDef> cards = new List<CardDef>();
         public List<EquipDef> equips = new List<EquipDef>();
@@ -332,6 +405,10 @@ namespace LostZone.Core
         {
             if (version >= CurrentVersion) return false;
             var d = DefaultContent.Create();
+            // 15: 사상 개편. 카드와 캐릭터를 새로 쓰고, 울음은 그 카드 위력만 올린다.
+            cards = d.cards; characters = d.characters; tuning.shop = d.tuning.shop;
+            tuning.howlPower = d.tuning.howlPower; tuning.howlDurability = d.tuning.howlDurability; tuning.prayerDamage = d.tuning.prayerDamage;
+            tuning.ultGauge = d.tuning.ultGauge; tuning.ultPerK = d.tuning.ultPerK; tuning.shopCards = d.tuning.shopCards; tuning.social = d.tuning.social;
             // 14: 모듈과 접두사
             tuning.gearMods = d.tuning.gearMods;
             // 13: 거점 시설 업그레이드, 제작 시간, 탐사
@@ -410,11 +487,13 @@ namespace LostZone.Core
             return e;
         }
         public CharacterDef Character(string id) { return characters.Find(c => c.id == id); }
-        /// <summary>이 캐릭터가 쓰는 카드 전체. 공용 카드는 같고 고유 카드만 다르다.</summary>
-        public List<CardDef> CardsFor(string character)
+        /// <summary>id가 없거나 모르는 캐릭터면 첫 캐릭터로 본다(시험과 시뮬레이션용).</summary>
+        public CharacterDef CharacterOr(string id) { return Character(id) ?? (characters.Count > 0 ? characters[0] : new CharacterDef()); }
+        /// <summary>이 캐릭터가 쓰는 카드 전체: 공용 카드, 같은 사상의 사상 카드, 자기 고유 카드, 인연으로 연 다른 캐릭터의 고유 카드.</summary>
+        public List<CardDef> CardsFor(string character, IEnumerable<string> partners = null)
         {
-            var who = Character(character);
-            return who == null || who.cards.Count == 0 ? cards : cards.ConvertAll(c => who.cards.Find(v => v.id == c.id) ?? c);
+            var who = CharacterOr(character); var share = partners == null ? new HashSet<string>() : new HashSet<string>(partners);
+            return cards.Where(c => c.creed == Creed.None || (c.owner == "" && c.creed == who.creed) || c.owner == who.id || (share.Contains(c.owner) && c.creed == who.creed)).ToList();
         }
     }
 
@@ -445,6 +524,9 @@ namespace LostZone.Core
             long h = sec / 3600, m = sec / 60 % 60, s = sec % 60;
             return h > 0 ? h + "시간" + (m > 0 ? " " + m + "분" : "") : m > 0 ? m + "분" + (s > 0 ? " " + s + "초" : "") : s + "초";
         }
+        public static string Creed(Creed c) { return c == Core.Creed.Violence ? "폭력" : c == Core.Creed.Faith ? "신앙" : "공용"; }
+        /// <summary>사상 효과(누적 수치)의 이름: 폭력은 울음, 신앙은 기도</summary>
+        public static string Stack(Creed c) { return c == Core.Creed.Faith ? "기도" : "울음"; }
         public static string Tier(EnemyTier t)
         {
             switch (t) { case EnemyTier.Weak: return "약한 적"; case EnemyTier.Danger: return "위험한 적"; case EnemyTier.Despair: return "절망적인 적"; default: return "보스"; }

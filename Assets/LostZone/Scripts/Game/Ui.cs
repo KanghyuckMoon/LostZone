@@ -19,6 +19,8 @@ namespace LostZone.Game
             get { return font != null ? font : font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 24); }
         }
 
+        /// <summary>카드 바탕색: 고유, 폭력 사상, 신앙 사상, 공용</summary>
+        public static Color KindColor(CardDef d) { return d.unique ? Unique : d.creed == Creed.Violence ? Hex(0x6a4a22) : d.creed == Creed.Faith ? Hex(0x2c4566) : Common; }
         public static Color Hex(int v) { return new Color(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f); }
         public static string Tag(Color c, string s) { return "<color=#" + ColorUtility.ToHtmlStringRGB(c) + ">" + s + "</color>"; }
         public static string Stars(int n) { return Tag(Gold, new string('★', n)); }
@@ -123,15 +125,17 @@ namespace LostZone.Game
             var edge = selected ? Bad : s.shield ? Gold : s.taunt ? Hex(0xb9bec9) : Hex(0x0b0c10);
             float bw = selected || s.shield || s.taunt ? 6 : 3;
             Box(root, 0, 0, CardW, CardH, edge, "Edge", true);
-            var body = Box(root, bw, bw, CardW - bw * 2, CardH - bw * 2, enemy ? Enemy : s.def.unique ? Unique : Common, "Body");
+            var body = Box(root, bw, bw, CardW - bw * 2, CardH - bw * 2, enemy ? Enemy : KindColor(s.def), "Body");
             float w = CardW - bw * 2, h = CardH - bw * 2;
             Label(body.transform, 8, 4, w - 16, 34, s.def.name + (s.upgrade > 0 ? Tag(Gold, " +" + s.upgrade) : ""), 22, Text, TextAnchor.MiddleCenter, true);
-            Label(body.transform, 8, 36, w - 16, 24, Stars(s.def.star) + (enemy ? "" : Tag(Dim, s.def.unique ? "  고유" : "  공용")), 16, Dim, TextAnchor.MiddleCenter);
+            Label(body.transform, 8, 36, w - 16, 24, Stars(s.def.star) + (enemy ? "" : Tag(Dim, "  " + s.def.Kind)), 16, Dim, TextAnchor.MiddleCenter);
 
             var tags = Names.Keywords(s.def.keywords);
             if (s.taunt && (s.def.keywords & Keyword.Taunt) == 0) tags += (tags == "" ? "" : " · ") + "도발";
             if (s.tough && (s.def.keywords & Keyword.Tough) == 0) tags += (tags == "" ? "" : " · ") + "튼튼함";
             if (s.shield && (s.def.keywords & Keyword.Shield) == 0) tags += (tags == "" ? "" : " · ") + "보호막";
+            if (s.windfury && (s.def.keywords & Keyword.Windfury) == 0) tags += (tags == "" ? "" : " · ") + "질풍";
+            if (s.howlBonus > 0) tags += (tags == "" ? "" : " · ") + Tag(Good, "울음+" + s.howlBonus);
             Label(body.transform, 6, 62, w - 12, 26, tags, 17, Gold, TextAnchor.MiddleCenter, true);
             string t = s.def.effect == CardEffect.None && s.def.keywords != Keyword.None ? KeywordHelp(s.def.keywords) : s.def.Describe(s.upgrade);
             if (s.def.questGoal > 0 && (s.def.keywords & Keyword.Quest) != 0) t += s.questDone ? "\n(완료)" : "\n(" + s.questProgress + "/" + s.def.questGoal + ")";
@@ -163,7 +167,7 @@ namespace LostZone.Game
             // 획득 전에도 장비 보정이 들어간 실제 수치를 보여 준다.
             var c = new CardInstance(d);
             if (r != null) { r.deck.Add(c); r.Recalc(); r.deck.Remove(c); }
-            c.shield = c.Has(Keyword.Shield);
+            c.shield = c.Has(Keyword.Shield) || c.stageShield;
             return Battle.Snap(c);
         }
     }

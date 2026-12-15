@@ -106,7 +106,7 @@ namespace LostZone.Game
                 Directory.CreateDirectory(Dir);
                 if (!File.Exists(LogPath)) File.WriteAllText(LogPath, "time,kind,stage,row,detail,result,hp,max_hp,cards_alive,howls,gold,run_seconds\n", new System.Text.UTF8Encoding(true));
                 File.AppendAllText(LogPath, string.Join(",", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), kind, Run.stage + 1, Run.map.Current.row, detail, result,
-                    Mathf.Max(0, Run.Hp), Run.MaxHp, Run.Usable.Count(), Run.howls, Run.gold, (int)(Time.realtimeSinceStartup - runStart)) + "\n");
+                    Mathf.Max(0, Run.Hp), Run.MaxHp, Run.Usable.Count(), Run.Stack, Run.gold, (int)(Time.realtimeSinceStartup - runStart)) + "\n");
             }
             catch (IOException e) { Debug.LogWarning("플레이 로그를 쓰지 못했습니다: " + e.Message); }
         }
@@ -120,7 +120,7 @@ namespace LostZone.Game
             Ui.Bar(p, 345, 18, 260, 40, Run.Hp, Run.MaxHp, Ui.Hex(0xa83c3c), "본체");
             AutoButton(p, 1050, 14, 130, 48, 22);
             Ui.Label(p, 620, 0, 425, 76, Ui.Tag(Ui.Gold, "골드 " + Run.gold) + "  " + Ui.Tag(Ui.Orb, "구슬 " + Run.orbs) + "  덱 " + Run.Usable.Count() + "/" + Run.T.deckMax
-                + (Run.waiting.Count > 0 ? "  대기 " + Run.waiting.Count : "") + "  " + Ui.Tag(Ui.Good, "울음 " + Run.howls), 21);
+                + (Run.waiting.Count > 0 ? "  대기 " + Run.waiting.Count : "") + "  " + Ui.Tag(Ui.Good, Run.StackName + " " + Run.Stack) + "  필살 " + Run.gauge + "/" + Run.T.ultGauge, 21);
             Ui.Button(p, 1190, 14, 150, 48, "덱 보기", () => ShowDeckOverlay());
             Ui.Button(p, 1350, 14, 150, 48, "소지품", () => ShowGearOverlay());
             Ui.Button(p, 1510, 14, 140, 48, "규칙", ShowRules);
@@ -142,7 +142,7 @@ namespace LostZone.Game
             var s = Battle.Snap(c);
             string d = s.durability < s.maxDurability ? Ui.Tag(Ui.Bad, s.durability.ToString()) : s.durability.ToString();
             return Ui.Stars(c.def.star) + " " + c.def.name + (c.upgrade > 0 ? "+" + c.upgrade : "") + "   " + Ui.Tag(Ui.Accent, s.power + "/" + d + "(" + s.maxDurability + ")")
-                + "\n<size=16>" + Ui.Tag(Ui.Dim, (c.def.unique ? "고유  " : "공용  ") + c.def.Describe(c.upgrade)) + "</size>";
+                + "\n<size=16>" + Ui.Tag(Ui.Dim, c.def.Kind + "  " + (c.howlBonus > 0 ? "울음+" + c.howlBonus + "  " : "") + c.def.Describe(c.upgrade)) + "</size>";
         }
 
         /// <summary>카드 목록(2열). 누르면 onPick. h를 넘으면 스크롤한다.</summary>
@@ -153,7 +153,7 @@ namespace LostZone.Game
             {
                 var card = c;
                 Ui.Button(t, i % 2 * (w + 10), i / 2 * 68, w, 62, CardLine(c), onPick == null ? (Action)null : () => onPick(card),
-                    c.def.unique ? Ui.Unique : Ui.Common, true, 20, TextAnchor.MiddleLeft);
+                    Ui.KindColor(c.def), true, 20, TextAnchor.MiddleLeft).name = key + " " + i;
                 i++;
             }
             if (i == 0) Ui.Label(p, x, y, w, 60, "없음", 22, Ui.Dim);

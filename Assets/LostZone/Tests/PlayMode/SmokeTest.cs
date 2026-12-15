@@ -16,7 +16,7 @@ public class SmokeTest
 {
     GameRoot g;
     string shots, dir;
-    int altars;
+    int altars, shops, bought, upgraded, rerolled, sold, ults;
     static long fake = 1_900_000_000;
     readonly System.Collections.Generic.HashSet<string> taken = new System.Collections.Generic.HashSet<string>();
 
@@ -58,7 +58,7 @@ public class SmokeTest
         Go("모집"); yield return Shot("gacha"); Name("Rates"); yield return Shot("gacha_rates"); Name("Close"); Name("Pool"); yield return Shot("gacha_pool"); Name("Close");
         Name("Pull 10"); yield return null; yield return Shot("gacha_reveal"); Name("Reveal"); Name("Reveal"); Name("Skip reveal"); yield return Shot("gacha_result"); Name("Pulls ok"); Assert.Greater(g.Meta.characters.Count, 3); Assert.AreEqual(0, g.Meta.crystals);
         Go("퀘스트"); yield return Shot("quest_locked"); Go("거점"); yield return Shot("base_locked"); Go("캐릭터"); yield return Shot("roster");
-        int escapes = 0, deaths = 0, emergency = 0;
+        int escapes = 0, deaths = 0, emergency = 0; shops = bought = upgraded = rerolled = sold = 0;
         for (int run = 0; run < 12; run++)
         {
             GameRoot.ForcedSeed = run; fake += 2 * 3600; // 출전 사이에 현실 시간 두 시간
@@ -119,6 +119,8 @@ public class SmokeTest
         Go("출전"); Name("Chapter 1"); yield return Shot("stage_chapter2"); Name("Home");
         Debug.Log("스모크 결과: 탈출 " + escapes + ", 사망 " + deaths);
         Assert.Greater(altars, 0); Assert.AreEqual(12 - emergency + 1, g.Meta.escapes + g.Meta.deaths); // 면제 1번은 탈출로 센다 Assert.AreEqual(1, emergency);
+        Debug.Log("필살기 " + ults + "번, 카드 상점 " + shops + "번, 구매 " + bought + ", 등급 올림 " + upgraded + ", 다시 뽑기 " + rerolled + ", 판매 " + sold);
+        Assert.Greater(shops, 3); Assert.Greater(ults, 0); Assert.Greater(bought, 0); Assert.Greater(upgraded, 0); Assert.Greater(rerolled, 0); Assert.Greater(sold, 0);
         Assert.Greater(escapes, 0); Assert.Greater(g.Meta.bossKills, 0); Assert.Greater(g.Meta.unlockedStage, 0);
         Debug.Log("보스 처치 " + g.Meta.bossKills + ", 개구멍 " + (g.Meta.escapes - g.Meta.bossKills));
         Assert.Greater(g.Meta.gold, 0); Assert.IsTrue(File.ReadAllText(Path.Combine(dir, "lostzone_hublog.csv")).Contains("test_payment"));
@@ -144,14 +146,16 @@ public class SmokeTest
         foreach (var w in g.Data.characters) if (!g.Meta.characters.Exists(c => c.id == w.id)) g.Meta.characters.Add(new CharacterState { id = w.id, name = w.name });
         Go("캐릭터"); yield return Shot("roster_full"); Name("Portrait 1"); Name("View 4"); yield return Shot("char_cards"); g.Meta.characters[1].rank = 9; Name("View 5"); yield return Shot("char_rank"); Name("Rank up"); Assert.AreEqual(10, g.Meta.characters[1].rank); Name("View 6"); yield return Shot("char_awaken");
         var c1 = g.Meta.characters[1]; c1.mastery = 70; Name("View 7"); yield return Shot("char_mastery");
-        // 연회: 인연 쌍(아린, 도윤)을 초대해 선물을 주고, 요리하고, 산다.
+        // 연회: 같은 사상의 인연 쌍(아린, 세라)을 초대해 선물을 주고, 요리하고, 산다.
+        int pi = g.Meta.characters.FindIndex(c => c.id == "H3"); c1 = g.Meta.characters[pi];
         Debugs(0); Press("선물 모두 +2"); Press("모든 재료 +10"); Press("골드 +300"); Go("연회");
         string a0 = g.Meta.characters[0].id, a1 = c1.id; Assert.IsTrue(Relations.IsPair(a0, a1));
-        Name("Guest 0"); Name("Guest 1"); int aff = c1.affinity; Name("Give G05"); Assert.Greater(c1.affinity, aff); Assert.Greater(g.Meta.FindBond(a0, a1).exp, 0); yield return Shot("banquet");
+        Name("Guest 0"); Name("Guest " + pi); int aff = c1.affinity; Name("Give G05"); Assert.Greater(c1.affinity, aff); Assert.Greater(g.Meta.FindBond(a0, a1).exp, 0); yield return Shot("banquet");
         Name("Banquet 1"); int food = g.Meta.GiftCount("F01"); Name("Cook F01"); Assert.AreEqual(food + 1, g.Meta.GiftCount("F01")); yield return Shot("banquet_cook");
         Name("Banquet 2"); int item = g.Meta.GiftCount("G01"); Name("Buy G01"); Assert.AreEqual(item + 1, g.Meta.GiftCount("G01")); yield return Shot("banquet_shop");
         c1.affinity = 30; g.Meta.GetBond(a0, a1).exp = 25; Name("Banquet 3"); yield return Shot("banquet_story"); Name("Bond story 0"); yield return Shot("story"); Press("닫기");
-        Go("캐릭터"); Name("Portrait 1"); Name("View 8"); yield return Shot("char_affinity");
+        Go("캐릭터"); Name("Portrait " + pi); Name("View 8"); yield return Shot("char_affinity");
+        Assert.Contains("H3", Relations.SharedPartners(g.Data, g.Meta, g.Meta.characters[0])); Go("캐릭터"); Name("Portrait 0"); Name("View 4"); yield return Shot("char_cards_shared"); Name("View 0"); yield return Shot("char_info");
         Go("캐릭터"); Name("Portrait 0"); Name("View 9"); yield return Shot("char_save"); Go("캐릭터"); Name("Portrait 1"); Name("View 3");
         yield return Shot("char_deck"); Name("Deck 0"); yield return Shot("deck_pick"); Name("Pool C05"); Assert.AreEqual("C05", g.Meta.characters[1].startDeck[0]);
         // 탐사소: 5시간 보내고 돌아오면 보상을 받는다
@@ -207,6 +211,7 @@ public class SmokeTest
             case "Prep":
                 yield return Shot("prep");
                 if (g.Fight.mulliganAvailable) { g.ToggleMulligan(0); g.ToggleMulligan(1); yield return Shot("prep_mulligan"); Press("고른 카드 교체"); }
+                if (g.Fight.CanUltimate && (g.Run.map.Current.type == NodeType.Boss || g.Run.Stack >= 6)) { int st = g.Run.Stack; Name("Ultimate"); Assert.IsTrue(g.Fight.ultimate); Assert.AreEqual(0, g.Run.Stack); Assert.AreEqual(0, g.Run.gauge); Assert.Greater(st, 0); yield return Shot(ults == 0 ? "prep_ultimate" : "prep_ultimate_later"); ults++; }
                 Press("전투 시작");
                 yield return null;
                 if (!string.IsNullOrEmpty(shots) && !taken.Contains("battle"))
@@ -227,8 +232,20 @@ public class SmokeTest
                 if (Has("Loot mats")) { int had = Mats.Total(g.Run.mats); Name("Loot mats"); Assert.Greater(Mats.Total(g.Run.mats), had); Assert.IsFalse(Has("Loot mats")); }
                 if (Has("Loot blueprint")) yield return Shot("reward_blueprint");
                 if (Has("Take all")) { int n = g.Run.notes; bool notes = Has("Loot notes"); Name("Take all"); Assert.IsFalse(Has("Take all") || Has("Loot notes") || Has("Loot equip") || Has("Loot blueprint")); if (notes) Assert.Greater(g.Run.notes, n); }
-                if (Has("Loot card")) { int had = g.Run.AllCards.Count(), use = g.Run.Usable.Count() + g.Run.waiting.Count; Name("Loot card"); Assert.AreEqual("CardPick", g.Screen); yield return Shot("reward_card"); Press("선택"); Assert.AreEqual(had + 1, g.Run.AllCards.Count()); Assert.AreEqual(Math.Min(20, use + 1), g.Run.Usable.Count()); Assert.IsFalse(Has("Loot card")); }
-                Name("Proceed"); break;
+                Assert.IsFalse(Has("Loot card"), "전투 보상에 카드 선택이 남아 있음");
+                bool boss = g.Run.map.Current.type == NodeType.Boss;
+                Name("Proceed"); if (!boss) Assert.AreEqual("CardShop", g.Screen); break;
+            case "CardShop":
+            {
+                yield return Shot(shops == 0 ? "card_shop" : "card_shop_later"); shops++;
+                // 판 골드로 사고, 한 번은 등급을 올리고, 한 번은 다시 뽑고 동결하고, 한 번은 판다.
+                if (rerolled == 0 && Can("Shop reroll")) { var before = g.Run.offers.Select(o => o.card).ToList(); Name("Shop reroll"); Assert.AreEqual(g.Run.OfferCount, g.Run.offers.Count); rerolled++; }
+                if (Can("Shop upgrade")) { int tier = g.Run.shopTier; Name("Shop upgrade"); Assert.AreEqual(tier + 1, g.Run.shopTier); upgraded++; }
+                if (shops == 2 && Can("Shop freeze")) { Name("Shop freeze"); Assert.IsTrue(g.Run.offers.Any(o => o.frozen)); yield return Shot("card_shop_freeze"); }
+                if (Can("Shop buy")) { int had = g.Run.AllCards.Count(), g0 = g.Run.gold; Name("Shop buy"); Assert.AreEqual(had + 1, g.Run.AllCards.Count()); Assert.AreEqual(g0 - g.Data.tuning.shop.buy, g.Run.gold); bought++; }
+                if (shops == 3 && g.Run.AllCards.Count() > 1) { int had = g.Run.AllCards.Count(), g0 = g.Run.gold; Name("shopdeck 0"); yield return Shot("card_shop_sell"); Name("Shop sell"); Assert.AreEqual(had - 1, g.Run.AllCards.Count()); Assert.AreEqual(g0 + g.Data.tuning.shop.sell, g.Run.gold); sold++; }
+                Name("Shop leave"); Assert.AreEqual("Map", g.Screen); break;
+            }
             case "Camp":
                 if (g.Run.Usable.Count() < g.Run.deck.Count) yield return Shot("camp");
                 Name("Camp rest"); Assert.IsFalse(g.Run.AllCards.Any(c => c.destroyed || c.missing > 0)); Assert.IsFalse(Has("Camp rest") && Find("휴식") != null); Assert.IsNull(Find("강화"));
@@ -253,7 +270,7 @@ public class SmokeTest
         yield return SceneManager.LoadSceneAsync("LostZone");
         yield return null;
         g = UnityEngine.Object.FindAnyObjectByType<GameRoot>();
-        Assert.IsNotNull(g.config, "씬에 수치 에셋이 연결되어야 한다"); Assert.AreEqual(32, g.Data.cards.Count);
+        Assert.IsNotNull(g.config, "씬에 수치 에셋이 연결되어야 한다"); Assert.AreEqual(66, g.Data.cards.Count);
         Go("출전"); Name("Stage 0"); Name("Prepare"); Press("출전 개시"); yield return null;
         PressNode(g.Run.map.Current.next[0]); yield return null;
         Assert.AreEqual("Prep", g.Screen);
@@ -278,6 +295,7 @@ public class SmokeTest
     void Go(string dock, string room = null) { if (Has("Home")) Name("Home"); Name("Dock " + dock); if (room != null) Name("Base " + room); }
     void Debugs(int side) { if (Has("Home")) Name("Home"); Name("Menu"); Name("Debug"); Name("Side " + side); }
     void PressNode(int id) { Name("Node " + id); }
+    bool Can(string name) { return g.GetComponentsInChildren<Button>().Any(b => b.name == name && b.interactable); }
     bool Has(string name) { return g.GetComponentsInChildren<Button>().Any(b => b.name == name); }
     void Name(string name) { var b = g.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name == name && x.interactable); Assert.IsNotNull(b, g.Screen + " 화면에 버튼이 없음: " + name); b.onClick.Invoke(); }
 }

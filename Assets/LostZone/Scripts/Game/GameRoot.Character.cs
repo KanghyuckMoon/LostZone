@@ -96,7 +96,11 @@ namespace LostZone.Game
             Ui.Box(p, 1170, 410, 660, 2, new Color(1, 1, 1, 0.1f));
             Stat(495, "승급", c.rank + "성");
             Stat(580, "장비 랭크", c.gearRank + "랭크");
-            Ui.Label(p, 1170, 680, 660, 90, who == null ? "" : who.text, 26, null, TextAnchor.MiddleLeft);
+            if (who == null) return;
+            Stat(665, "사상", Names.Creed(who.creed) + "  <size=24>" + Ui.Tag(Ui.Dim, "누적 " + Names.Stack(who.creed)) + "</size>");
+            Ui.Label(p, 1170, 750, 660, 50, "필살기  " + Ui.Tag(Ui.Gold, who.ultName), 28, null, TextAnchor.MiddleLeft, true);
+            Ui.Label(p, 1170, 800, 660, 100, who.ultText.Replace("{2k}", "2k").Replace("{3k}", "3k").Replace("{k}", "k") + "\n<size=19>" + Ui.Tag(Ui.Dim, "게이지가 차면(전투 " + Data.tuning.ultGauge + "번) 쓸 수 있다. k = 소모한 누적 " + Names.Stack(who.creed) + " / " + Data.tuning.ultPerK + "(최소 1)") + "</size>", 22, null, TextAnchor.UpperLeft);
+            Ui.Label(p, 1170, 920, 660, 60, who.text, 24, Ui.Dim, TextAnchor.MiddleLeft);
         }
 
         void LevelView(Transform p, CharacterState c)
@@ -179,7 +183,7 @@ namespace LostZone.Game
         {
             bool open = Meta.accountLevel >= G.unlockRank;
             if (!open) { Ui.Label(p, 1120, 210, 760, 830, "계정 레벨 " + G.unlockRank + "에 열린다", 32, Ui.Dim, TextAnchor.MiddleCenter); return; }
-            var cards = Data.CardsFor(c.id); var deck = MetaState.DeckOf(Data, c); var stats = new RunState(Data, c, 0, 1);
+            var cards = Data.CardsFor(c.id, Relations.SharedPartners(Data, Meta, c)); var deck = MetaState.DeckOf(Data, c); var stats = new RunState(Data, c, 0, 1);
             Ui.Label(p, 1160, 225, 380, 80, "별  " + Ui.Tag(Ui.Gold, "<b>" + MetaState.Stars(Data, deck) + "</b>") + " / " + MetaState.Budget(Data, c), 34);
             Ui.Label(p, 1540, 225, 310, 80, c.rank < G.deckStarFrom ? G.deckStarFrom + "성부터 별이 늘어난다" : "승급할 때마다 별 +" + G.deckStarPerRank, 21, Ui.Dim, TextAnchor.MiddleRight);
             for (int i = 0; i < deck.Count; i++)
@@ -259,7 +263,7 @@ namespace LostZone.Game
             }
             int top = Relations.TopBond(Data, Meta, c); var need2 = t.deckBondLevel;
             Ui.Label(p, 1170, 760, 660, 120, "시작 덱 고등급 카드   " + string.Join("   ", Enumerable.Range(0, need2.Length).Select(k => (top >= need2[k] ? Ui.Tag(Ui.Good, "★" + (k + 4) + " 열림") : Ui.Tag(Ui.Dim, "★" + (k + 4) + " 인연 Lv." + need2[k])))), 22, null, TextAnchor.UpperLeft);
-            Ui.Label(p, 1170, 960, 660, 50, "친밀도와 인연은 연회에서 선물로 올린다", 21, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Label(p, 1170, 940, 660, 80, "친밀도와 인연은 연회에서 선물로 올린다.\n인연 Lv." + t.shareBondLevel + "이 되면 상대의 고유 카드를 함께 쓴다.", 21, Ui.Dim, TextAnchor.MiddleCenter);
         }
 
         void ShowStory(string title, string body)
@@ -299,7 +303,7 @@ namespace LostZone.Game
         {
             var r = Popup("넣을 카드", 1520, 900);
             var deck = MetaState.DeckOf(Data, c); var stats = new RunState(Data, c, 0, 1); int others = MetaState.Stars(Data, deck) - Data.Card(deck[slot]).star, n = 0;
-            var own = Data.CardsFor(c.id).Where(d => Meta.Collected(Data, d.id)).OrderBy(d => others + d.star > MetaState.Budget(Data, c)).ThenByDescending(d => d.star).ThenByDescending(d => d.unique).ToList();
+            var own = Data.CardsFor(c.id, Relations.SharedPartners(Data, Meta, c)).Where(d => Meta.Collected(Data, d.id)).OrderBy(d => others + d.star > MetaState.Budget(Data, c)).ThenByDescending(d => d.star).ThenByDescending(d => d.unique).ToList();
             var t = Scroll(r, "pool", 45, 95, 1430, 720, (own.Count + 5) / 6 * 298 + 5);
             foreach (var d0 in own)
             {
@@ -315,7 +319,8 @@ namespace LostZone.Game
         // ---------- 고유 카드 ----------
         void CardView(Transform p, CharacterState c)
         {
-            var list = Data.CardsFor(c.id).Where(d => d.unique).ToList(); var stats = new RunState(Data, c, 0, 1); int n = 0;
+            // 자기 고유 카드, 인연으로 연 고유 카드, 사상 카드 순
+            var list = Data.CardsFor(c.id, Relations.SharedPartners(Data, Meta, c)).Where(d => d.Own).OrderBy(d => d.owner == c.id ? 0 : d.unique ? 1 : 2).ThenBy(d => d.star).ToList(); var stats = new RunState(Data, c, 0, 1); int n = 0;
             var t = Scroll(p, "cards", 1140, 225, 715, 800, (list.Count + 2) / 3 * 300 + 10);
             foreach (var d in list) { CardButton(t, 15 + n % 3 * 235, 10 + n / 3 * 300, d, stats, "", null); n++; }
         }

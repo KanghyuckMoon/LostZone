@@ -8,7 +8,6 @@ namespace LostZone.Core
     {
         public int gold, exp, orbs;
         public List<EquipDef> equips = new List<EquipDef>();
-        public List<CardDef> cardChoices = new List<CardDef>();
         public int[] mats = new int[Mats.Count];
         public int notes, crystals;
         /// <summary>설계도의 장비 id. 없으면 null.</summary>
@@ -18,6 +17,9 @@ namespace LostZone.Core
         /// <summary>모듈 id. 없으면 null.</summary>
         public string module;
     }
+
+    /// <summary>전투 후 카드 상점의 진열 카드. 동결하면 다음 상점에도 남는다.</summary>
+    public class ShopOffer { public CardDef card; public bool frozen; }
 
     public class ShopItem
     {
@@ -41,14 +43,25 @@ namespace LostZone.Core
         public readonly List<CardInstance> deck = new List<CardInstance>(), waiting = new List<CardInstance>();
         public readonly List<EquipDef> loot = new List<EquipDef>();
         public readonly EquipDef[] equipped = new EquipDef[6];
-        public int gold, exp, orbs, howls, missingHp, battlesWon, crystals;
+        public int gold, exp, orbs, missingHp, battlesWon, crystals;
+        /// <summary>사상 효과의 누적 수치. 폭력은 울음, 신앙은 기도. 필살기를 쓰면 모두 소모한다. 상한은 없다.</summary>
+        public int howls, prayers;
+        /// <summary>이번 판에 낸 울음과 기도의 총수(기록용, 소모되지 않는다)</summary>
+        public int totalStack;
+        /// <summary>필살기 게이지. 스테이지는 가득 찬 상태로 시작하고, 전투를 마칠 때마다 1씩 찬다.</summary>
+        public int gauge, ultsUsed;
+        public readonly Creed creed;
+        public readonly CharacterDef who;
+        /// <summary>전투 후 카드 상점: 등급(1~6), 등급 올리기 할인, 진열</summary>
+        public int shopTier = 1, shopDiscount;
+        public readonly List<ShopOffer> offers = new List<ShopOffer>();
         /// <summary>이 스테이지의 보스를 처음 잡는 판인가. 첫 처치 크리스탈은 한 번만 준다.</summary>
         public bool firstBoss;
         /// <summary>탈출해야 거점으로 가져가는 재료, 연구 자료, 설계도</summary>
         public readonly int[] mats = new int[Mats.Count];
         public int notes;
         public readonly List<string> blueprints = new List<string>();
-        /// <summary>거점 시설 효과: 남은 보상 다시 뽑기, 전투 승리 후 카드 내구도 회복</summary>
+        /// <summary>거점 시설 효과: 카드 상점 무료 다시 뽑기, 전투 승리 후 카드 내구도 회복</summary>
         public int rerolls, mend;
         readonly HashSet<string> owned = new HashSet<string>();
         public bool finished;
@@ -69,8 +82,9 @@ namespace LostZone.Core
             data = d; character = c; stage = stageIndex; rng = new Rng(seed);
             for (int i = 0; i < 6; i++) if (!string.IsNullOrEmpty(c.equipped[i])) equipped[i] = d.Equip(c.equipped[i]);
             naked = equipped.All(e => e == null);
-            cards = d.CardsFor(c.id);
-            foreach (var id in MetaState.DeckOf(d, c)) deck.Add(new CardInstance(cards.Find(x => x.id == id)));
+            who = d.CharacterOr(c.id); creed = who.creed; gauge = d.tuning.ultGauge;
+            cards = d.CardsFor(c.id, Relations.SharedPartners(d, meta, c));
+            foreach (var id in MetaState.DeckOf(d, c)) { var def = cards.Find(x => x.id == id) ?? d.cards.Find(x => x.id == id); if (def != null) deck.Add(new CardInstance(def)); }
             map = MapState.Generate(T, rng);
             foreach (var n in map.nodes) if (MapState.Fights(n)) n.enemy = PickEnemy(n.tier); else if (n.type == NodeType.Boss) n.enemy = BossOf(d, stage);
             owned.UnionWith(meta != null ? meta.OwnedBlueprints : d.tuning.startingEquips);
@@ -170,14 +184,71 @@ namespace LostZone.Core
             return true;
         }
 
-        /// <summary>살아 있는 모든 고유 카드를 영구 강화한다. 다른 울음을 다시 부르지 않는다.</summary>
-        public void Howl(IEnumerable<CardInstance> field)
+        // ---------- 사상 효과와 필살기 ----------
+        public int Stack { get { return creed == Creed.Faith ? prayers : howls; } }
+        public string StackName { get { return Names.Stack(creed); } }
+        /// <summary>이벤트 등에서 누적 수치를 직접 더한다(카드 강화 없이).</summary>
+        public void AddStack(int n) { if (creed == Creed.Faith) prayers += n; else howls += n; totalStack += n; }
+        public bool UltReady { get { return gauge >= T.ultGauge && Stack > 0; } }
+        /// <summary>필살기 위력: 소모할 누적 수치 / ultPerK (최소 1)</summary>
+        public int UltPower { get { return Math.Max(1, Stack / Math.Max(1, T.ultPerK)); } }
+        /// <summary>필살기를 쓴다. 게이지와 누적 수치를 모두 소모하고 위력을 돌려준다.</summary>
+        public int UseUltimate()
         {
-            howls++;
-            var targets = T.howlAffectsWholeDeck || field == null ? AllCards : field;
-            foreach (var c in targets)
-                if (c != null && c.Alive && c.def.unique) { c.permPower += T.howlPower; c.permDurability += T.howlDurability; }
+            int k = UltPower; gauge = 0; howls = prayers = 0; ultsUsed++;
+            return k;
         }
+        /// <summary>전투를 하나 마쳤다: 게이지가 차고 상점 등급 올리기가 싸진다.</summary>
+        public void BattleDone()
+        {
+            gauge = Math.Min(T.ultGauge, gauge + 1);
+            shopDiscount += T.shop.discount;
+        }
+
+        // ---------- 전투 후 카드 상점 ----------
+        public int OfferCount { get { var o = T.shop.offers; return o[Math.Min(o.Length - 1, Math.Max(0, shopTier - 1))]; } }
+        public int UpgradeCost { get { var u = T.shop.upgrade; return shopTier > u.Length ? 0 : Math.Max(0, u[shopTier - 1] - shopDiscount); } }
+        public bool CanUpgradeShop { get { return shopTier <= T.shop.upgrade.Length && gold >= UpgradeCost; } }
+        /// <summary>상점 등급 이하의 카드. 공용, 이 사상의 사상 카드, 쓸 수 있는 고유 카드.</summary>
+        public List<CardDef> ShopPool { get { return cards.Where(c => c.star <= shopTier).ToList(); } }
+        CardDef RollOffer() { var p = ShopPool; return p.Count > 0 ? rng.Pick(p) : null; }
+        /// <summary>상점에 들어온다. 동결한 카드는 남기고(동결을 푼다) 나머지 자리를 새로 채운다.</summary>
+        public void OpenShop()
+        {
+            offers.RemoveAll(o => !o.frozen);
+            foreach (var o in offers) o.frozen = false;
+            while (offers.Count < OfferCount) { var c = RollOffer(); if (c == null) break; offers.Add(new ShopOffer { card = c }); }
+        }
+        /// <summary>동결하지 않은 진열을 새로 뽑는다. 거점의 무료 다시 뽑기가 있으면 먼저 쓴다.</summary>
+        public bool RerollShop()
+        {
+            if (rerolls <= 0 && gold < T.shop.reroll) return false;
+            if (rerolls > 0) rerolls--; else gold -= T.shop.reroll;
+            offers.RemoveAll(o => !o.frozen);
+            while (offers.Count < OfferCount) { var c = RollOffer(); if (c == null) break; offers.Add(new ShopOffer { card = c }); }
+            return true;
+        }
+        public bool UpgradeShop()
+        {
+            if (!CanUpgradeShop) return false;
+            gold -= UpgradeCost; shopTier++; shopDiscount = 0;
+            while (offers.Count < OfferCount) { var c = RollOffer(); if (c == null) break; offers.Add(new ShopOffer { card = c }); }
+            return true;
+        }
+        public bool BuyOffer(ShopOffer o)
+        {
+            if (o == null || !offers.Contains(o) || gold < T.shop.buy) return false;
+            gold -= T.shop.buy; offers.Remove(o); AddCard(o.card);
+            return true;
+        }
+        /// <summary>덱(대기 포함)의 카드를 판다. 마지막 한 장은 팔 수 없다.</summary>
+        public bool SellCard(CardInstance c)
+        {
+            if (c == null || AllCards.Count() <= 1 || !(deck.Remove(c) || waiting.Remove(c))) return false;
+            gold += T.shop.sell; FillDeck(); Recalc();
+            return true;
+        }
+        public void ToggleFreeze(ShopOffer o) { if (o != null) o.frozen = !o.frozen; }
 
         // ---------- 보상 ----------
         public int RollStar(int[] weights)
@@ -189,10 +260,10 @@ namespace LostZone.Core
         public CardDef RollCard(int[] weights, ICollection<CardDef> exclude = null)
         {
             int star = RollStar(weights);
-            bool unique = rng.Chance(T.uniqueCardChance);
+            bool own = rng.Chance(T.uniqueCardChance);
             // 해당 성급이 없으면(공용 6성 등) 소속, 성급 순으로 조건을 푼다.
             var pool = cards.Where(c => !c.starter && (exclude == null || !exclude.Contains(c))).ToList();
-            var p = pool.Where(c => c.star == star && c.unique == unique).ToList();
+            var p = pool.Where(c => c.star == star && c.Own == own).ToList();
             if (p.Count == 0) p = pool.Where(c => c.star == star).ToList();
             if (p.Count == 0) p = pool;
             return rng.Pick(p);
@@ -230,7 +301,7 @@ namespace LostZone.Core
         {
             var r = T.Reward(tier);
             if (tier == EnemyTier.Boss) return BossReward(enemy ?? BossOf(data, stage));
-            var o = new Reward { gold = rng.Range(r.goldMin, r.goldMax), exp = r.exp, orbs = rng.Range(r.orbMin, r.orbMax), cardChoices = tier == EnemyTier.Boss ? new List<CardDef>() : RollCards(r.cardStar, T.rewardChoices) };
+            var o = new Reward { gold = rng.Range(r.goldMin, r.goldMax), exp = r.exp, orbs = rng.Range(r.orbMin, r.orbMax) }; // 카드는 보상으로 주지 않는다. 전투 후 카드 상점에서 산다.
             for (int i = 0; i < r.equipCount; i++) if (rng.Chance(r.equipChance)) o.equips.Add(Prefixed(RollEquip(r.equipStar, tier == EnemyTier.Despair)));
             // 재료 랭크도 스테이지를 따른다: 장비 드롭 랭크 2마다 한 랭크씩 올라간다. 6랭크(군주의 파편)는 6랭크 장비가 나오는 곳에서만.
             int gi = tier == EnemyTier.Weak ? 0 : tier == EnemyTier.Danger ? 1 : tier == EnemyTier.Despair ? 2 : -1;
@@ -273,13 +344,6 @@ namespace LostZone.Core
         public readonly List<string> gifts = new List<string>();
         /// <summary>이번 판에 얻은 모듈</summary>
         public readonly List<string> modules = new List<string>();
-        /// <summary>보상 카드를 다시 뽑는다. 횟수는 거점 연구로 늘린다.</summary>
-        public bool Reroll(Reward r, EnemyTier tier)
-        {
-            if (rerolls <= 0 || r.cardChoices.Count == 0) return false;
-            rerolls--; r.cardChoices = RollCards(T.Reward(tier).cardStar, T.rewardChoices);
-            return true;
-        }
 
         public List<ShopItem> RollShop()
         {
@@ -351,7 +415,7 @@ namespace LostZone.Core
         public void Sweep()
         {
             foreach (var t in new[] { EnemyTier.Weak, EnemyTier.Weak, EnemyTier.Weak, EnemyTier.Danger, EnemyTier.Danger })
-            { var w = RollReward(t, PickEnemy(t)); w.cardChoices.Clear(); Grant(w); battlesWon++; }
+            { var w = RollReward(t, PickEnemy(t)); Grant(w); battlesWon++; }
             firstBoss = false; Grant(RollReward(BossOf(data, stage))); battlesWon++;
         }
 

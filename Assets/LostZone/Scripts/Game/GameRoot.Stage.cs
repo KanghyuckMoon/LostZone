@@ -162,16 +162,16 @@ namespace LostZone.Game
         }
 
         // ---------- 전투 보상 ----------
-        class LootState { public Reward r; public EnemyTier tier; public bool crystals, gold, orbs, mats, notes, blueprint, cardDone; public List<EquipDef> equips; }
+        class LootState { public Reward r; public EnemyTier tier; public bool crystals, gold, orbs, mats, notes, blueprint; public List<EquipDef> equips; }
 
         void ShowReward(EnemyDef enemy)
         {
             var r = Run.RollReward(enemy);
             Run.exp += r.exp; // 경험치만 자동. 나머지는 직접 집는다.
-            ShowLoot(new LootState { r = r, tier = enemy.tier, crystals = r.crystals > 0, gold = r.gold > 0, orbs = r.orbs > 0, mats = Mats.Total(r.mats) > 0, notes = r.notes > 0, blueprint = r.blueprint != null, cardDone = r.cardChoices.Count == 0, equips = r.equips.ToList() });
+            ShowLoot(new LootState { r = r, tier = enemy.tier, crystals = r.crystals > 0, gold = r.gold > 0, orbs = r.orbs > 0, mats = Mats.Total(r.mats) > 0, notes = r.notes > 0, blueprint = r.blueprint != null, equips = r.equips.ToList() });
         }
 
-        /// <summary>전리품 목록. 항목을 누르면 집고, 카드는 선택 화면으로 들어간다.</summary>
+        /// <summary>전리품 목록. 항목을 누르면 집는다. 카드는 전리품이 아니라 다음 화면의 카드 상점에서 산다.</summary>
         void ShowLoot(LootState s)
         {
             loot = s;
@@ -181,7 +181,7 @@ namespace LostZone.Game
             Ui.Round(p, 660, 100, 600, 80, Ui.Hex(0x8a5a2a));
             Ui.Label(p, 660, 100, 600, 80, "전리품", 40, null, TextAnchor.MiddleCenter, true);
             Ui.Label(p, 580, 190, 760, 40, Names.Tier(s.tier) + " 처치   경험치 +" + s.r.exp, 22, Ui.Dim, TextAnchor.MiddleCenter);
-            int rows = (s.crystals ? 1 : 0) + (s.gold ? 1 : 0) + (s.orbs ? 1 : 0) + (s.mats ? 1 : 0) + (s.notes ? 1 : 0) + (s.blueprint ? 1 : 0) + s.equips.Count + (s.cardDone ? 0 : 1);
+            int rows = (s.crystals ? 1 : 0) + (s.gold ? 1 : 0) + (s.orbs ? 1 : 0) + (s.mats ? 1 : 0) + (s.notes ? 1 : 0) + (s.blueprint ? 1 : 0) + s.equips.Count;
             float y = 5, step = 98, h = step - 10; var t = Scroll(p, "reward", 590, 240, 740, 595, rows * step);
             void Row(string id, Color icon, bool disc, string text, Action take)
             {
@@ -201,13 +201,12 @@ namespace LostZone.Game
                 var e = e0;
                 Row("equip", Ui.Hex(0x9aa3b5), false, Ui.Rank(e.star) + " <b>" + e.name + "</b>   " + Ui.Tag(Ui.Dim, Names.Slots[(int)e.slot]) + "\n<size=17>" + e.Describe().Replace("\n", "   ") + "</size>", () => { Run.loot.Add(e); s.equips.Remove(e); ShowLoot(s); });
             }
-            if (!s.cardDone) Row("card", Ui.Accent, false, "덱에 추가할 카드 선택", () => ShowCardPick(s));
-            bool items = rows > (s.cardDone ? 0 : 1), left = rows > 0;
+            bool items = rows > 0, left = rows > 0;
             if (items) Ui.Button(p, 1430, 650, 400, 90, "모두 챙긴다", () => { foreach (var k in new[] { "crystal", "gold", "orb", "mats", "notes", "blueprint" }) TakeLoot(s, k); Run.loot.AddRange(s.equips); s.equips.Clear(); ShowLoot(s); }, Ui.Primary, true, 28).name = "Take all";
             if (!left) Ui.Label(p, 600, 245, 720, 100, "모두 챙겼다.", 26, Ui.Dim, TextAnchor.MiddleCenter);
-            Ui.Button(p, 1430, 760, 400, 90, s.tier == EnemyTier.Boss ? (left ? "두고 탈출한다" : "탈출한다") : left ? "남은 것을 두고 간다" : "계속 간다", () =>
+            Ui.Button(p, 1430, 760, 400, 90, s.tier == EnemyTier.Boss ? (left ? "두고 탈출한다" : "탈출한다") : left ? "두고 카드 상점으로" : "카드 상점으로", () =>
             {
-                if (s.tier == EnemyTier.Boss) FinishRun(true, true, "보스를 쓰러뜨렸다"); else ShowMap("전투에서 이겼다.");
+                if (s.tier == EnemyTier.Boss) FinishRun(true, true, "보스를 쓰러뜨렸다"); else ShowCardShop();
             }, left ? Ui.PanelHi : Ui.Primary, true, 28).name = "Proceed";
         }
 
@@ -224,23 +223,41 @@ namespace LostZone.Game
             }
         }
 
-        void ShowCardPick(LootState s)
+        // ---------- 전투 후 카드 상점 ----------
+        CardInstance sellPick;
+        /// <summary>전투가 끝날 때마다 들른다. 그 판의 골드로 카드를 사고, 팔고, 다시 뽑고, 상점 등급을 올린다. 동결한 카드는 다음 상점에도 남는다.</summary>
+        public void ShowCardShop() { sellPick = null; Run.OpenShop(); DrawCardShop(""); }
+        void DrawCardShop(string msg)
         {
-            var p = NewScreen("CardPick");
-            TopBar(p, "카드 선택", false);
-            Ui.Label(p, 160, 170, 1600, 70, "카드 한 장을 고른다", 40, null, TextAnchor.MiddleCenter, true);
-            Ui.Label(p, 160, 240, 1600, 50, Run.Usable.Count() < Run.T.deckMax ? "바로 덱에 들어가 다음 전투부터 쓸 수 있다" : "덱이 가득 찼다. 자리가 나면 자동으로 들어간다", 22, Ui.Dim, TextAnchor.MiddleCenter);
-            var l = s.r.cardChoices; float x0 = 960 - (l.Count * 300 - 80) / 2f;
+            var p = NewScreen("CardShop");
+            TopBar(p, "카드 상점", false);
+            var t = Run.T.shop;
+            Ui.Round(p, 60, 96, 1800, 84, Ui.Panel);
+            Ui.Label(p, 90, 96, 560, 84, "상점 등급 " + Ui.Tag(Ui.Gold, Run.shopTier + "/" + (t.upgrade.Length + 1)) + "  <size=19>" + Ui.Tag(Ui.Dim, Run.shopTier + "성 이하 카드가 나온다") + "</size>", 28, null, TextAnchor.MiddleLeft, true);
+            bool top = Run.shopTier > t.upgrade.Length;
+            Ui.Button(p, 660, 108, 420, 60, top ? "최고 등급" : "등급 올리기 (골드 " + Run.UpgradeCost + ")", () => { Run.UpgradeShop(); DrawCardShop("상점 등급 " + Run.shopTier + " 달성"); }, Ui.Hex(0x7a5a2a), !top && Run.CanUpgradeShop, 24).name = "Shop upgrade";
+            string re = Run.rerolls > 0 ? "다시 뽑기 (무료 " + Run.rerolls + "회)" : "다시 뽑기 (골드 " + t.reroll + ")";
+            Ui.Button(p, 1100, 108, 380, 60, re, () => { Run.RerollShop(); DrawCardShop(""); }, Ui.Hex(0x5a4a8a), Run.rerolls > 0 || Run.gold >= t.reroll, 24).name = "Shop reroll";
+            Ui.Label(p, 1500, 96, 340, 84, "<size=18>" + Ui.Tag(Ui.Dim, "등급 올리기는 전투를 마칠 때마다 " + t.discount + "골드씩 싸진다") + "</size>", 18, null, TextAnchor.MiddleLeft);
+            if (msg != "") Ui.Label(p, 60, 182, 1800, 36, msg, 22, Ui.Good, TextAnchor.MiddleCenter);
+
+            // 진열: 카드 + 구매 + 동결
+            var l = Run.offers; float x0 = 960 - (l.Count * 280 - 40) / 2f;
             for (int i = 0; i < l.Count; i++)
             {
-                var c = l[i]; float x = x0 + i * 300;
-                Action pick = () => { Run.AddCard(c); s.cardDone = true; ShowLoot(s); };
-                Ui.Card(p, x, 350, Ui.Preview(c, Run)).gameObject.AddComponent<SlotCard>().onClick = pick; // 카드 자체를 눌러도 된다
-                Ui.Button(p, x, 645, Ui.CardW, 60, "선택", pick, Ui.Primary);
+                var o = l[i]; float x = x0 + i * 280;
+                Ui.Card(p, x, 225, Ui.Preview(o.card, Run), false, o.frozen);
+                if (o.frozen) Ui.Label(p, x, 200, Ui.CardW, 26, Ui.Tag(Ui.Accent, "동결됨"), 20, null, TextAnchor.MiddleCenter, true);
+                Ui.Button(p, x, 520, Ui.CardW, 56, "구매 (골드 " + t.buy + ")", () => { if (Run.BuyOffer(o)) DrawCardShop("샀다: " + o.card.name); }, Ui.Primary, Run.gold >= t.buy, 22).name = "Shop buy";
+                Ui.Button(p, x, 582, Ui.CardW, 46, o.frozen ? "동결 풀기" : "동결", () => { Run.ToggleFreeze(o); DrawCardShop(""); }, o.frozen ? Ui.Accent : Ui.PanelHi, true, 20).name = "Shop freeze";
             }
-            if (Run.rerolls > 0) Ui.Button(p, 660, 725, 600, 62, "다시 뽑기 (남은 횟수 " + Run.rerolls + ")", () => { Run.Reroll(s.r, s.tier); ShowCardPick(s); }, Ui.Hex(0x7a5a9a)).name = "Reroll";
-            Ui.Button(p, 660, 800, 290, 70, "뒤로", () => ShowLoot(s));
-            Ui.Button(p, 970, 800, 290, 70, "카드 넘기기", () => { s.cardDone = true; ShowLoot(s); });
+            if (l.Count == 0) Ui.Label(p, 60, 300, 1800, 60, "진열된 카드가 없다", 26, Ui.Dim, TextAnchor.MiddleCenter);
+
+            // 판매: 덱에서 고른 뒤 판다
+            Ui.Label(p, 60, 640, 1200, 40, "덱 " + Run.Usable.Count() + "/" + Run.T.deckMax + (Run.waiting.Count > 0 ? ", 대기 " + Run.waiting.Count : "") + "   <size=19>" + Ui.Tag(Ui.Dim, "카드를 고른 뒤 팔면 골드 " + t.sell + "를 받는다") + "</size>", 24);
+            CardList(p, 60, 685, Run.AllCards.ToList(), c => { sellPick = c; DrawCardShop("팔 카드: " + c.def.name); }, 560, 370, "shopdeck");
+            Ui.Button(p, 1260, 700, 600, 80, sellPick == null ? "팔 카드를 고른다" : "판매: " + sellPick.def.name + " (+" + t.sell + ")", () => { var c = sellPick; sellPick = null; if (Run.SellCard(c)) DrawCardShop("팔았다: " + c.def.name); else DrawCardShop("마지막 카드는 팔 수 없다."); }, Ui.Hex(0x9a4a32), sellPick != null, 24).name = "Shop sell";
+            Ui.Button(p, 1460, 950, 400, 90, "떠난다", () => ShowMap("카드 상점을 떠났다."), Ui.Primary, true, 28).name = "Shop leave";
         }
 
         // ---------- 화톳불 ----------

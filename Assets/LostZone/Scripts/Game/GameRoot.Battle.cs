@@ -73,7 +73,23 @@ namespace LostZone.Game
             Wipe(hpLayer);
             HpOver(0, Run.character.name + "  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[0]) + "</size>", Ui.Hex(0x2f9a60), Mathf.Max(0, mine), Run.MaxHp);
             HpOver(1, Fight.enemy.name + "  <size=17>" + Ui.Tag(Ui.Bad, Names.Tier(Fight.enemy.tier)) + "</size>  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[1]) + "</size>", Ui.Hex(0xb83a3a), enemy, Fight.enemyMaxHp);
-            Ui.Label(hpLayer, 40, 320, 400, 290, Fight.turn + "번째 턴\n" + Ui.Tag(Ui.Good, "누적 울음 " + Run.howls) + "\n뽑기 더미 " + Fight.PileCount + "장", 24);
+            Ui.Label(hpLayer, 40, 300, 420, 190, Fight.turn + "번째 턴\n" + Ui.Tag(Ui.Good, "누적 " + Run.StackName + " " + Run.Stack) + "\n" + GaugeText() + "\n뽑기 더미 " + Fight.PileCount + "장", 24);
+        }
+
+        string GaugeText()
+        {
+            if (Fight != null && Fight.ultimate) return Ui.Tag(Ui.Gold, "필살기 발동 중 (위력 " + Fight.ultK + ")");
+            return "필살기 게이지 " + Run.gauge + "/" + Run.T.ultGauge;
+        }
+
+        /// <summary>전투 시작 전 필살기 버튼: 게이지가 차고 누적 수치가 있을 때만 누를 수 있다.</summary>
+        void UltimateButton(Transform p)
+        {
+            var w = Run.who; bool can = Fight.CanUltimate;
+            string head = Fight.ultimate ? "필살기 " + w.ultName + " 준비됨 (위력 " + Fight.ultK + ")" : "필살기 " + w.ultName + (can ? " (누적 " + Run.StackName + " " + Run.Stack + " 소모, 위력 " + Run.UltPower + ")" : "");
+            string body = Fight.ultimate ? w.UltDescribe(Fight.ultK) : can ? w.UltDescribe(Run.UltPower) : Run.gauge < Run.T.ultGauge ? "게이지 " + Run.gauge + "/" + Run.T.ultGauge + ": 전투를 마칠 때마다 1 찬다" : "누적 " + Run.StackName + "이 없다";
+            var bt = Ui.Button(p, 30, 500, 470, 140, "<b>" + head + "</b>\n<size=17>" + body + "</size>", () => { if (Fight.UseUltimate()) ShowPrep(); }, Fight.ultimate ? Ui.Hex(0x8a6a1a) : can ? Ui.Hex(0x7a3fb0) : Ui.Panel, can || Fight.ultimate, 20);
+            bt.name = "Ultimate"; if (Fight.ultimate) bt.interactable = true;
         }
 
         /// <summary>캐릭터 머리 바로 위의 이름과 체력바.</summary>
@@ -116,6 +132,7 @@ namespace LostZone.Game
             Ui.Button(p, 250, 958, 430, 70, Fight.mulliganAvailable ? "고른 카드 교체 (" + mulligan.Count + "/" + max + ")" : "교체할 수 없음", DoMulligan, null, Fight.mulliganAvailable && mulligan.Count > 0, 26);
             Ui.Label(p, 250, 1032, 900, 36, Fight.mulliganAvailable ? "카드를 누르면 교체 대상으로 고른다. 교체는 한 번뿐이다." : Fight.PileCount == 0 ? "뽑기 더미가 비어 있어 배치만 바꿀 수 있다." : "교체를 이미 사용했다.", 19, Ui.Dim);
             Ui.Button(p, 700, 958, 200, 70, "규칙", ShowRules);
+            if (Fight.turn == 1) UltimateButton(p);
             Ui.Button(p, 1210, 958, 460, 100, "전투 시작", BeginFight, Ui.Hex(0x9a4a32), true, 34);
         }
 
@@ -227,8 +244,9 @@ namespace LostZone.Game
                     else if (e.type == EventType.Blocked) { Act(e.targetSide, Pose.Guard); Float(e.targetSide, e.targetSlot, "막음", Ui.Gold); }
                     else if (e.type == EventType.Reborn) Float(e.targetSide, e.targetSlot, "환생", Ui.Good);
                 }
-                if (e.type == EventType.Howl) Float(0, e.slot, "울음!", Ui.Good);
-                yield return Wait(e.type == EventType.TurnStart || e.type == EventType.Skip ? 0.6f : e.type == EventType.BodyHit || e.type == EventType.Destroyed ? 0.55f : e.type == EventType.CardHit || e.type == EventType.Blocked ? 0.4f : 0.4f);
+                if (e.type == EventType.Howl && e.slot >= 0) Float(0, e.slot, "울음 x" + e.amount, Ui.Good);
+                if (e.type == EventType.Pray) { if (e.slot >= 0) Float(0, e.slot, "기도", Ui.Gold); Float(1, e.targetSlot, "-" + e.amount, Ui.Gold); }
+                yield return Wait(e.type == EventType.Pray ? 0.25f : e.type == EventType.Ultimate ? 0.9f : e.type == EventType.TurnStart || e.type == EventType.Skip ? 0.6f : e.type == EventType.BodyHit || e.type == EventType.Destroyed ? 0.55f : e.type == EventType.CardHit || e.type == EventType.Blocked ? 0.4f : 0.4f);
             }
             if (aim != null) { Destroy(aim.gameObject); aim = null; }
             if (events.Count > 0) DrawState(events[events.Count - 1]);
@@ -285,16 +303,16 @@ namespace LostZone.Game
                 }
                 case "Prep": Autoplayer.Prepare(Fight, Run.rng); BeginFight(); return;
                 case "Battle": if (!Replaying) AfterFight(); return;
-                case "Reward": case "CardPick":
+                case "Reward":
                 {
                     var s = loot; if (s == null) { ShowMap(""); return; }
                     foreach (var k in new[] { "crystal", "gold", "orb", "mats", "notes", "blueprint" }) TakeLoot(s, k);
                     Run.loot.AddRange(s.equips); s.equips.Clear();
-                    if (!s.cardDone && s.r.cardChoices.Count > 0) Run.AddCard(Autoplayer.BestCard(s.r.cardChoices));
-                    s.cardDone = true; Autoplayer.EquipBest(Run); loot = null;
-                    if (s.tier == EnemyTier.Boss) FinishRun(true, true, "보스를 쓰러뜨렸다"); else ShowMap("AUTO: 전리품을 모두 챙겼다.");
+                    Autoplayer.EquipBest(Run); loot = null;
+                    if (s.tier == EnemyTier.Boss) FinishRun(true, true, "보스를 쓰러뜨렸다"); else ShowCardShop();
                     return;
                 }
+                case "CardShop": Autoplayer.Shop(Run); ShowMap("AUTO: 카드 상점을 들렀다."); return;
                 case "Camp": Run.Rest(); ShowMap("AUTO: 화톳불에서 쉬었다."); return;
                 case "Altar": { var c = Run.Usable.OrderByDescending(x => x.def.star).First(); Run.UseAltar(c); ShowMap("AUTO: 강화 완료 " + c.def.name); return; }
                 case "Event":
@@ -330,7 +348,9 @@ namespace LostZone.Game
                 case EventType.BodyHit: battleLog.Add("   " + (e.targetSide == 0 ? Ui.Tag(Ui.Bad, "아군 본체 -" + e.amount) : "적 본체 -" + e.amount)); break;
                 case EventType.CardHit: break;
                 case EventType.Blocked: case EventType.Destroyed: case EventType.Reborn: battleLog.Add("   " + Who(e.targetSide, e.targetSlot) + " " + e.text); break;
-                case EventType.Howl: battleLog.Add("   " + Ui.Tag(Ui.Good, "야수 울음 (누적 " + e.amount + ")")); break;
+                case EventType.Howl: battleLog.Add("   " + Who(0, e.slot) + " " + Ui.Tag(Ui.Good, "울음 " + e.amount + "회 (누적 " + e.howls + ")")); break;
+                case EventType.Pray: battleLog.Add("   " + Ui.Tag(Ui.Gold, "기도") + " > " + Who(1, e.targetSlot) + " (" + e.amount + ", 누적 " + e.howls + ")"); break;
+                case EventType.Ultimate: battleLog.Add(Ui.Tag(Ui.Gold, e.text)); break;
                 case EventType.TurnStart: battleLog.Add(Ui.Tag(Ui.Gold, e.text)); break;
                 default: battleLog.Add("   " + (e.slot >= 0 ? Who(e.side, e.slot) + " " : "") + e.text); break;
             }
