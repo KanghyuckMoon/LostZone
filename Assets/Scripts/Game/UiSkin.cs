@@ -54,6 +54,7 @@ namespace LostZone.Game
         public GameObject button;
         [Tooltip("CardView가 붙은 카드 한 장")] public GameObject card;
         [Tooltip("전투 준비, 전투 화면의 HUD 한 벌 (BattleHudView)")] public GameObject battleHud;
+        [Tooltip("카드가 없는 자리에 보이는 빈 슬롯 한 칸. BattleHud의 슬롯 12칸이 이 프리팹을 쓴다")] public GameObject emptySlot;
         [Tooltip("스테이지 화면 위쪽 막대 (RunTopBarView)")] public GameObject runTopBar;
 
         [Header("전투 연출 프리팹")]

@@ -69,6 +69,14 @@ namespace LostZone.Game
             if (onClick != null) ultimate.onClick.AddListener(() => onClick());
         }
 
+        /// <summary>빈 슬롯 한 칸의 기본 모양(카드 크기). 에디터가 EmptySlot 프리팹을 구울 때 쓴다.</summary>
+        public static GameObject BuildEmptySlot(Transform parent, string name = "EmptySlot", float x = 0, float y = 0)
+        {
+            var slot = Ui.Box(parent, x, y, Ui.CardW, Ui.CardH, new Color(.08f, .08f, .09f, .72f), name);
+            Ui.Label(slot.transform, 0, 0, Ui.CardW, Ui.CardH, "빈 슬롯\n<size=16>맞으면 본체 피해</size>", 20, Ui.Dim, TextAnchor.MiddleCenter).name = "Label";
+            return slot.gameObject;
+        }
+
         /// <summary>기본 HUD 모양(1920x1080 좌표). 에디터가 BattleHud 프리팹을 구울 때 쓴다.</summary>
         public static BattleHudView Build(Transform parent)
         {
@@ -79,9 +87,9 @@ namespace LostZone.Game
             for (int i = 0; i < 12; i++)
             {
                 bool mine = i < 6; float x = 250 + (i % 6) * 240, y = mine ? 662 : 12;
-                var slot = Ui.Box(slotLayer, x, y, Ui.CardW, Ui.CardH, new Color(.08f, .08f, .09f, .72f), (mine ? "MySlot " : "EnemySlot ") + (i % 6));
-                Ui.Label(slot.transform, 0, 0, Ui.CardW, Ui.CardH, "빈 슬롯\n<size=16>맞으면 본체 피해</size>", 20, Ui.Dim, TextAnchor.MiddleCenter).name = "Label";
-                v.slots[i] = slot.gameObject;
+                string name = (mine ? "MySlot " : "EnemySlot ") + (i % 6);
+                v.slots[i] = Ui.S.emptySlot != null ? Ui.Place(Ui.S.emptySlot, slotLayer, name, x, y, Ui.CardW, Ui.CardH).gameObject : BuildEmptySlot(slotLayer, name, x, y);
+                v.slots[i].name = name;
             }
             // 체력
             v.playerHp = HpBarView.Build(root, "PlayerHp", 430, 347, Ui.Hex(0x2f9a60));

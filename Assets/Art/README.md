@@ -36,6 +36,7 @@
 | --- | --- | --- | --- |
 | `UI/Card` | `CardView` | 이름, 별, 키워드, 설명, 위력, 내구도 글자. 테두리 색(상태), 바탕 스프라이트(종류) | 배치, 글꼴, 글자 크기와 색, 종류별 바탕 스프라이트(`violenceSprite` 등)와 색, 상태별 테두리 색, 수치 색(`number`, `raised`, `hurt`) |
 | `UI/BattleHud` | `BattleHudView` | 체력 숫자와 채움, 턴 정보, 안내문, 키워드 도움말, 기록, 필살기 글자와 상태 색, 빈 슬롯 켜기 | 모든 요소의 자리와 모양. 필살기 상태 색(`ultimateReady`, `ultimateCan`, `ultimateOff`), 기록 줄 수 |
+| `UI/EmptySlot` | | (켜고 끄기만) | 카드가 없는 자리의 빈 슬롯 한 칸. BattleHud의 `Slots` 12칸이 모두 이 프리팹이라 한 번 고치면 12칸에 반영된다 |
 | `UI/BattleHud`의 `PlayerHp`, `EnemyHp` | `HpBarView` | 이름, 체력 숫자, `Fill`의 채움 비율 | 이름 띠, 바 배경, 채움 색, 숫자 형식(`valueFormat`) |
 | `UI/RunTopBar` | `RunTopBarView` | 제목, 본체 체력, 재화 글자, 버튼 동작, 긴급 탈출 보이기 | 버튼과 글자 배치, 배경 |
 | `UI/Button` | | 글자, 동작 | 기본 버튼 모양 |

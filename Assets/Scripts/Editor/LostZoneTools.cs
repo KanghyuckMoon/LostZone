@@ -136,7 +136,9 @@ namespace LostZone.EditorTools
                 if (skin.button == null) skin.button = Bake(ArtDir + "/Prefabs/UI/Button.prefab", () => { var g = Ui.Rect(bake, "Button", 0, 0, 240, 70).gameObject; Ui.BuildButton(g); return g; });
                 if (skin.card == null) skin.card = Bake(ArtDir + "/Prefabs/UI/Card.prefab", () => CardView.Build(Ui.Rect(bake, "Card", 0, 0, Ui.CardW, Ui.CardH).gameObject).gameObject);
                 if (skin.card != null && skin.card.GetComponent<CardView>().lookVersion == 0) ResetCardLook(skin); // 예전 카드 프리팹을 한 번만 옮겨 온다
+                if (skin.emptySlot == null) skin.emptySlot = Bake(ArtDir + "/Prefabs/UI/EmptySlot.prefab", () => BattleHudView.BuildEmptySlot(bake));
                 if (skin.battleHud == null) skin.battleHud = Bake(ArtDir + "/Prefabs/UI/BattleHud.prefab", () => BattleHudView.Build(bake).gameObject);
+                LinkHudSlots(skin);
                 if (skin.runTopBar == null) skin.runTopBar = Bake(ArtDir + "/Prefabs/UI/RunTopBar.prefab", () => RunTopBarView.Build(bake).gameObject);
                 if (skin.floatText == null) skin.floatText = Bake(ArtDir + "/Prefabs/Effects/FloatText.prefab", () =>
                 {
@@ -181,6 +183,30 @@ namespace LostZone.EditorTools
             var prefab = PrefabUtility.SaveAsPrefabAsset(g, path);
             Object.DestroyImmediate(g);
             return prefab;
+        }
+
+        /// <summary>BattleHud의 빈 슬롯 12칸을 EmptySlot 프리팹 인스턴스로 바꾼다(아직 아닐 때만). 자리와 이름은 그대로 둔다.</summary>
+        static void LinkHudSlots(UiSkin skin)
+        {
+            if (skin.battleHud == null || skin.emptySlot == null) return;
+            string path = AssetDatabase.GetAssetPath(skin.battleHud);
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var hud = root.GetComponent<BattleHudView>(); bool changed = false;
+                for (int i = 0; i < hud.slots.Length; i++)
+                {
+                    var old = hud.slots[i];
+                    if (old == null || PrefabUtility.GetCorrespondingObjectFromSource(old) == skin.emptySlot) continue;
+                    var inst = (GameObject)PrefabUtility.InstantiatePrefab(skin.emptySlot, old.transform.parent);
+                    var a = (RectTransform)old.transform; var b = (RectTransform)inst.transform;
+                    b.anchorMin = a.anchorMin; b.anchorMax = a.anchorMax; b.pivot = a.pivot; b.sizeDelta = a.sizeDelta; b.anchoredPosition = a.anchoredPosition;
+                    b.SetSiblingIndex(a.GetSiblingIndex()); inst.name = old.name;
+                    Object.DestroyImmediate(old); hud.slots[i] = inst; changed = true;
+                }
+                if (changed) PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
         }
 
         [MenuItem("LostZone/카드 프리팹을 기본 모양으로 되돌리기")]
