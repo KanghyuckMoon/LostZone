@@ -53,6 +53,8 @@ namespace LostZone.Game
         [Header("UI 프리팹")]
         public GameObject button;
         [Tooltip("CardView가 붙은 카드 한 장")] public GameObject card;
+        [Tooltip("전투 준비, 전투 화면의 HUD 한 벌 (BattleHudView)")] public GameObject battleHud;
+        [Tooltip("스테이지 화면 위쪽 막대 (RunTopBarView)")] public GameObject runTopBar;
 
         [Header("전투 연출 프리팹")]
         [Tooltip("떠오르는 글자 (Text)")] public GameObject floatText;

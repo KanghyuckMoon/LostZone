@@ -21,7 +21,7 @@ namespace LostZone.Game
         readonly RectTransform[] figures = new RectTransform[2];
         readonly float[] figureH = new float[2];
         readonly Coroutine[] figureMove = new Coroutine[2];
-        Transform cardLayer, hpLayer;
+        Transform cardLayer;
         Text logText, banner;
         static int speed = 1;
         enum Pose { Attack, Guard, Break, Hit }
@@ -40,18 +40,11 @@ namespace LostZone.Game
             ShowPrep();
         }
 
-        Transform BattleFrame(string screen, int keywordCount = 0)
+        BattleHudView hud;
+
+        Transform BattleFrame(string screen)
         {
             var p = NewScreen(screen);
-            hpLayer = Ui.Rect(p, "Hp", 0, 0, 1920, 1080);
-            // The legacy opaque stage sits behind the screen. Draw transparent slots over the ruins.
-            for (int side = 0; side < 2; side++)
-                for (int i = 0; i < 6; i++)
-                {
-                    var at = SlotPos(side, i);
-                    Ui.Box(p, at.x, at.y, Ui.CardW, Ui.CardH, new Color(.08f, .08f, .09f, .72f));
-                    Ui.Label(p, at.x, at.y, Ui.CardW, Ui.CardH, "빈 슬롯\n<size=16>맞으면 본체 피해</size>", 20, Ui.Dim, TextAnchor.MiddleCenter);
-                }
             var tier = Fight.enemy.tier;
             figureH[0] = 205; figureH[1] = tier == EnemyTier.Weak ? 165 : tier == EnemyTier.Danger ? 195 : tier == EnemyTier.Despair ? 225 : 245;
             figures[0] = Figure.Trainer(p, FigureX[0], FloorY - 8, figureH[0], Look(Run.character));
@@ -64,14 +57,11 @@ namespace LostZone.Game
                 figures[0].gameObject.SetActive(false); figures[1].gameObject.SetActive(false);
                 if (battleStage != null) foreach (var n in new[] { "Stage", "Floor" }) { var c = battleStage.transform.Find(n); if (c != null) c.gameObject.SetActive(false); }
             }
-            hpLayer.SetAsLastSibling(); // 체력바는 캐릭터 위에 그린다
-            // Keep tutorial copy and the log legible across bright 3D stage lighting.
-            bool preparing = screen == "Prep";
-            Ui.Art(p, "Dialogue", 746, preparing ? 375 : 422, 428, preparing ? 220 : 126);
-            banner = Ui.Label(p, 775, 390, 370, 190, "", 26, null, TextAnchor.MiddleCenter, true);
-            Ui.Art(p, "Dock", 1490, 300, 415, 336);
-            int logTop = keywordCount == 0 ? 310 : 368 + keywordCount * 46;
-            logText = Ui.Label(p, 1505, logTop, 385, Mathf.Max(0, 626 - logTop), "", 21, null, TextAnchor.LowerLeft);
+            // HUD(체력바, 정보, 안내문, 기록, 필살기, 빈 슬롯)는 BattleHud 프리팹 한 벌. 모양과 자리는 프리팹에서 고친다.
+            hud = Ui.S.battleHud != null ? Ui.Place(Ui.S.battleHud, p, "BattleHud", 0, 0, 1920, 1080).GetComponent<BattleHudView>() : BattleHudView.Build(p);
+            hud.Mode(screen == "Prep");
+            hud.SetKeywords(null);
+            banner = hud.banner; logText = hud.log;
             cardLayer = Ui.Rect(p, "Cards", 0, 0, 1920, 1080);
             System.Array.Clear(cardViews, 0, 12); System.Array.Clear(shown, 0, 12); System.Array.Clear(figureScale, 0, 2);
             DrawLog();
@@ -96,17 +86,22 @@ namespace LostZone.Game
 
         void DrawLog()
         {
-            int lines = Mathf.Min(9, Mathf.FloorToInt(logText.rectTransform.rect.height / 32));
+            if (logText == null) return;
+            int lines = hud != null ? hud.LogLines : 9;
             logText.text = string.Join("\n", battleLog.Skip(Mathf.Max(0, battleLog.Count - lines)));
         }
 
         void DrawHp(int mine, int enemy)
         {
-            Wipe(hpLayer);
-            HpOver(0, Run.character.name + "  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[0]) + "</size>", Ui.Hex(0x2f9a60), Mathf.Max(0, mine), Run.MaxHp);
-            HpOver(1, Fight.enemy.name + "  <size=17>" + Ui.Tag(Ui.Bad, Names.Tier(Fight.enemy.tier)) + "</size>  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[1]) + "</size>", Ui.Hex(0xb83a3a), enemy, Fight.enemyMaxHp);
-            Ui.Art(hpLayer, "Dock", 30, 309, 430, 174);
-            Ui.Label(hpLayer, 54, 300, 382, 190, Fight.turn + "번째 턴\n" + Ui.Tag(Ui.Good, "누적 " + Run.StackName + " " + Run.Stack) + "\n" + GaugeText() + "\n뽑기 더미 " + Fight.PileCount + "장", 24);
+            hud.playerHp.Set(Run.character.name + "  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[0]) + "</size>", mine, Run.MaxHp);
+            hud.enemyHp.Set(Fight.enemy.name + "  <size=17>" + Ui.Tag(Ui.Bad, Names.Tier(Fight.enemy.tier)) + "</size>  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[1]) + "</size>", enemy, Fight.enemyMaxHp);
+            if (hud.info != null) hud.info.text = Fight.turn + "번째 턴\n" + Ui.Tag(Ui.Good, "누적 " + Run.StackName + " " + Run.Stack) + "\n" + GaugeText() + "\n뽑기 더미 " + Fight.PileCount + "장";
+        }
+
+        /// <summary>카드가 없는 자리에만 빈 슬롯을 보인다. 0~5: 내 슬롯, 6~11: 적 슬롯.</summary>
+        void ShowEmptySlots(System.Func<int, bool> empty)
+        {
+            for (int i = 0; i < 12 && i < hud.slots.Length; i++) if (hud.slots[i] != null) hud.slots[i].SetActive(empty(i));
         }
 
         string GaugeText()
@@ -116,42 +111,27 @@ namespace LostZone.Game
         }
 
         /// <summary>전투 시작 전 필살기 버튼: 게이지가 차고 누적 수치가 있을 때만 누를 수 있다.</summary>
-        void UltimateButton(Transform p)
+        void UltimateButton()
         {
             var w = Run.who; bool can = Fight.CanUltimate;
-            string head = Fight.ultimate ? "필살기 " + w.ultName + " 준비됨 (" + Run.StackName + " " + Fight.ultSpent + " 소비" + "" + ")"
-                : "필살기 " + w.ultName + (can ? " (누적 " + Run.StackName + " " + Run.Stack + " 소비" + "" + ")" : "");
+            string head = Fight.ultimate ? "필살기 " + w.ultName + " 준비됨 (" + Run.StackName + " " + Fight.ultSpent + " 소비" + ")"
+                : "필살기 " + w.ultName + (can ? " (누적 " + Run.StackName + " " + Run.Stack + " 소비" + ")" : "");
             string body = Fight.ultimate ? w.UltDescribe(0, Fight.ultSpent) : can ? w.UltDescribe(0, Run.Stack) : Run.gauge < Run.T.ultGauge ? "게이지 " + Run.gauge + "/" + Run.T.ultGauge + ": 전투를 마칠 때마다 1 찬다" : "누적 " + Run.StackName + "이 없다";
-            var bt = Ui.Button(p, 30, 500, 470, 140, "<b>" + head + "</b>\n<size=17>" + body + "</size>", () => { if (Fight.UseUltimate()) ShowPrep(); }, Fight.ultimate ? Ui.Hex(0x8a6a1a) : can ? Ui.Hex(0x7a3fb0) : Ui.Panel, can || Fight.ultimate, 20);
-            bt.name = "Ultimate"; if (Fight.ultimate) bt.interactable = true;
+            hud.SetUltimate("<b>" + head + "</b>\n<size=17>" + body + "</size>", Fight.ultimate ? 2 : can ? 1 : 0, () => { if (Fight.UseUltimate()) ShowPrep(); });
         }
 
-        /// <summary>캐릭터 머리 바로 위의 이름과 체력바.</summary>
-        void HpOver(int side, string name, Color c, int hp, int max)
-        {
-            float top = FloorY - 8 - figureH[side] - 42, x = FigureX[side] - 150;
-            Ui.Box(hpLayer, x - 60, top - 38, 420, 36, new Color(.06f, .06f, .07f, .82f));
-            Ui.Label(hpLayer, x - 60, top - 38, 420, 36, name, 22, null, TextAnchor.MiddleCenter, true);
-            Ui.Round(hpLayer, x - 4, top - 4, 308, 38, Ui.Hex(0x0b0c10));
-            float f = Mathf.Clamp01((float)hp / max);
-            if (f > 0) Ui.Box(hpLayer, x, top, 300 * f, 30, c);
-            Ui.Label(hpLayer, x, top, 300, 30, hp + " / " + max, 22, Color.white, TextAnchor.MiddleCenter, true);
-        }
 
         // ---------- 준비 ----------
         public void ShowPrep()
         {
             var fresh = FreshKeywords();
-            var p = BattleFrame("Prep", fresh.Count);
+            var p = BattleFrame("Prep");
             AutoButton(p, 1690, 958, 200, 70, 26);
             DrawHp(Run.Hp, Fight.enemyHp);
             banner.text = Fight.turn > 1 ? "교착\n보충된 카드로 다시 준비한다" : Meta.escapes + Meta.deaths == 0 && Run.battlesWon == 0 ? "카드는 캐릭터의 기술\n왼쪽부터 차례로 쓴다\n빈 자리를 맞으면\n본체가 다친다" : "카드를 끌어 자리를 바꾼다\n왼쪽부터 기술을 쓴다";
             // 처음 보는 키워드만 짧게 설명한다.
-            if (fresh.Count > 0)
-            {
-                Ui.Label(p, 1512, 308, 380, 44, "처음 보는 키워드", 22, Ui.Gold, TextAnchor.MiddleLeft, true);
-                for (int i = 0; i < fresh.Count; i++) Ui.Label(p, 1512, 356 + i * 46, 385, 46, "<b>" + fresh[i].n + "</b>  " + fresh[i].help, 20);
-            }
+            hud.SetKeywords(fresh.Count > 0 ? string.Join("\n", fresh.Select(k => "<b>" + k.n + "</b>  " + k.help)) : null);
+            DrawLog();
             for (int i = 0; i < 6; i++)
             {
                 if (Fight.Theirs[i] != null) { var s = SlotPos(1, i); Ui.Card(cardLayer, s.x, s.y, Battle.Snap(Fight.Theirs[i]), true); }
@@ -162,12 +142,12 @@ namespace LostZone.Game
                 sc.onClick = () => ToggleMulligan(slot);
                 sc.onDrop = at => DropCard(slot, at);
             }
+            ShowEmptySlots(i => i < 6 ? Fight.Mine[i] == null : Fight.Theirs[i - 6] == null);
             int max = Run.T.mulliganMax;
             Ui.Button(p, 250, 958, 430, 70, Fight.mulliganAvailable ? "고른 카드 교체 (" + mulligan.Count + "/" + max + ")" : "교체할 수 없음", DoMulligan, null, Fight.mulliganAvailable && mulligan.Count > 0, 26);
-            Ui.Art(p, "Dialogue", 204, 1026, 720, 52);
-            Ui.Label(p, 250, 1032, 900, 36, Fight.mulliganAvailable ? "카드를 누르면 교체 대상으로 고른다. 교체는 한 번뿐이다." : Fight.PileCount == 0 ? "뽑기 더미가 비어 있어 배치만 바꿀 수 있다." : "교체를 이미 사용했다.", 19, Ui.Dim);
+            if (hud.hint != null) hud.hint.text = (Fight.mulliganAvailable ? "카드를 누르면 교체 대상으로 고른다. 교체는 한 번뿐이다." : Fight.PileCount == 0 ? "뽑기 더미가 비어 있어 배치만 바꿀 수 있다." : "교체를 이미 사용했다.");
             Ui.Button(p, 700, 958, 200, 70, "규칙", ShowRules);
-            if (Fight.turn == 1) UltimateButton(p);
+            if (Fight.turn == 1) UltimateButton();
             Ui.Button(p, 1210, 958, 460, 100, "전투 시작", BeginFight, Deployed, true, 34);
         }
 
@@ -239,6 +219,7 @@ namespace LostZone.Game
                 cardViews[i] = Ui.Card(cardLayer, s.x, s.y, e.cards[i].Value, i >= 6);
                 Ui.Transient(cardViews[i]); // 재생 중에 계속 바뀌는 카드: 모양은 Card 프리팹에서 고친다
             }
+            ShowEmptySlots(i => !e.cards[i].HasValue);
             DrawHp(e.playerHp, e.enemyHp);
         }
         static bool Same(CardSnap? a, CardSnap? b) { return a.HasValue == b.HasValue && (!a.HasValue || a.Value.Equals(b.Value)); }
@@ -310,15 +291,25 @@ namespace LostZone.Game
         GameEvent curEvent;
         void AutoButton(Transform p, float x, float y, float w, float h, int size)
         {
-            Button b = null;
-            b = Ui.Button(p, x, y, w, h, auto ? "AUTO 켬" : "AUTO", () =>
-            {
-                auto = !auto; autoAt = Time.unscaledTime + 0.3f;
-                b.GetComponentInChildren<Text>().text = auto ? "AUTO 켬" : "AUTO";
-                b.image.sprite = Ui.S.Find(auto ? "ButtonSelected" : "Currency");
-                b.image.color = b.image.sprite != null ? Color.white : auto ? Ui.Selected : Ui.Tile;
-            }, auto ? Ui.Good : Glass, true, size);
+            var b = Ui.Button(p, x, y, w, h, auto ? "AUTO 켬" : "AUTO", null, auto ? Ui.Good : Glass, true, size);
             b.name = "Auto";
+            WireAuto(b);
+        }
+
+        /// <summary>AUTO 버튼을 켜고 끄게 한다. 켜짐과 꺼짐은 글자와 스프라이트로 보인다.</summary>
+        void WireAuto(Button b)
+        {
+            if (b == null) return;
+            void Show()
+            {
+                var t = b.GetComponentInChildren<Text>(); if (t != null) t.text = auto ? "AUTO 켬" : "AUTO";
+                var on = Ui.S.Find("ButtonSelected"); var off = Ui.S.Find("Currency");
+                if (on != null && off != null) { b.image.sprite = auto ? on : off; b.image.color = Color.white; }
+                else b.image.color = auto ? Ui.Selected : Ui.Tile;
+            }
+            b.onClick.RemoveAllListeners();
+            b.onClick.AddListener(() => { auto = !auto; autoAt = Time.unscaledTime + 0.3f; Show(); });
+            Show();
         }
 
         void Update()

@@ -135,6 +135,9 @@ namespace LostZone.EditorTools
             {
                 if (skin.button == null) skin.button = Bake(ArtDir + "/Prefabs/UI/Button.prefab", () => { var g = Ui.Rect(bake, "Button", 0, 0, 240, 70).gameObject; Ui.BuildButton(g); return g; });
                 if (skin.card == null) skin.card = Bake(ArtDir + "/Prefabs/UI/Card.prefab", () => CardView.Build(Ui.Rect(bake, "Card", 0, 0, Ui.CardW, Ui.CardH).gameObject).gameObject);
+                if (skin.card != null && skin.card.GetComponent<CardView>().lookVersion == 0) ResetCardLook(skin); // 예전 카드 프리팹을 한 번만 옮겨 온다
+                if (skin.battleHud == null) skin.battleHud = Bake(ArtDir + "/Prefabs/UI/BattleHud.prefab", () => BattleHudView.Build(bake).gameObject);
+                if (skin.runTopBar == null) skin.runTopBar = Bake(ArtDir + "/Prefabs/UI/RunTopBar.prefab", () => RunTopBarView.Build(bake).gameObject);
                 if (skin.floatText == null) skin.floatText = Bake(ArtDir + "/Prefabs/Effects/FloatText.prefab", () =>
                 {
                     var t = Ui.Label(bake, 0, 0, 260, 90, "-3", 46, Ui.Bad, TextAnchor.MiddleCenter, true); t.name = "FloatText";
@@ -178,6 +181,24 @@ namespace LostZone.EditorTools
             var prefab = PrefabUtility.SaveAsPrefabAsset(g, path);
             Object.DestroyImmediate(g);
             return prefab;
+        }
+
+        [MenuItem("LostZone/카드 프리팹을 기본 모양으로 되돌리기")]
+        static void ResetCardLookMenu()
+        {
+            var skin = AssetDatabase.LoadAssetAtPath<UiSkin>(SkinPath);
+            if (skin == null || skin.card == null) { Debug.LogWarning("스킨이나 카드 프리팹이 없다"); return; }
+            if (!EditorUtility.DisplayDialog("카드 프리팹", "Card 프리팹의 글꼴, 크기, 색, 종류별 바탕 스프라이트를 기본값으로 되돌립니다. 자리와 구조는 그대로입니다.", "되돌리기", "취소")) return;
+            Ui.Skin = skin; ResetCardLook(skin);
+        }
+
+        /// <summary>Card 프리팹 안의 CardView에 기본 모양을 써 넣는다(구조와 자리는 그대로).</summary>
+        static void ResetCardLook(UiSkin skin)
+        {
+            string path = AssetDatabase.GetAssetPath(skin.card);
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try { root.GetComponent<CardView>().ApplyDefaultLook(); PrefabUtility.SaveAsPrefabAsset(root, path); }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
         }
 
         /// <summary>마네킹 모델을 씬에 바로 놓을 수 있는 프리팹으로 만든다(없을 때만).</summary>

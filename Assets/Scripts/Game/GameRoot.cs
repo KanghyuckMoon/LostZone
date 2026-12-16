@@ -245,16 +245,18 @@ namespace LostZone.Game
         /// <summary>exit가 false면 긴급 탈출 버튼을 두지 않는다(전투 직후의 전리품, 카드 선택).</summary>
         void TopBar(Transform p, string title, bool exit = true)
         {
-            Ui.Art(p, "Dock", 0, -3, 1920, 79);
-            Ui.Label(p, 30, 0, 310, 76, title, 26, null, TextAnchor.MiddleLeft, true);
-            Ui.Bar(p, 345, 18, 260, 40, Run.Hp, Run.MaxHp, Ui.Hex(0xa83c3c), "본체");
-            AutoButton(p, 1050, 14, 130, 48, 22);
-            Ui.Label(p, 620, 0, 425, 76, Ui.Tag(Ui.Gold, "골드 " + Run.gold) + "  " + Ui.Tag(Ui.Orb, "구슬 " + Run.orbs) + "  덱 " + Run.Usable.Count() + "/" + Run.T.deckMax
-                + (Run.waiting.Count > 0 ? "  대기 " + Run.waiting.Count : "") + "  " + Ui.Tag(Ui.Good, Run.StackName + " " + Run.Stack) + "  필살 " + Run.gauge + "/" + Run.T.ultGauge, 21);
-            Ui.Button(p, 1190, 14, 150, 48, "덱 보기", () => ShowDeckOverlay());
-            Ui.Button(p, 1350, 14, 150, 48, "소지품", () => ShowGearOverlay());
-            Ui.Button(p, 1510, 14, 140, 48, "규칙", ShowRules);
-            if (exit) Ui.Button(p, 1660, 14, 230, 48, "긴급 탈출", ShowEmergency, Ui.Enemy).name = "Emergency";
+            // 모양과 자리는 RunTopBar 프리팹에서 고친다. 여기서는 글자, 숫자, 버튼 동작만 정한다.
+            var bar = Ui.S.runTopBar != null ? Ui.Place(Ui.S.runTopBar, p, "RunTopBar", 0, -3, 1920, 79).GetComponent<RunTopBarView>() : RunTopBarView.Build(p);
+            if (bar.title != null) bar.title.text = title;
+            if (bar.hp != null) bar.hp.Set("", Run.Hp, Run.MaxHp);
+            if (bar.resources != null) bar.resources.text = Ui.Tag(Ui.Gold, "골드 " + Run.gold) + "  " + Ui.Tag(Ui.Orb, "구슬 " + Run.orbs) + "  덱 " + Run.Usable.Count() + "/" + Run.T.deckMax
+                + (Run.waiting.Count > 0 ? "  대기 " + Run.waiting.Count : "") + "  " + Ui.Tag(Ui.Good, Run.StackName + " " + Run.Stack) + "  필살 " + Run.gauge + "/" + Run.T.ultGauge;
+            WireAuto(bar.auto);
+            RunTopBarView.Wire(bar.deck, () => ShowDeckOverlay());
+            RunTopBarView.Wire(bar.gear, () => ShowGearOverlay());
+            RunTopBarView.Wire(bar.rules, ShowRules);
+            RunTopBarView.Wire(bar.emergency, ShowEmergency);
+            if (bar.emergency != null) bar.emergency.gameObject.SetActive(exit);
         }
 
         Transform OpenOverlay(string title, [CallerMemberName] string caller = "")

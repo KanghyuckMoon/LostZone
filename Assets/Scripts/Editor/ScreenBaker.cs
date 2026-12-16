@@ -82,7 +82,9 @@ namespace LostZone.EditorTools
             b.anchorMin = a.anchorMin; b.anchorMax = a.anchorMax; b.pivot = a.pivot; b.sizeDelta = a.sizeDelta; b.anchoredPosition = a.anchoredPosition;
             b.localScale = a.localScale; b.localRotation = a.localRotation;
             b.SetSiblingIndex(a.GetSiblingIndex());
-            CopyLooks(old.transform, inst.transform);
+            // 카드와 HUD는 프리팹이 모양을 다 맡는다: 화면에 덮어쓴 값(override)이 없어야 프리팹을 고친 대로 보인다.
+            bool ownsLook = n.source.GetComponent<CardView>() != null || n.source.GetComponent<BattleHudView>() != null || n.source.GetComponent<RunTopBarView>() != null;
+            if (!ownsLook) CopyLooks(old.transform, inst.transform);
             EditorUtility.CopySerialized(n, inst.AddComponent<UiNode>());
             // 코드가 프리팹 안에 더 붙인 요소(예: 캐릭터 카드의 Mask)는 옮긴다.
             var extra = new List<Transform>();
