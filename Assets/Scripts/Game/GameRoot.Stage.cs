@@ -178,7 +178,7 @@ namespace LostZone.Game
             var p = NewScreen("Reward");
             TopBar(p, "승리", false);
             Ui.Round(p, 560, 94, 800, 756, Ui.Panel);
-            Ui.Box(p, 590, 232, 740, 1, Ui.Hairline);
+            Ui.Art(p, "Divider", 590, 224, 740, 16);
             Ui.Label(p, 660, 110, 600, 80, "전리품", 40, null, TextAnchor.MiddleCenter, true);
             Ui.Label(p, 580, 190, 760, 40, Names.Tier(s.tier) + " 처치   경험치 +" + s.r.exp, 22, Ui.Dim, TextAnchor.MiddleCenter);
             int rows = (s.crystals ? 1 : 0) + (s.gold ? 1 : 0) + (s.orbs ? 1 : 0) + (s.mats ? 1 : 0) + (s.notes ? 1 : 0) + (s.blueprint ? 1 : 0) + s.equips.Count;

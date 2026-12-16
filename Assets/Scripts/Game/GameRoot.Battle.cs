@@ -40,7 +40,7 @@ namespace LostZone.Game
             ShowPrep();
         }
 
-        Transform BattleFrame(string screen)
+        Transform BattleFrame(string screen, int keywordCount = 0)
         {
             var p = NewScreen(screen);
             hpLayer = Ui.Rect(p, "Hp", 0, 0, 1920, 1080);
@@ -65,8 +65,13 @@ namespace LostZone.Game
                 if (battleStage != null) foreach (var n in new[] { "Stage", "Floor" }) { var c = battleStage.transform.Find(n); if (c != null) c.gameObject.SetActive(false); }
             }
             hpLayer.SetAsLastSibling(); // 체력바는 캐릭터 위에 그린다
+            // Keep tutorial copy and the log legible across bright 3D stage lighting.
+            bool preparing = screen == "Prep";
+            Ui.Art(p, "Dialogue", 746, preparing ? 375 : 422, 428, preparing ? 220 : 126);
             banner = Ui.Label(p, 775, 390, 370, 190, "", 26, null, TextAnchor.MiddleCenter, true);
-            logText = Ui.Label(p, 1500, 306, 400, 316, "", 21, null, TextAnchor.LowerLeft);
+            Ui.Art(p, "Dock", 1490, 300, 415, 336);
+            int logTop = keywordCount == 0 ? 310 : 368 + keywordCount * 46;
+            logText = Ui.Label(p, 1505, logTop, 385, Mathf.Max(0, 626 - logTop), "", 21, null, TextAnchor.LowerLeft);
             cardLayer = Ui.Rect(p, "Cards", 0, 0, 1920, 1080);
             System.Array.Clear(cardViews, 0, 12); System.Array.Clear(shown, 0, 12); System.Array.Clear(figureScale, 0, 2);
             DrawLog();
@@ -89,14 +94,18 @@ namespace LostZone.Game
             return g.gameObject;
         }
 
-        void DrawLog() { logText.text = string.Join("\n", battleLog.Skip(Mathf.Max(0, battleLog.Count - 9))); }
+        void DrawLog()
+        {
+            int lines = Mathf.Min(9, Mathf.FloorToInt(logText.rectTransform.rect.height / 32));
+            logText.text = string.Join("\n", battleLog.Skip(Mathf.Max(0, battleLog.Count - lines)));
+        }
 
         void DrawHp(int mine, int enemy)
         {
             Wipe(hpLayer);
             HpOver(0, Run.character.name + "  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[0]) + "</size>", Ui.Hex(0x2f9a60), Mathf.Max(0, mine), Run.MaxHp);
             HpOver(1, Fight.enemy.name + "  <size=17>" + Ui.Tag(Ui.Bad, Names.Tier(Fight.enemy.tier)) + "</size>  <size=19>" + Ui.Tag(Ui.Gold, "전투력 " + cp[1]) + "</size>", Ui.Hex(0xb83a3a), enemy, Fight.enemyMaxHp);
-            Ui.Box(hpLayer, 30, 309, 430, 174, new Color(.06f, .06f, .07f, .78f));
+            Ui.Art(hpLayer, "Dock", 30, 309, 430, 174);
             Ui.Label(hpLayer, 54, 300, 382, 190, Fight.turn + "번째 턴\n" + Ui.Tag(Ui.Good, "누적 " + Run.StackName + " " + Run.Stack) + "\n" + GaugeText() + "\n뽑기 더미 " + Fight.PileCount + "장", 24);
         }
 
@@ -132,15 +141,14 @@ namespace LostZone.Game
         // ---------- 준비 ----------
         public void ShowPrep()
         {
-            var p = BattleFrame("Prep");
+            var fresh = FreshKeywords();
+            var p = BattleFrame("Prep", fresh.Count);
             AutoButton(p, 1690, 958, 200, 70, 26);
             DrawHp(Run.Hp, Fight.enemyHp);
             banner.text = Fight.turn > 1 ? "교착\n보충된 카드로 다시 준비한다" : Meta.escapes + Meta.deaths == 0 && Run.battlesWon == 0 ? "카드는 캐릭터의 기술\n왼쪽부터 차례로 쓴다\n빈 자리를 맞으면\n본체가 다친다" : "카드를 끌어 자리를 바꾼다\n왼쪽부터 기술을 쓴다";
             // 처음 보는 키워드만 짧게 설명한다.
-            var fresh = FreshKeywords();
             if (fresh.Count > 0)
             {
-                Ui.Round(p, 1490, 300, 415, 70 + fresh.Count * 46, new Color(0.05f, 0.07f, 0.1f, 0.95f));
                 Ui.Label(p, 1512, 308, 380, 44, "처음 보는 키워드", 22, Ui.Gold, TextAnchor.MiddleLeft, true);
                 for (int i = 0; i < fresh.Count; i++) Ui.Label(p, 1512, 356 + i * 46, 385, 46, "<b>" + fresh[i].n + "</b>  " + fresh[i].help, 20);
             }
@@ -156,6 +164,7 @@ namespace LostZone.Game
             }
             int max = Run.T.mulliganMax;
             Ui.Button(p, 250, 958, 430, 70, Fight.mulliganAvailable ? "고른 카드 교체 (" + mulligan.Count + "/" + max + ")" : "교체할 수 없음", DoMulligan, null, Fight.mulliganAvailable && mulligan.Count > 0, 26);
+            Ui.Art(p, "Dialogue", 204, 1026, 720, 52);
             Ui.Label(p, 250, 1032, 900, 36, Fight.mulliganAvailable ? "카드를 누르면 교체 대상으로 고른다. 교체는 한 번뿐이다." : Fight.PileCount == 0 ? "뽑기 더미가 비어 있어 배치만 바꿀 수 있다." : "교체를 이미 사용했다.", 19, Ui.Dim);
             Ui.Button(p, 700, 958, 200, 70, "규칙", ShowRules);
             if (Fight.turn == 1) UltimateButton(p);
@@ -306,7 +315,8 @@ namespace LostZone.Game
             {
                 auto = !auto; autoAt = Time.unscaledTime + 0.3f;
                 b.GetComponentInChildren<Text>().text = auto ? "AUTO 켬" : "AUTO";
-                b.image.color = auto ? Ui.Selected : Ui.Tile;
+                b.image.sprite = Ui.S.Find(auto ? "ButtonSelected" : "Currency");
+                b.image.color = b.image.sprite != null ? Color.white : auto ? Ui.Selected : Ui.Tile;
             }, auto ? Ui.Good : Glass, true, size);
             b.name = "Auto";
         }

@@ -33,7 +33,7 @@ namespace LostZone.Game
             Item(p, x + (w - s) / 2, y + 28, s, kind, count);
             Ui.Label(p, x + 10, y + 38 + s, w - 20, 50, name, 27, null, TextAnchor.MiddleCenter, true);
             Ui.Label(p, x + 10, y + 89 + s, w - 20, 36, note, 23, Ui.Dim, TextAnchor.MiddleCenter);
-            Ui.Box(p, x + 28, y + h - 82, w - 56, 1, Ui.Hairline);
+            Ui.Art(p, "Divider", x + 28, y + h - 90, w - 56, 16);
             Glyph(p, x + w / 2 - 48, y + h - 47, 32, money); Ui.Label(p, x + w / 2 - 22, y + h - 78, 140, 62, price.ToString("N0"), 28, null, TextAnchor.MiddleLeft, true);
             if (!enabled) Ui.Round(p, x, y, w, h, new Color(0.04f, 0.05f, 0.08f, 0.6f));
         }
@@ -116,6 +116,7 @@ namespace LostZone.Game
             Portrait(p, look, 1160, 90, 1120);
             Ui.Label(p, 110, 220, 700, 60, GradeText(Grade.SSR), 46, null, TextAnchor.MiddleLeft, true);
             Ui.Label(p, 105, 280, 800, 160, w.name.Substring(w.name.LastIndexOf(' ') + 1), 120, Color.white, TextAnchor.MiddleLeft, true);
+            Ui.Art(p, "Dialogue", 60, 438, 740, 130);
             Ui.Label(p, 110, 450, 640, 100, w.text, 28);
             if (top.Count > 1)
             {

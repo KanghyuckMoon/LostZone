@@ -75,7 +75,7 @@ namespace LostZone.Game
             if (done.Count > 0) { Save(); if (message == "") message = string.Join(", ", done); }
             if (Meta.Refresh(Data, DateTime.Now, hubRng)) Save();
             var p = NewScreen("Hub", HubVariant(tab)); clocks.Clear();
-            Backdrop(p, tab == "로비" ? 0.12f : tab == "모집" || tab == "편성" ? .83f : .95f);
+            Backdrop(p, tab == "로비" ? 0.12f : tab == "모집" || tab == "편성" ? .72f : .86f);
             switch (tab)
             {
                 case "캐릭터": RosterPage(p); break;
@@ -99,7 +99,8 @@ namespace LostZone.Game
             // 위쪽: 뒤로, 제목, 재화, 홈
             if (tab != "로비")
             {
-                Ui.Box(p, 34, 99, 1852, 1, Ui.Hairline);
+                Ui.Art(p, "Dock", 0, -4, 1920, 104);
+                Ui.Art(p, "Currency", 30, 22, 100, 66);
                 Ui.Button(p, 30, 22, 100, 66, "", () => ShowHub(Parent(tab)), Clear, true, 34).name = "Back";
                 Ui.Art(p, "Back", 60, 34, 42, 42);
                 Ui.Label(p, 155, 22, 500, 66, Title(tab), 34, null, TextAnchor.MiddleLeft, true);
@@ -117,7 +118,7 @@ namespace LostZone.Game
             {
                 string kind = money[i]; float x = 1740 - (money.Length - i) * 250;
                 Ui.Button(p, x, 25, 235, 60, "", kind == "crystal" ? () => { views["shop"] = 2; ShowHub("상점"); } : (Action)null, Clear).name = "Money " + kind;
-                if (tab == "로비") Ui.Art(p, "Currency", x, 25, 235, 60);
+                Ui.Art(p, "Currency", x, 25, 235, 60);
                 Glyph(p, x + 36, 55, 38, kind);
                 Ui.Label(p, x + 60, 25, kind == "crystal" ? 120 : 155, 60, Have(kind).ToString("N0"), 26, null, TextAnchor.MiddleRight, true);
                 if (kind == "crystal") Ui.Label(p, x + 185, 25, 44, 58, "+", 34, Crystal, TextAnchor.MiddleCenter, true);
@@ -152,7 +153,7 @@ namespace LostZone.Game
         static void Backdrop(Transform p, float shade)
         {
             Ui.Art(p, "Hall", 0, 0, 1920, 1080);
-            Ui.Box(p, 0, 0, 1920, 1080, shade < .5f ? new Color(.075f, .05f, .04f, shade) : new Color(.055f, .056f, .062f, shade));
+            Ui.Box(p, 0, 0, 1920, 1080, new Color(.075f, .05f, .04f, shade));
         }
 
         // ---------- 로비 ----------
@@ -295,7 +296,7 @@ namespace LostZone.Game
             {
                 int k = i; bool on = ch == i, open = i * per <= Meta.unlockedStage;
                 Ui.Button(p, 40, 140 + i * 112, 260, 96, (i + 1) + ". " + Data.tuning.chapters[i] + (open ? "" : "\n<size=18>잠김</size>"), () => { views["chapter"] = k; ShowHub("출전"); }, on ? Ui.Primary : Clear, true, 23).name = "Chapter " + i;
-                if (on) Ui.Box(p, 40, 140 + i * 112, 4, 96, Ui.Gold);
+                if (on) Ui.Art(p, "Active", 40, 174 + i * 112, 260, 62);
             }
             int cp = CpOf(Sel);
             for (int i = 0; i < per; i++)

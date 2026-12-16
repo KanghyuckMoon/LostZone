@@ -245,8 +245,7 @@ namespace LostZone.Game
         /// <summary>exit가 false면 긴급 탈출 버튼을 두지 않는다(전투 직후의 전리품, 카드 선택).</summary>
         void TopBar(Transform p, string title, bool exit = true)
         {
-            Ui.Box(p, 0, 0, 1920, 76, Ui.Hex(0x18191b));
-            Ui.Box(p, 30, 75, 1860, 1, Ui.Hairline);
+            Ui.Art(p, "Dock", 0, -3, 1920, 79);
             Ui.Label(p, 30, 0, 310, 76, title, 26, null, TextAnchor.MiddleLeft, true);
             Ui.Bar(p, 345, 18, 260, 40, Run.Hp, Run.MaxHp, Ui.Hex(0xa83c3c), "본체");
             AutoButton(p, 1050, 14, 130, 48, 22);
@@ -262,7 +261,7 @@ namespace LostZone.Game
         {
             OverlayPanel("Overlay " + caller);
             Ui.Box(overlay, -400, -400, 2720, 1880, new Color(0, 0, 0, 0.75f), "Shade", true);
-            Ui.Box(overlay, 60, 60, 1800, 960, Ui.Surface, "Sheet", true);
+            Ui.Round(overlay, 60, 60, 1800, 960, Ui.Panel, true);
             Ui.Label(overlay, 100, 80, 1300, 60, title, 34, null, TextAnchor.MiddleLeft, true);
             return overlay;
         }

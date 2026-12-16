@@ -49,15 +49,15 @@ namespace LostZone.Game
                 int k = i; bool on = View("char") == i, sub = i == 1 || i == 4 || i == 6; float x = sub ? 75 : 30, y = 108 + i * 94;
                 if (on)
                 {
-                    Ui.Box(p, x, y + 5, 260, 80, Ui.Selected);
-                    Ui.Box(p, x, y + 5, 4, 80, Ui.Gold);
+                    Ui.Art(p, "Active", x, y + 5, 260, 80);
+                    Ui.Art(p, "Diamond", x + 8, y + 9, 72, 72);
                 }
                 Ui.Button(p, x, y, 260, 90, "", () => { views["char"] = k; ShowHub("상세"); }, new Color(0, 0, 0, 0), true).name = "View " + i;
                 MenuIcon(p, x + 44, y + 45, 40, i);
                 Ui.Label(p, x + 95, y, 165, 90, CharViews[i], 27, on ? Ui.LabelColor : Ui.Secondary, TextAnchor.MiddleLeft, on);
                 if (i == 5 && c.coins >= Meta.RankCost(Data, c) && Meta.RankCost(Data, c) > 0 && Meta.accountLevel >= G.unlockRank) Red(p, x + 72, y + 8);
             }
-            Ui.Box(p, 1120, 216, 760, 824, Ui.Surface);
+            Ui.Art(p, "Dock", 1120, 216, 760, 824);
             switch (View("char"))
             {
                 case 1: LevelView(p, c); break;
@@ -86,7 +86,7 @@ namespace LostZone.Game
             Ui.Label(p, 1170, 235, 300, 110, "전투력", 30, Ui.Dim);
             Ui.Label(p, 1430, 235, 400, 110, Ui.Tag(Ui.Gold, CpOf(c).ToString("N0")), 64, null, TextAnchor.MiddleRight, true);
             Ui.Label(p, 1170, 345, 660, 60, "레벨, 장비, 시작 덱을 모두 합친 값", 22, Ui.Dim);
-            Ui.Box(p, 1170, 410, 660, 2, new Color(1, 1, 1, 0.1f));
+            Ui.Art(p, "Divider", 1170, 401, 660, 20);
             Stat(440, "승급", c.rank + "성");
             Stat(525, "장비 랭크", c.gearRank + "랭크");
             if (who == null) return;

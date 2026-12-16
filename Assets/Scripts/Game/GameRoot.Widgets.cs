@@ -59,7 +59,7 @@ namespace LostZone.Game
             {
                 int k = i; bool on = View(key) == i;
                 Ui.Button(p, 40, 140 + i * 112, 260, 96, names[i], () => { views[key] = k; scrolls.Clear(); ShowHub(Tab); }, on ? Ui.Primary : new Color(0, 0, 0, 0), true, 27).name = "Side " + i;
-                if (on) Ui.Box(p, 40, 140 + i * 112, 4, 96, Ui.Gold);
+                if (on) Ui.Art(p, "Active", 40, 174 + i * 112, 260, 62);
             }
         }
 
@@ -71,7 +71,7 @@ namespace LostZone.Game
             Ui.Button(overlay, -400, -400, 2720, 1880, "", CloseOverlay, new Color(0, 0, 0, 0.72f)).name = "Shade";
             var r = Ui.Round(overlay, (1920 - w) / 2, (1080 - h) / 2, w, h, Ui.Panel, true).transform;
             Ui.Label(r, 40, 18, w - 160, 64, title, 32, null, TextAnchor.MiddleLeft, true);
-            Ui.Box(r, 40, 86, w - 80, 1, Ui.Hairline);
+            Ui.Art(r, "Divider", 40, 77, w - 80, 18);
             Ui.Button(r, w - 88, 20, 64, 60, "×", CloseOverlay, Ui.PanelHi, true, 26).name = "Close";
             return r;
         }
@@ -118,7 +118,7 @@ namespace LostZone.Game
         void Item(Transform p, float x, float y, float s, string kind, int count = 0)
         {
             var c = KindColor(kind);
-            Ui.Box(p, x, y, s, s, Ui.Hex(0x1b1b1c));
+            Ui.Box(p, x, y, s, s, Ui.Hex(0x201915));
             Ui.Box(p, x, y + s - 3, s, 3, c);
             Glyph(p, x + s / 2, y + s * (count > 0 ? 0.43f : 0.5f), s * 0.60f, kind);
             if (count > 0) Ui.Label(p, x + 4, y + s * 0.7f, s - 14, s * 0.28f, count.ToString("N0"), Mathf.RoundToInt(Mathf.Clamp(s * 0.19f, 16, 28)), Color.white, TextAnchor.MiddleRight, true);
@@ -173,7 +173,7 @@ namespace LostZone.Game
             var a = Figure.Accent(look);
             Ui.Box(m, 0, 0, iw, ih, Color.Lerp(Ui.Panel, a, 0.06f));
             Portrait(m, look, iw / 2, 0, Mathf.Max(ih, iw * .84f));
-            Ui.Box(m, 0, ih - bar, iw, bar, new Color(0.095f, 0.072f, 0.061f, 0.82f));
+            Ui.Art(m, "Dock", 0, ih - bar, iw, bar);
             int size = Mathf.RoundToInt(Mathf.Clamp(bar * 0.4f, 19, 30));
             Ui.Label(m, 8, ih - bar, iw - 16, sub == "" ? bar : bar * 0.56f, name, size, null, TextAnchor.MiddleCenter, true);
             if (sub != "") Ui.Label(m, 8, ih - bar * 0.48f, iw - 16, bar * 0.44f, sub, Mathf.Max(16, size - 8), null, TextAnchor.MiddleCenter);

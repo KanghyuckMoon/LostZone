@@ -33,9 +33,8 @@ namespace LostZone.Game
         public static Transform Lobby;
         public static bool InLobby(Transform t) => Lobby != null && t.IsChildOf(Lobby);
         public static Font Body => S.bodyFont != null ? S.bodyFont : Font;
-        public static readonly Color Surface = Hex(0x262626), Tile = Hex(0x313131), Selected = Hex(0x594530);
-        public static readonly Color LabelColor = Hex(0xf6f3ec), Secondary = Hex(0xcac6bd);
-        public static readonly Color Hairline = new Color(.91f, .83f, .7f, .2f);
+        public static readonly Color Surface = Hex(0x28211d), Tile = Hex(0x382e27), Selected = Hex(0x60432e);
+        public static readonly Color LabelColor = Hex(0xf8e8d3), Secondary = Hex(0xd5c7b8);
         static Font osFont;
         public static Font Font
         {
@@ -278,9 +277,10 @@ namespace LostZone.Game
             var n = Node(parent, "Round", "Round", x, y, w, h, out bool fresh);
             var i = Get<Image>(n);
             bool panel = w >= 148 && h >= 80 && c.a > .6f && c.maxColorComponent < .4f;
-            i.sprite = panel ? null : Rounded;
-            i.type = panel ? Image.Type.Simple : Image.Type.Sliced;
-            if (panel) i.color = Surface;
+            i.sprite = panel ? S.Find(raycast ? "Panel" : "Dock") : Rounded;
+            i.type = Image.Type.Sliced;
+            i.pixelsPerUnitMultiplier = panel && raycast ? 1.6f : 1f;
+            if (panel) i.color = i.sprite == null ? Surface : Color.white;
             else n.SetColor(i, c);
             i.raycastTarget = raycast;
             return i;
@@ -325,10 +325,17 @@ namespace LostZone.Game
             bool danger = tint == Enemy || tint == Hex(0x9a4a32);
             bool selected = tint == Primary || tint == Good || tint == Accent || tint == Hex(0x3a5a8a) || tint == Hex(0x9a7a2a);
             image.overrideSprite = null;
-            image.sprite = null;
-            image.type = Image.Type.Simple;
+            // Keep repeated rows quiet. Only standalone actions use the lobby's cut corners.
+            bool action = a == TextAnchor.MiddleCenter && !string.IsNullOrEmpty(s) && h <= 152 && w >= 96;
+            string frame = !enabled ? "Dock" : bright ? "ButtonPaper" : danger ? "ButtonDanger"
+                : selected && h <= 152 ? "ButtonSelected" : action ? "Currency" : "Dock";
+            image.sprite = plain ? null : S.Find(frame);
+            image.pixelsPerUnitMultiplier = h < 65 || w < 160 ? 1.55f : 1f;
+            image.type = image.sprite == null ? Image.Type.Simple : Image.Type.Sliced;
             b.transition = Selectable.Transition.ColorTint;
-            image.color = plain ? tint : !enabled ? Hex(0x29292a) : bright ? Hex(0xecd2ab)
+            image.color = plain ? tint : image.sprite != null
+                ? (!enabled ? Hex(0xaaa49d) : frame == "Dock" && !selected ? Hex(0xe3d9cc) : Color.white)
+                : !enabled ? Surface : bright ? Hex(0xecd2ab)
                 : danger ? Hex(0x743931) : selected ? Selected : Tile;
             var colors = ColorBlock.defaultColorBlock;
             colors.colorMultiplier = 1.16f;
@@ -348,6 +355,8 @@ namespace LostZone.Game
                 t.text = s;
                 var color = !enabled ? Hex(0xb6b3ac) : bright ? Hex(0x241913) : selected ? Hex(0xffe3b7) : LabelColor;
                 n.SetText(t, size, color, a, bright);
+                if (!plain && (action || bright) && size >= 24 && !string.IsNullOrEmpty(s) && !s.Contains("\n"))
+                    t.font = bright && S.heading != null ? S.heading : Font;
             }
             return b;
         }
